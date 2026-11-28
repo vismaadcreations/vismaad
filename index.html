@@ -3,10 +3,19 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.66.1
+APP: Vismaad Creations v14.67.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 26-Nov-2026 - v14.66.1: AUTOMATIC UPDATE ON EVERY PHONE, PRICE FOLLOWS THE PRODUCT NUMBER, FORM CLEARS AFTER GENERATE, NAME SEARCH LIST, SALES DATE RANGE AND DROPSHIP FILTER, RESELLER TAG TYPED IN THE SHEET. Includes v14.66.0. No Code.gs or print.html change. Upload index.html only.
+LAST_CHANGE: 29-Nov-2026 - v14.67.0: REPEAT-CUSTOMER COUPONS, MARGIN ALERT, GST-ERA-ONLY VIEW. Includes v14.66.1. No Code.gs or print.html change (the Coupons sheet tab is made by Code.gs on first save). Upload index.html only.
+(K1) EARNING. When a GST bill on or after the day coupons were switched on is Delivered (every parcel) or Collected / Hand Delivered, the app works out its profit without GST: sale excl. GST − suit cost excl. GST − postage excl. 18% GST (postage not entered on a parcel = average postage of parcels that have it, coupon marked "postage estimated"). Every bill of ₹1,500 or more earns ₹50; ₹100 / ₹150 / ₹200 more profit than the live average margin (active GST bills with a cost price) earns ₹50 / ₹75 / ₹100; the bigger one wins. Bills that earn nothing are recorded as "none" so they are decided once. Record id C+bill id, so both phones agree. COUPON CORE: cpnBillFigures, cpnLiveAvg, cpnEarned, cpnScan.
+(K2) DECIDE AND SEND. Dashboard card "N coupons ready" and a popup (once per new batch): Create or Skip. Create makes code VC-<amount>-<4 letters> (no I, O, 0, 1), valid 30 days, then Send on WhatsApp opens her chat with the standalone coupon message (code, expiry, "on orders of ₹1,500 or more"); Copy message when the bill has no number. Sent date kept.
+(K3) USING A COUPON. Bill form (new Coupon box under Shipping & Extras), Order Slip and Take payment look up active coupons by the Shipping Phone / WhatsApp number (last 10 digits) and apply the biggest; "Don't use" turns it off; "Have a coupon code?" applies a code from any number and names the owner. Next order must be ₹1,500 or more before the coupon; one per order. Bill: coupon is part of the discount (pre-GST) and printed on its own line "Less: Coupon VC-…"; saved as cpnId / cpnCode / cpnAmt; marked Used with the bill number. Payment QR: price after the coupon, then the usual paise; claim keeps listPrice / cpnCode / cpnAmt; split parts add up to the price after the coupon; message starts "Your coupon … has been applied. Order value … Coupon discount … Please pay …". Coupon Held while the QR waits, Used when paid, Active again when the QR is cancelled; a bill made from that paid QR carries the coupon. A bill later Cancelled / Returned gives the coupon back.
+(K4) EXPIRED / HELD / USED. Expired: shown grey with Reactivate and apply (30 more days). Held: "waiting on a ₹x QR made …" with Release. Used: shows the bill. Unknown code: "Code not found".
+(K5) COUPONS PAGE (More › Coupons): scheme state, average margin, last 30 days, level when switched on, pending decisions, list with Active / Expired / Held / Used / Skipped / All and search, Send / Resend / Copy / Reactivate / Release, weekly margin history (30 days to each week end, 8 weeks).
+(K6) MARGIN ALERT. When the last 30 days (5 bills or more) fall 2 points below the level saved when coupons were switched on, the Dashboard and Coupons page say "Margin dropping".
+(K8) SAFEGUARDS. Before Create, Generate with a coupon, and a QR with a coupon, the app re-reads the Coupons tab (8 s) so the other phone's latest coupons count; if the sheet cannot be read it asks before going on. Only ₹50 / ₹75 / ₹100 coupons are accepted (an amount edited in the sheet is refused). A held coupon becomes Used only when the bank confirms the payment (alert linked, or Mark paid "checked with bank") or the sale is billed; a screenshot-only mark keeps it held. COUPON CORE: cpnPaidByBank.
+(K7) SETTINGS. "Create new coupons" On / Off (both phones; Off stops new coupons only). "Show GST era only on Sales and Dashboard" On / Off (this phone; bills from the GST start date; P&L keeps its own choice).
+PREV_CHANGE: 26-Nov-2026 - v14.66.1: AUTOMATIC UPDATE ON EVERY PHONE, PRICE FOLLOWS THE PRODUCT NUMBER, FORM CLEARS AFTER GENERATE, NAME SEARCH LIST, SALES DATE RANGE AND DROPSHIP FILTER, RESELLER TAG TYPED IN THE SHEET. Includes v14.66.0. No Code.gs or print.html change. Upload index.html only.
 (B1) BUG FIX (#345 billed at #34's price): Product No. looks up after every key, so typing 345 found #34 first and filled ₹2,495; the price was only filled into an empty box, so #34's price stayed on #345. lookupProduct now remembers what it filled (_autoPrice, _autoDesc, _autoCost): a filled price follows the number; a number with no product (e.g. 340) takes back the name, price and cost it filled; a price typed by hand is never replaced; a product with no sale price clears the old filled price. Linked-stock switch (_switchLine) keeps the price as before (keepPrice). Colour price override counts as filled. The helper fields are stripped before saving (_invCleanItem).
 (B2) FORM CLEARS AFTER GENERATE: once the invoice is saved the whole form is cleared, the same as + New Invoice (customer, address, PIN, GSTIN, state, items, tracking, shipping, discount, dispatch method, courier, sales channel, date to today, payment link removed). The preview and Print / Share / Print Label / Address-only label stay and use the saved bill. A second tap on Generate stops at "Enter customer name". resetInvoiceForm({keepPreview:true}).
 (B3) NAME SEARCH LIST: the phone suggestion list (datalist, 2 or 3 words above the iPhone keyboard) is replaced by the app's own list under the box: every match, "#345 · name · 3 left · ₹850", words in any order, any case, number or name. In stock first; then "Out of stock (dropship)" greyed; picking one fills the row and opens the out-of-stock question (Split / Use linked / Dropship / Keep). Stock is read at each key press and suits already in other rows of this bill count as used. Closes on ✕, Escape or a tap outside. Up to 150 per section. Product No. box has id iprod-<row>.
@@ -1315,6 +1324,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
   </div>
   <div class="card" id="vc-pay-card" style="display:none;"></div>
   <div class="card" id="dash-await" style="display:none;"></div>
+  <div class="card" id="dash-cpn" style="display:none;"></div>
   <div class="card">
     <div class="card-title">📦 Pending Orders</div>
     <div id="dash-orders"><div style="color:#aaa;font-size:13px;text-align:center;padding:20px;">Loading…</div></div>
@@ -1376,8 +1386,8 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
     </div>
     <div class="fg"><label>Name *</label><input id="c-name" placeholder="Customer full name"/></div>
     <div class="row2">
-      <div class="fg"><label>Shipping Phone</label><input id="c-phone" type="tel" placeholder="For shipping label" oninput="vcAddrSoon()"/></div>
-      <div class="fg"><label>WhatsApp Number</label><input id="c-whatsapp" type="tel" placeholder="For messages (if different)" oninput="vcAddrSoon()"/></div>
+      <div class="fg"><label>Shipping Phone</label><input id="c-phone" type="tel" placeholder="For shipping label" oninput="vcAddrSoon();vcCpnFormSoon()"/></div>
+      <div class="fg"><label>WhatsApp Number</label><input id="c-whatsapp" type="tel" placeholder="For messages (if different)" oninput="vcAddrSoon();vcCpnFormSoon()"/></div>
     </div>
     <div id="vc-addr-box" role="status" style="display:none;"></div><!-- v14.66.0: saved address for this number -->
     <div class="row2">
@@ -1421,6 +1431,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
       <div class="fg"><label>Shipping charged to customer (₹)</label><input type="number" id="shipping" value="0" oninput="_shipManual=true;recalc()"/></div>
       <div class="fg"><label>Overall discount (₹)</label><input type="number" id="discount" value="0" min="0" oninput="recalc()"/></div>
     </div>
+    <div id="vc-cpn-form"></div>
     <div class="fg"><label>Actual shipping cost paid (₹) <span style="font-weight:400;color:#aaa;">(for P&L only)</span></label><input type="number" id="shipping-cost" value="0" placeholder="What courier charged you"/></div>
     <div class="fg">
       <label>Dispatch Method</label>
@@ -1751,6 +1762,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
   <div class="ui-group-h">Payments</div>
   <div class="ui-group">
       <button type="button" class="ui-row" onclick="showSubPage('payments')"><span class="ui-ico" style="background:#34C759;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg></span><span class="ui-lbl">Payments</span><span class="ui-chev" aria-hidden="true">›</span></button>
+      <button type="button" class="ui-row" onclick="showSubPage('coupons')"><span class="ui-ico" style="background:#FF2D55;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5V6.5a1 1 0 0 1 1-1h15a1 1 0 0 1 1 1v2a2.5 2.5 0 0 0 0 5v2a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-2a2.5 2.5 0 0 0 0-5z"/><path d="M9.5 9.5l5 5M9.5 14.5h.01M14.5 9.5h.01"/></svg></span><span class="ui-lbl">Coupons</span><span class="ui-chev" aria-hidden="true">›</span></button>
   </div>
   <div class="ui-group-h">Reports</div>
   <div class="ui-group">
@@ -1799,6 +1811,9 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
         <div id="gst-archive-note" style="font-size:11px;color:#888;margin-top:6px;"></div>
       </div>
     </div>
+
+    <!-- v14.67.0: coupons switch (both phones) and GST-only view (this phone) -->
+    <div id="vc-cpn-settings" style="background:#FFF0F4;border-radius:10px;padding:12px 14px;margin-bottom:16px;"></div>
 
     <!-- v14.39.1: per-device delivery prompts -->
     <div style="background:#f0f7ff;border:1px solid #c8dff5;border-radius:10px;padding:12px 14px;margin-bottom:16px;">
@@ -3023,6 +3038,234 @@ function addrCheckMsg(address,pin){
   return'Hi, please confirm your delivery address: '+withPin+'. Reply OK if correct, or send the right address. - Vismaad Creations';
 }
 // ── end ADDR CORE ──
+// ── v14.67.0 COUPON CORE: repeat-customer coupons and the margin check. Plain calculations, no screen or sheet access. ──
+// Rules agreed 28-Nov-2026: a delivered or collected GST bill of ₹1,500 or more earns ₹50; a bill whose profit beats the live
+// average margin (GST bills with a cost price) by ₹100 / ₹150 / ₹200 earns ₹50 / ₹75 / ₹100 (the bigger of the two wins).
+// Coupons last 30 days, need a next order of ₹1,500 or more, one per order. The alert fires when the last 30 days' margin
+// falls 2 points below the level when the scheme was switched on.
+var CPN_MIN_ORDER=1500,CPN_BASE_AMT=50,CPN_DAYS=30,CPN_DEFAULT_POST=130,CPN_ALERT_DROP=0.02,CPN_WINDOW=30,CPN_MIN_BILLS=5;
+var CPN_AMOUNTS=[50,75,100],CPN_CHARS='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+var _CPN_MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function _cpnN(v){const n=typeof v==='number'?v:parseFloat(v);return isFinite(n)?n:0;}
+function _cpnB(v){return v===true||v==='true'||v==='TRUE';}
+function _cpnObj(x){return !!x&&typeof x==='object'&&!Array.isArray(x);}
+function _cpnVoid(inv){const s=String(inv&&inv.invoiceStatus||'Active');return s==='Cancelled'||s==='Returned';}
+function _cpnIso(v){
+  if(v===undefined||v===null||v==='')return'';
+  const s=String(v).slice(0,80),m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if(m)return m[0];
+  const d=new Date(s);if(isNaN(d.getTime()))return'';
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function cpnInr(n){
+  let v=typeof n==='number'?n:parseFloat(n);if(!isFinite(v)||v<0)v=0;
+  const c=Math.round(v*100),r=String(Math.floor(c/100)),p=c%100;
+  const head=r.length>3?r.slice(0,-3).replace(/\B(?=(\d{2})+(?!\d))/g,',')+','+r.slice(-3):r;
+  return'₹'+head+(p?'.'+String(p).padStart(2,'0'):'');
+}
+function cpnDmy(iso){const m=String(iso||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m&&+m[2]>=1&&+m[2]<=12?m[3]+'-'+_CPN_MON[+m[2]-1]+'-'+m[1]:'';}
+function cpnAddDays(iso,n){
+  const m=String(iso||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);if(!m)return'';
+  const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));if(isNaN(d.getTime()))return'';
+  d.setUTCDate(d.getUTCDate()+(parseInt(n)||0));
+  return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0');
+}
+// A phone as digits. Indian numbers come out as the last 10 digits (+91 or a leading 0 dropped), others whole.
+function cpnDigits(v){
+  const d=String(v===undefined||v===null?'':v).slice(0,60).replace(/\D/g,'');
+  if(d.length===10)return d;
+  if(d.length===11&&d[0]==='0')return d.slice(1);
+  if(d.length===12&&d.slice(0,2)==='91')return d.slice(2);
+  return d.length>=8&&d.length<=15?d:'';
+}
+function cpnPhonesOf(inv){
+  const out=[];if(!_cpnObj(inv))return out;
+  [inv.custWhatsapp,inv.custPhone].forEach(p=>{const d=cpnDigits(p);if(d&&out.indexOf(d)<0)out.push(d);});
+  return out;
+}
+function _cpnPhoneList(c){return String(c&&c.phones!==undefined&&c.phones!==null?c.phones:'').split(',').map(cpnDigits).filter(Boolean);}
+function _cpnShipped(inv){const dm=typeof inv.dispatchMethod==='string'?inv.dispatchMethod:'';return dm!=='walkin'&&dm!=='hand';}
+// Average postage paid (with GST) on parcels that have it entered; CPN_DEFAULT_POST when none.
+function cpnAvgPostage(invs){
+  let s=0,n=0;
+  (Array.isArray(invs)?invs:[]).forEach(i=>{if(!_cpnObj(i)||_cpnVoid(i)||!_cpnShipped(i))return;const p=_cpnN(i.shippingCost);if(p>0&&p<100000){s+=p;n++;}});
+  return n?s/n:CPN_DEFAULT_POST;
+}
+// One GST bill's sale and profit, both without GST. ok=false when it cannot count towards the margin.
+function cpnBillFigures(inv,avgPost){
+  const bad={ok:false,hasCost:false,rev:0,cost:0,post:0,profit:0,estPost:false};
+  if(!_cpnObj(inv)||!_cpnB(inv.isGST)||_cpnVoid(inv))return bad;
+  const grand=_cpnN(inv.grandTotal),ship=Math.max(0,_cpnN(inv.shipping)),cost=_cpnN(inv.costPrice);
+  if(!(grand>0)||grand>100000000)return bad;
+  const suitBase=Math.max(0,grand-ship),rev=suitBase/1.05+ship/1.18,costEx=cost/1.05;
+  const shipped=_cpnShipped(inv),paid=_cpnN(inv.shippingCost),estPost=shipped&&!(paid>0);
+  const postIncl=paid>0?paid:(shipped?Math.max(0,_cpnN(avgPost)):0),post=postIncl/1.18;
+  const profit=rev-costEx-post,hasCost=cost>0;
+  return{ok:hasCost&&rev>0&&isFinite(profit),hasCost,rev,cost:costEx,post,profit,estPost};
+}
+// Live average margin over GST bills with a cost price, optionally between two dates (inclusive).
+function cpnLiveAvg(invs,avgPost,from,to){
+  let r=0,p=0,n=0;
+  (Array.isArray(invs)?invs:[]).forEach(i=>{
+    if(!_cpnObj(i))return;
+    if(from||to){const d=_cpnIso(i.invDate);if(!d||(from&&d<from)||(to&&d>to))return;}
+    const f=cpnBillFigures(i,avgPost);if(!f.ok)return;
+    r+=f.rev;p+=f.profit;n++;
+  });
+  return{margin:r>0?p/r:null,bills:n,rev:r,profit:p};
+}
+function cpnTier(extra){const x=typeof extra==='number'?extra:parseFloat(extra);if(!isFinite(x)||x<100)return 0;return x<150?50:x<200?75:100;}
+function cpnEarned(inv,avg,avgPost){
+  const none={amount:0,extra:null,profit:null,rev:null,estPost:false,reason:'none'};
+  if(!_cpnObj(inv)||!_cpnB(inv.isGST)||_cpnVoid(inv))return none;
+  const grand=_cpnN(inv.grandTotal);if(!(grand>0))return none;
+  const f=cpnBillFigures(inv,avgPost),a=typeof avg==='number'&&isFinite(avg)?avg:null;
+  const extra=f.ok&&a!==null?f.profit-a*f.rev:null;
+  const tier=extra===null?0:cpnTier(extra),base=grand>=CPN_MIN_ORDER?CPN_BASE_AMT:0,amount=Math.max(tier,base);
+  const r2=x=>x===null?null:Math.round(x*100)/100;
+  return{amount,extra:r2(extra),profit:f.ok?r2(f.profit):null,rev:f.ok?r2(f.rev):null,estPost:f.estPost,reason:amount===0?'none':(tier>=base?'margin':'base')};
+}
+// ── codes ──
+function cpnNormCode(s){
+  const t=String(s===undefined||s===null?'':s).slice(0,40).toUpperCase().replace(/[^A-Z0-9]/g,'');
+  const m=t.match(/^VC(100|50|75)([A-Z0-9]{4})$/);
+  if(!m)return'';
+  for(const ch of m[2])if(CPN_CHARS.indexOf(ch)<0)return'';
+  return'VC-'+m[1]+'-'+m[2];
+}
+function cpnMakeCode(amount,rnd,taken){
+  const amt=CPN_AMOUNTS.indexOf(parseInt(amount))>=0?parseInt(amount):CPN_BASE_AMT;
+  const used=new Set((Array.isArray(taken)?taken:[]).map(cpnNormCode));
+  const r=typeof rnd==='function'?rnd:Math.random;
+  let code='';
+  for(let k=0;k<60;k++){
+    let s='';for(let j=0;j<4;j++){const x=Math.abs(Number(r())||0)%1;s+=CPN_CHARS[Math.floor(x*CPN_CHARS.length)];}
+    code='VC-'+amt+'-'+s;if(!used.has(code))return code;
+  }
+  return code;
+}
+// ── state and lookups ──
+function cpnState(c,todayIso){
+  if(!_cpnObj(c))return'';
+  const s=String(c.status||'');
+  if(s==='active'){const e=_cpnIso(c.expDate);if(e&&todayIso&&String(todayIso)>e)return'expired';}
+  return s;
+}
+function cpnUsable(c,todayIso){return cpnState(c,todayIso)==='active';}
+function _cpnSort(a,b){return(_cpnN(b.amount)-_cpnN(a.amount))||String(_cpnIso(a.expDate)).localeCompare(String(_cpnIso(b.expDate)));}
+function cpnForPhone(list,phone,todayIso){
+  const out={usable:[],expired:[],reserved:[],used:[]},d=cpnDigits(phone);if(!d)return out;
+  (Array.isArray(list)?list:[]).forEach(c=>{
+    if(!_cpnObj(c)||!c.code||_cpnPhoneList(c).indexOf(d)<0)return;
+    const st=cpnState(c,todayIso);
+    if(st==='active')out.usable.push(c);else if(st==='expired')out.expired.push(c);else if(st==='reserved')out.reserved.push(c);else if(st==='used')out.used.push(c);
+  });
+  Object.keys(out).forEach(k=>out[k].sort(_cpnSort));
+  return out;
+}
+function cpnByCode(list,code){
+  const n=cpnNormCode(code);if(!n)return null;
+  return(Array.isArray(list)?list:[]).find(c=>_cpnObj(c)&&cpnNormCode(c.code)===n)||null;
+}
+// Can coupon c come off an order worth orderValue (before the coupon)? claimId: the sale it is already held for.
+function cpnCheckApply(c,orderValue,todayIso,claimId){
+  if(!_cpnObj(c)||!c.code)return{ok:false,reason:'notfound'};
+  const st=cpnState(c,todayIso);
+  if(st==='used')return{ok:false,reason:'used'};
+  if(st==='expired')return{ok:false,reason:'expired'};
+  if(st==='reserved'&&!(claimId&&String(c.claimId)===String(claimId)))return{ok:false,reason:'reserved'};
+  if(st!=='active'&&st!=='reserved')return{ok:false,reason:'notusable'};
+  const v=_cpnN(orderValue),a=_cpnN(c.amount);
+  if(CPN_AMOUNTS.indexOf(a)<0)return{ok:false,reason:'notusable'}; // only amounts the app gives out (a sheet edit is refused)
+  if(v<CPN_MIN_ORDER)return{ok:false,reason:'min'};
+  if(a>=v)return{ok:false,reason:'min'};
+  return{ok:true,reason:''};
+}
+// Has the bank confirmed this QR sale? A billed sale or a bank-checked mark counts; a screenshot-only mark or a
+// reference typed with no bank alert does not. Split QRs need every part (or one payment of the whole).
+function _cpnUtr(v){const s=String(v===undefined||v===null?'':v).replace(/[\s-]/g,'');return /^\d{12}$/.test(s)?s:'';}
+function cpnPaidByBank(q,recs,alerts){
+  if(!_cpnObj(q))return false;
+  if(q.invId||q.paidMark==='bank')return true;
+  const am={};(Array.isArray(alerts)?alerts:[]).forEach(a=>{const u=_cpnObj(a)&&_cpnUtr(a.utr);if(u)am[u]=Math.round(_cpnN(a.amount)*100);});
+  const got=[];(Array.isArray(recs)?recs:[]).forEach(r=>{
+    if(!_cpnObj(r)||String(r.claimId)!==String(q.id)||_cpnB(r.notSale))return;
+    const u=_cpnUtr(r.utr);if(u&&(u in am)&&am[u]>0)got.push(am[u]);
+  });
+  if(!got.length)return false;
+  const ps=String(q.parts===undefined||q.parts===null?'':q.parts);
+  const parts=ps?ps.split('|').map(x=>Math.round(_cpnN(x)*100)).filter(x=>x>0):[];
+  if(parts.length<2)return true;
+  const whole=[Math.round(_cpnN(q.amount)*100),Math.round(_cpnN(q.price)*100)];
+  if(got.some(x=>whole.indexOf(x)>=0))return true;
+  const left=parts.slice();got.forEach(x=>{const i=left.indexOf(x);if(i>=0)left.splice(i,1);});
+  return left.length===0;
+}
+// ── messages ──
+function cpnMsgEarn(c,name){
+  const nm=String(name===undefined||name===null?'':name).replace(/[\r\n\t]+/g,' ').replace(/\s+/g,' ').trim().slice(0,60);
+  return(nm?'Hi '+nm+',':'Hi,')+'\n\nThank you for shopping with Vismaad Creations! As a thank you, here is '+cpnInr(c&&c.amount)+' off your next order.\n\nCode: '+String(c&&c.code||'')
+    +'\nValid till '+cpnDmy(_cpnIso(c&&c.expDate))+' on orders of '+cpnInr(CPN_MIN_ORDER)+' or more.\nJust share this code when you order.\n\nVismaad Creations';
+}
+function cpnMsgPay(baseMsg,listPrice,amt,code){
+  const a=_cpnN(amt);if(!code||!(a>0))return String(baseMsg||'');
+  return'Your coupon '+code+' has been applied.\nOrder value: '+cpnInr(listPrice)+'\nCoupon discount: '+cpnInr(a)+'\n'+String(baseMsg||'');
+}
+// ── margin check ──
+function cpnAlert(invs,avgPost,base,todayIso){
+  const from=cpnAddDays(todayIso,-CPN_WINDOW),r=cpnLiveAvg(invs,avgPost,from,todayIso);
+  const enough=r.bills>=CPN_MIN_BILLS,b=typeof base==='number'?base:parseFloat(base);
+  const alert=enough&&isFinite(b)&&r.margin!==null&&r.margin<b-CPN_ALERT_DROP;
+  return{cur:r.margin,bills:r.bills,enough,alert,base:isFinite(b)?b:null};
+}
+function cpnWeekly(invs,avgPost,todayIso,weeks){
+  const out=[],n=Math.max(1,Math.min(52,parseInt(weeks)||8));
+  for(let k=0;k<n;k++){const end=cpnAddDays(todayIso,-7*k);if(!end)break;const r=cpnLiveAvg(invs,avgPost,cpnAddDays(end,-CPN_WINDOW),end);out.push({end,margin:r.margin,bills:r.bills});}
+  return out;
+}
+// ── which delivered bills need a decision (pure; the caller stamps times and saves) ──
+function cpnScan(invs,coupons,cfg,isDelivered,avg,avgPost){
+  const out=[];
+  if(!_cpnObj(cfg)||!_cpnB(cfg.on))return out;
+  const start=_cpnIso(cfg.start);if(!start)return out;
+  const done=new Set();(Array.isArray(coupons)?coupons:[]).forEach(c=>{if(_cpnObj(c)&&c.invId!==undefined&&c.invId!==null&&c.invId!=='')done.add(String(c.invId));});
+  (Array.isArray(invs)?invs:[]).forEach(inv=>{
+    try{
+      if(!_cpnObj(inv)||inv.id===undefined||inv.id===null||inv.id==='')return;
+      if(!_cpnB(inv.isGST)||_cpnVoid(inv))return;
+      const d=_cpnIso(inv.invDate);if(!d||d<start)return;
+      const id=String(inv.id);if(done.has(id))return;
+      if(typeof isDelivered!=='function'||!isDelivered(inv))return;
+      const e=cpnEarned(inv,avg,avgPost);
+      out.push({id:'C'+id,invId:id,invNo:String(inv.invNo||'').slice(0,40),invDate:d,name:String(inv.custName||'').replace(/[\r\n\t]+/g,' ').trim().slice(0,80),
+        phones:cpnPhonesOf(inv).join(','),grand:Math.round(_cpnN(inv.grandTotal)*100)/100,amount:e.amount,extra:e.extra,profit:e.profit,
+        estPost:e.estPost,reason:e.reason,avg:typeof avg==='number'&&isFinite(avg)?Math.round(avg*10000)/10000:null,status:e.amount>0?'offered':'none'});
+      done.add(id);
+    }catch(err){}
+  });
+  return out;
+}
+// Coupons whose sale or bill changed: reserved on a cancelled QR comes back; reserved on a paid QR is used;
+// used on a bill that was later cancelled or returned comes back. Returns the changed records (copies).
+function cpnReconcile(coupons,claims,invs,claimPaid){
+  const out=[],cl=Array.isArray(claims)?claims:[],iv=Array.isArray(invs)?invs:[];
+  (Array.isArray(coupons)?coupons:[]).forEach(c=>{
+    if(!_cpnObj(c))return;
+    if(c.status==='reserved'&&c.claimId){
+      const q=cl.find(x=>_cpnObj(x)&&String(x.id)===String(c.claimId));if(!q)return;
+      if(q.status==='cancelled'){out.push(Object.assign({},c,{status:'active',claimId:''}));return;}
+      let paid=false;try{paid=typeof claimPaid==='function'&&!!claimPaid(q);}catch(e){paid=false;}
+      if(paid)out.push(Object.assign({},c,{status:'used',usedClaimId:String(q.id)}));
+      return;
+    }
+    if(c.status==='used'&&c.usedInvId){
+      const i=iv.find(x=>_cpnObj(x)&&String(x.id)===String(c.usedInvId));
+      if(i&&_cpnVoid(i))out.push(Object.assign({},c,{status:'active',usedInvId:'',usedInvNo:'',usedAt:''}));
+    }
+  });
+  return out;
+}
+// ── end COUPON CORE ──
 // v14.62.1: the latest waiting sales and bank payments from the sheet, joined to this phone's own, so a QR amount is
 // never picked from an old list (a phone that had not yet synced the other phone's sale repeated its amount).
 // read(sheet) gives the rows; norm(kind,row) tidies a row; gives up after ms. Resolves {ok:false} on any failure.
@@ -4156,7 +4399,7 @@ function parseInvoiceRow(r){
   ['isShipped','isGST','isIntra','deliveredManual'].forEach(k=>{
     if(r[k]!==undefined&&r[k]!=='')out[k]=_pBool(r[k]);
   });
-  ['grandTotal','gstAmt','taxableExcl','suitsTotal','shipping','discount','costPrice','shippingCost','qrAdj']
+  ['grandTotal','gstAmt','taxableExcl','suitsTotal','shipping','discount','costPrice','shippingCost','qrAdj','cpnAmt']
     .forEach(k=>{ if(r[k]!==undefined&&r[k]!=='')out[k]=parseFloat(r[k])||0; });
   if(r.itemCount!==undefined&&r.itemCount!=='')out.itemCount=parseInt(r.itemCount)||0;
   out.itemsArr=expandItems(r.itemsArr);
@@ -4811,7 +5054,8 @@ function showSubPage(id){
     courierspend:'🚚 Courier Spend',
     stockcount:'📦 Stock Reconciliation',
     salesbook:'📒 Sales Book',
-    payments:'💳 Payments'
+    payments:'💳 Payments',
+    coupons:'🎟 Coupons' // v14.67.0
   };
   if(titleEl)titleEl.textContent=titles[id]||id;
   content.innerHTML=buildSubPage(id);
@@ -4824,6 +5068,7 @@ function showSubPage(id){
   if(id==='dsreport')renderDSReport();
   if(id==='courierspend')setCourierSpendPeriod('thismonth');
   if(id==='stockcount')scInitPage(); // v14.46.0
+  if(id==='coupons')vcCpnRenderPage(); // v14.67.0
 }
 function closeSubPage(){
   const c=document.getElementById('sub-page-container');
@@ -5053,6 +5298,7 @@ function setGSTMode(on){
 // v14.47.0: helpers for the GST era (the date the first Tax Invoice was issued)
 function isTaxInv(i){return !!i&&(i.isGST===true||i.isGST==='true');}
 function gstEraStart(){return toISODate(S.gstStartDate)||'';}
+function _vcAllInvs(){return invoices;} // v14.67.0: the full list, for screens that may show the GST era only
 function isGstEraInv(i){const c=gstEraStart();return !!c&&String(toISODate(i&&i.invDate)||'')>=c;}
 // Sets the GST era start date from the Tax Invoices. firstIssued=true when the invoice just saved is
 // the first Tax Invoice ever: its date replaces whatever was there (e.g. a date stamped by older
@@ -5243,6 +5489,7 @@ function toggleSettings(){
   const c=document.getElementById('settings-card');
   if(c)c.style.display=c.style.display==='none'?'block':'none';
   renderDeliveryPromptToggle(); // v14.39.1
+  try{vcCpnSettingsRender();}catch(e){} // v14.67.0
 }
 
 
@@ -5804,7 +6051,8 @@ function itemDisc(it){
 function formDiscParts(){
   const it=Math.round(items.reduce((s,i)=>s+itemDisc(i),0)*100)/100;
   const ov=Math.max(0,_discNum(document.getElementById('discount')?.value));
-  return{items:it,overall:ov,total:Math.round((it+ov)*100)/100};
+  let cp=0;try{cp=_vcCpnFormAmt();}catch(e){cp=0;} // v14.67.0: coupon
+  return{items:it,overall:ov,cpn:cp,total:Math.round((it+ov+cp)*100)/100};
 }
 function _itemNetTxt(it){const line=(it.qty||1)*(it.unitPrice||0);return'₹'+(Math.round((line-itemDisc(it))*100)/100).toLocaleString('en-IN');}
 function _itemDiscNote(it){const d=itemDisc(it);if(d<=0)return'';const line=(it.qty||1)*(it.unitPrice||0);return'−₹'+d.toLocaleString('en-IN')+' off ₹'+line.toLocaleString('en-IN');}
@@ -5844,7 +6092,8 @@ function recalc(){
     h+=`<div class="list-row" style="color:#c0392b;"><span>Suit discounts</span><strong>−${f(_dp.items)}</strong></div>`;
     if(_dp.overall>0)h+=`<div class="list-row" style="color:#c0392b;"><span>Overall discount</span><strong>−${f(_dp.overall)}</strong></div>`;
     h+=`<div class="list-row" style="color:#c0392b;font-weight:600;"><span>Total discount</span><strong>−${f(disc)}</strong></div>`;
-  }else if(disc>0)h+=`<div class="list-row" style="color:#c0392b;"><span>Discount</span><strong>−${f(disc)}</strong></div>`;
+  }else if(disc-(_dp.cpn||0)>0.004)h+=`<div class="list-row" style="color:#c0392b;"><span>Discount</span><strong>−${f(disc-(_dp.cpn||0))}</strong></div>`;
+  if(_dp.cpn>0&&_vcCpnForm)h+=`<div class="list-row" style="color:#c0392b;"><span>Coupon ${esc(_vcCpnForm.code)}</span><strong>−${f(_dp.cpn)}</strong></div>`; // v14.67.0
   h+=`<div class="list-row" style="color:#888;font-size:13px;"><span>Taxable (excl. GST)</span><span>${f(taxableExcl)}</span></div>`;
   if(isGSTEnabled()){
     if(isIntra){
@@ -5862,6 +6111,7 @@ function recalc(){
   h+=`<div class="list-row" style="font-size:17px;border-top:2px solid var(--brown);margin-top:4px;padding-top:10px;">
     <strong>${isGSTEnabled()?'Grand Total':'Total Amount'}</strong><strong style="color:var(--brown);">${f(grandIncl)}</strong></div>`;
   const sb=document.getElementById('summary-box');if(sb)sb.innerHTML=h;
+  try{vcCpnFormRender();}catch(e){console.warn('coupon box',e);} // v14.67.0
 }
 function setChannel(el,val){
   document.querySelectorAll('.chip').forEach(c=>c.classList.remove('active'));
@@ -5916,6 +6166,7 @@ async function generateInvoice(){
     return;
   }
   const _pl=await vcPayGate(); if(_pl===false)return; // v14.50.0: UPI payment link, paise adjustment, warning when none
+  if(!(await vcCpnGate()))return; // v14.67.0: the coupon is re-checked against the other phone first
 
   // v14.29.0: resolve unrecognised tracking-number formats BEFORE any state is mutated
   // (invoice counter, stock) so cancelling mid-prompt leaves nothing half-written.
@@ -5948,6 +6199,7 @@ async function generateInvoice(){
 
   const invDate=document.getElementById('inv-date')?.value||today();
   const ship=parseFloat(document.getElementById('shipping')?.value)||0;
+  const _cpnF=vcCpnFormFinal(); // v14.67.0
   const disc=formDiscParts().total+(_pl?_pl.adj:0); // v14.61.0: suit + overall discount · v14.50.0: the QR paise join the discount, recorded apart in qrAdj
   const shippingCost=parseFloat(document.getElementById('shipping-cost')?.value)||0;
   const tracking=document.getElementById('tracking')?.value||'';
@@ -6003,6 +6255,7 @@ async function generateInvoice(){
     courierOverride:_courierOverride,
     payMode:document.getElementById('pay-mode')?.value==='COD'?'COD':'Prepaid', // v14.48.0
     qrAdj:_pl?_pl.adj:0,payRefs:_pl?_pl.refs:'', // v14.50.0
+    cpnId:_cpnF?String(_cpnF.id):'',cpnCode:_cpnF?_cpnF.code:'',cpnAmt:_cpnF?_cpnF.amt:0, // v14.67.0
     grandTotal:grandIncl,gstAmt,taxableExcl,suitsTotal,
     itemCount:validItems.length,
     itemsSummary:_invItemsSummary(validItems),
@@ -6018,6 +6271,7 @@ async function generateInvoice(){
   invoices.push(saved);save();
   vcSlipBilled(saved); // v14.48.0
   vcPayBilled(saved,_pl); // v14.50.0
+  try{vcCpnBilled(saved);}catch(e){console.warn('coupon used',e);} // v14.67.0
   if(saved.isGST)updateGstStartFromInvoices(_firstTaxInv); // v14.47.0: GST era starts at the first Tax Invoice
   saveStk(); // stock already deducted above (pool-aware) — persist it
   gsWriteConfirmed(SHEETS.invoices,flattenInvoice(saved)).then(ok=>{if(!ok)toast('⚠️ Invoice saved locally but sheet sync failed — tap sync to retry');});
@@ -6067,6 +6321,7 @@ function printCurrentInvoice(){
 }
 function resetInvoiceForm(opts){
   const keepPreview=!!(opts&&opts.keepPreview); // v14.66.1: after Generate, the preview stays
+  try{vcCpnFormReset();}catch(e){} // v14.67.0
   setInvNumber();
   ['c-name','c-phone','c-whatsapp','c-gstin','c-address','c-pin','tracking'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
   try{_vcAddrDismiss='';vcAddrCheck();}catch(e){} // v14.66.0
@@ -6183,8 +6438,10 @@ function buildInvoiceHTML(data){
   const discColspan=(gstMode?6:4)+(_showDisc?1:0);
   // H3: discount shown above GST summary (pre-tax deduction)
   // v14.50.0: the UPI paise adjustment is part of the discount figure but printed on its own line
-  const _qrAdj=_qrAdj0,_manDisc=Math.max(0,Math.round((storedDiscount-_qrAdj-_lineDiscSum)*100)/100);
+  const _qrAdj=_qrAdj0,_cpnAmt=Math.max(0,Math.min(Math.round((storedDiscount-_qrAdj-_lineDiscSum)*100)/100,parseFloat(data.cpnAmt)||0)); // v14.67.0
+  const _manDisc=Math.max(0,Math.round((storedDiscount-_qrAdj-_lineDiscSum-_cpnAmt)*100)/100);
   const discRow=(_manDisc>0?'<tr><td colspan="'+discColspan+'" style="padding:5px 8px;text-align:right;color:#c0392b;">'+(_showDisc?'Less: Overall discount (pre-GST)':'Less: Discount (pre-GST)')+'</td><td style="padding:5px 8px;text-align:right;color:#c0392b;">−'+f(_manDisc)+'</td></tr>':'')
+    +(_cpnAmt>0?'<tr><td colspan="'+discColspan+'" style="padding:5px 8px;text-align:right;color:#c0392b;">Less: Coupon '+esc(String(data.cpnCode||'').slice(0,20))+' (pre-GST)</td><td style="padding:5px 8px;text-align:right;color:#c0392b;">−'+f(_cpnAmt)+'</td></tr>':'')
     +(_qrAdj>0?'<tr><td colspan="'+discColspan+'" style="padding:5px 8px;text-align:right;color:#c0392b;">Less: UPI payment adjustment (pre-GST)</td><td style="padding:5px 8px;text-align:right;color:#c0392b;">−'+f(_qrAdj)+'</td></tr>':'');
   const hsnSuit=esc([...new Set(validItems.map(i=>i.hsn||'540754'))].join('/'));
   const gstRows=_isIntra
@@ -6384,6 +6641,7 @@ function toggleSalesReligionFilter(r){
 }
 
 function renderSales(){
+  const invoices=(typeof vcViewInvs==='function')?vcViewInvs():_vcAllInvs(); // v14.67.0: GST era only when that view is on
   const q=(document.getElementById('sales-search')?.value||'').toLowerCase();
   const sf=document.getElementById('sales-filter')?.value||'';
   // Detect duplicate invNo — keep newest (highest id), flag duplicates for display
@@ -8614,7 +8872,9 @@ function renderAwaitCard(){
     +ks.map(k=>{const p=_prodByNo(k);return'<div class="list-row"><div><div class="list-main">#'+k+' '+esc(p?p.name:'')+'</div><div class="list-sub">'+m[k]+' piece'+(m[k]>1?'s':'')+' waiting</div></div><button class="btn btn-o btn-sm" onclick="openInvEdit('+k+')">Open</button></div>';}).join('');
 }
 function renderDashboard(){
+  const invoices=(typeof vcViewInvs==='function')?vcViewInvs():_vcAllInvs(); // v14.67.0: GST era only when that view is on
   try{renderAwaitCard();}catch(e){console.warn('await card',e);} // v14.65.0
+  try{vcCpnDash();}catch(e){console.warn('coupon card',e);} // v14.67.0
   const ords=document.getElementById('ds-orders');if(ords)ords.textContent=invoices.length;
   const rev=invoices.reduce((s,i)=>s+(parseFloat(i.grandTotal)||0),0);
   const drev=document.getElementById('ds-revenue');if(drev)drev.textContent='₹'+rev.toLocaleString('en-IN');
@@ -9432,6 +9692,7 @@ function buildSubPage(id){
   if(id==='export')return buildExportPage();
   if(id==='bulk')return buildBulkPage();
   if(id==='bulkedit')return buildBulkEditPage();
+  if(id==='coupons')return buildCouponsPage(); // v14.67.0
   if(id==='outreach')return'<div id="outreach-page-content"><div style="text-align:center;padding:30px;color:#aaa;">Loading outreach data...</div></div>';
   if(id==='tracking')return buildTrackingPage();
   if(id==='suppliers')return buildSuppliersPage();
@@ -19271,7 +19532,8 @@ async function vcMakeOrderSlip(){
   const t=slipTotals(items,ship,disc);
   if(!t){toast('⚠️ Add at least one suit with price');return;}
   const custName=(document.getElementById('c-name')?.value||'').trim().slice(0,80);
-  const rec={id:uid(),date:today(),custName,status:'open',invNo:'',shipping:ship,discount:_dp.overall,total:t.total, /* v14.61.0: overall only, suit discounts ride on itemsArr */ itemsArr:items.filter(i=>(parseFloat(i.unitPrice)||0)>0).map(i=>({...i}))};
+  const _cpnS=vcCpnFormFinal(); // v14.67.0
+  const rec={id:uid(),date:today(),custName,status:'open',invNo:'',shipping:ship,discount:_dp.overall,cpnId:_cpnS?String(_cpnS.id):'',cpnCode:_cpnS?_cpnS.code:'',cpnAmt:_cpnS?_cpnS.amt:0,total:t.total, /* v14.61.0: overall only, suit discounts ride on itemsArr */ itemsArr:items.filter(i=>(parseFloat(i.unitPrice)||0)>0).map(i=>({...i}))};
   vcxStore('slip',rec);vcxPush();
   _vcActiveSlip=rec.id;
   vcSlipsRender();
@@ -19291,7 +19553,7 @@ async function vcMakeOrderSlip(){
   const _st=_g('c-state');
   document.getElementById('print-area').innerHTML='<div class="print-page">'+buildInvoiceHTML({slip:true,slipQr:qr,isGST:isGSTEnabled(),invDate:rec.date,
     custName,custPhone:_g('c-phone'),custWhatsapp:_g('c-whatsapp'),custAddress:_g('c-address'),custState:_st,isIntra:_st==='Punjab',
-    dispatchMethod:'walkin',shipping:ship,discount:disc,grandTotal:t.total,itemsArr:rec.itemsArr,logoB64:(typeof logoB64!=='undefined'?logoB64:''),gstin:S.gstin})+'</div>';
+    dispatchMethod:'walkin',shipping:ship,discount:disc,cpnCode:rec.cpnCode,cpnAmt:rec.cpnAmt,grandTotal:t.total,itemsArr:rec.itemsArr,logoB64:(typeof logoB64!=='undefined'?logoB64:''),gstin:S.gstin})+'</div>';
   vcPrint('Order-Slip-'+today(),true);
 }
 function vcSlipLoad(id){
@@ -19305,6 +19567,7 @@ function vcSlipLoad(id){
   _shipManual=true;
   updateDispatchFields();set('shipping',s.shipping||0);recalc();
   _vcActiveSlip=s.id;
+  try{vcCpnFormReset();vcCpnFormFromSlip(s);}catch(e){} // v14.67.0
   toast('🧾 Order Slip loaded. Fill in the customer and generate the bill.');
 }
 function vcSlipDrop(id){
@@ -19575,11 +19838,12 @@ function vcPayOpenTake(opts){
   _vcTakeId=null;
   const m=_vcEnsureModal('vc-take-modal','<div class="modal" style="max-width:440px;"><button class="modal-close" onclick="vcPayCloseTake()">✕</button>'
     +'<div class="modal-title">💳 Take payment</div>'
-    +'<div class="fg"><label for="vc-take-phone">Customer WhatsApp number (optional)</label><div style="display:flex;gap:8px;align-items:stretch;"><input id="vc-take-phone" style="flex:1;min-width:0;" type="tel" inputmode="tel" maxlength="40" autocomplete="off" placeholder="e.g. +91 98765 43210" oninput="vcPayClipNote(\'\');vcTakeAddrSoon()" onkeydown="if(event.key===\'Enter\'){event.preventDefault();var p=document.getElementById(\'vc-take-price\');if(p)p.focus();}"/><button type="button" class="btn btn-o" id="vc-take-paste" style="flex:none;white-space:nowrap;margin:0;" onclick="vcPayPasteNum()">📋 Paste</button></div><div id="vc-take-clipnote" role="status" style="display:none;font-size:12px;color:#1e7e34;margin-top:4px;"></div></div>'
+    +'<div class="fg"><label for="vc-take-phone">Customer WhatsApp number (optional)</label><div style="display:flex;gap:8px;align-items:stretch;"><input id="vc-take-phone" style="flex:1;min-width:0;" type="tel" inputmode="tel" maxlength="40" autocomplete="off" placeholder="e.g. +91 98765 43210" oninput="vcPayClipNote(\'\');vcTakeAddrSoon();vcTakeCpnSoon()" onkeydown="if(event.key===\'Enter\'){event.preventDefault();var p=document.getElementById(\'vc-take-price\');if(p)p.focus();}"/><button type="button" class="btn btn-o" id="vc-take-paste" style="flex:none;white-space:nowrap;margin:0;" onclick="vcPayPasteNum()">📋 Paste</button></div><div id="vc-take-clipnote" role="status" style="display:none;font-size:12px;color:#1e7e34;margin-top:4px;"></div></div>'
     +'<div class="fg"><label for="vc-take-addr">Delivery address (optional)</label><textarea id="vc-take-addr" rows="2" maxlength="500" placeholder="House No, Street, City" oninput="_vcTakeAddrTyped=true"></textarea>'
     +'<input id="vc-take-pin" type="tel" inputmode="numeric" maxlength="6" placeholder="PIN code" style="margin-top:6px;" oninput="_vcTakeAddrTyped=true"/>'
     +'<div id="vc-take-addrnote" role="status" style="display:none;font-size:12px;color:#636366;margin-top:4px;line-height:1.5;"></div></div>' // v14.66.0
-    +'<div class="fg"><label for="vc-take-price">Price agreed with the customer (₹)</label><input id="vc-take-price" type="number" inputmode="decimal" min="2" step="0.01" placeholder="e.g. 1995" onkeydown="if(event.key===\'Enter\')vcPayMakeQr()"/></div>'
+    +'<div class="fg"><label for="vc-take-price">Price agreed with the customer (₹)</label><input id="vc-take-price" type="number" inputmode="decimal" min="2" step="0.01" placeholder="e.g. 1995" oninput="vcTakeCpnSoon()" onkeydown="if(event.key===\'Enter\')vcPayMakeQr()"/></div>'
+    +'<div id="vc-take-cpn" style="margin:-4px 0 12px;"></div>'
     +'<button class="btn btn-p" id="vc-take-make" style="width:100%;" onclick="vcPayMakeQr()">Show QR</button>'
     +'<div id="vc-take-out" style="display:none;text-align:center;margin-top:16px;">'
     +'<div id="vc-take-single">'
@@ -19596,6 +19860,7 @@ function vcPayOpenTake(opts){
     +'<div id="vc-take-status" role="status" style="margin-top:12px;font-size:14px;font-weight:600;"></div>'
     +'</div></div>');
   m.classList.add('open');
+  vcTakeCpnReset();setTimeout(()=>{try{vcTakeCpnCheck();}catch(e){}},0); // v14.67.0
   const pre=payWaPhone(opts.phone); // v14.53.0: opened from the Dashboard with a copied number
   _vcTakeAddrTyped=false;_vcTakeAddrAuto=''; // v14.66.0
   if(pre){const ph=document.getElementById('vc-take-phone');if(ph)ph.value=payFullNumber(pre);vcPayClipNote('Number filled from what you copied.');vcTakeAddrCheck();}
@@ -19687,23 +19952,29 @@ async function vcPayMakeQr(){
   if(rawPh&&!phone){toast('⚠️ This WhatsApp number does not look right. Copy it again from WhatsApp, or leave it empty.',6000);return;}
   if(_payPicking)return; // v14.62.1: a second tap while checking makes no second sale
   _payPicking=true;
-  try{if(!(await _payCheckFresh('vc-take-make')))return;}finally{_payPicking=false;}
-  const amount=payPickAmount(price,payUsedAmounts(payClaims,bankAlerts,Date.now(),PAY_DAYS,vcPayViewNow().waiting),Math.random); // v14.66.0: old unpaid sales keep their amount
+  try{if(!(await _payCheckFresh('vc-take-make')))return;if(_vcTakeCpn&&!(await vcCpnFreshOrAsk()))return;}finally{_payPicking=false;} // v14.67.0: coupons re-read too
+  const _cpnT=vcTakeCpnFinal(price); // v14.67.0: the coupon comes off before the paise
+  if(_vcTakeCpn&&!_cpnT){try{vcTakeCpnCheck();}catch(e){}return;} // a coupon that cannot be used stops the QR
+  const listPrice=Math.round(price*100)/100,netPrice=_cpnT?Math.round((price-_cpnT.amt)*100)/100:listPrice;
+  const amount=payPickAmount(netPrice,payUsedAmounts(payClaims,bankAlerts,Date.now(),PAY_DAYS,vcPayViewNow().waiting),Math.random); // v14.66.0: old unpaid sales keep their amount
   if(amount===null){toast('⚠️ No free amount left below this price. Try again tomorrow or change the price slightly.',6000);return;}
   const address=addrTidy(document.getElementById('vc-take-addr')?.value),pin=addrPin(document.getElementById('vc-take-pin')?.value)||(address?addrPinFrom(address,getStateFromPin):''); // v14.66.0
-  const c={id:'C'+uid(),price:Math.round(price*100)/100,amount,createdAt:new Date().toISOString(),by:_payWho(),status:'open',phone,address,pin};
-  vcxStore('payc',c);vcxPush();
+  const c={id:'C'+uid(),price:netPrice,amount,createdAt:new Date().toISOString(),by:_payWho(),status:'open',phone,address,pin};
+  if(_cpnT)Object.assign(c,{listPrice,cpnId:String(_cpnT.id),cpnCode:_cpnT.code,cpnAmt:_cpnT.amt}); // v14.67.0
+  vcxStore('payc',c);vcTakeCpnReserve(c);vcxPush();
   _vcTakeId=c.id;
   await vcPayShowQr(c);
+  try{vcTakeCpnCheck();}catch(e){} // v14.67.0
   vcPayRefresh();
 }
 function vcPayReopen(id){
   const c=_payClaim(id);if(!c)return;
   vcPayOpenTake({noClip:true});
-  const i=document.getElementById('vc-take-price');if(i)i.value=c.price||'';
+  const i=document.getElementById('vc-take-price');if(i)i.value=c.listPrice||c.price||''; // v14.67.0: the price before the coupon
   const ph=document.getElementById('vc-take-phone');if(ph)ph.value=payFullNumber(c.phone);
   const ad=document.getElementById('vc-take-addr'),pn=document.getElementById('vc-take-pin');if(ad)ad.value=c.address||'';if(pn)pn.value=addrPin(c.pin); // v14.66.0
   _vcTakeId=c.id;vcPayShowQr(c);
+  try{vcTakeCpnCheck();}catch(e){} // v14.67.0
 }
 async function vcPayShowQr(c){
   const out=document.getElementById('vc-take-out');if(!out)return;
@@ -19829,7 +20100,7 @@ function _payShareNow(files,text,fallback){
 }
 function vcPayShareParts(){
   const c=_payClaim(_vcTakeId);if(!c)return;
-  const parts=payParts(c),text=payQrMsgSplit(parts,S.upiName,S.upiId);
+  const parts=payParts(c),text=vcPayMsgFor(c,payQrMsgSplit(parts,S.upiName,S.upiId)); // v14.67.0
   const cvs=parts.map((p,i)=>_payPartImage(c,i)).filter(Boolean);
   const fallback=()=>{
     cvs.forEach((cv,i)=>{const a=document.createElement('a');a.href=cv.toDataURL('image/png');a.download='pay-part-'+(i+1)+'.png';document.body.appendChild(a);a.click();a.remove();});
@@ -19878,7 +20149,7 @@ function vcPayShareImage(c){
 }
 function vcPayShare(){
   const c=_payClaim(_vcTakeId);if(!c)return;
-  const text=payQrMsg(c.amount,S.upiName,S.upiId);
+  const text=vcPayMsgFor(c,payQrMsg(c.amount,S.upiName,S.upiId)); // v14.67.0
   const cv=vcPayShareImage(c);
   const fallback=()=>{
     if(cv){const a=document.createElement('a');a.href=cv.toDataURL('image/png');a.download='pay-'+String(c.amount).replace('.','-')+'.png';document.body.appendChild(a);a.click();a.remove();}
@@ -19899,7 +20170,7 @@ function vcPaySendWa(){
   const _parts=payParts(c); // v14.52.0
   if(_parts.length){
     const copyingP=_payCopyCanvas(_payPartImage(c,0),null);
-    const urlP=payWaLink(phone,payQrMsgSplit(_parts,S.upiName,S.upiId));
+    const urlP=payWaLink(phone,vcPayMsgFor(c,payQrMsgSplit(_parts,S.upiName,S.upiId))); // v14.67.0
     const wP=window.open(urlP,'_blank');if(!wP)location.href=urlP;
     toast(copyingP?'Part 1 QR copied. In WhatsApp, long-press the message box, tap Paste, then send. Then come back and tap Copy QR on part 2.':'⚠️ This browser cannot copy images. Use Share all instead.',8000);
     return;
@@ -19913,7 +20184,7 @@ function vcPaySendWa(){
       copying=true;
     }
   }catch(e){copying=false;}
-  const url=payWaLink(phone,payQrMsg(c.amount,S.upiName,S.upiId));
+  const url=payWaLink(phone,vcPayMsgFor(c,payQrMsg(c.amount,S.upiName,S.upiId))); // v14.67.0
   const w=window.open(url,'_blank');
   if(!w)location.href=url;
   toast(copying?'QR copied. In WhatsApp, long-press the message box, tap Paste, then send.':'⚠️ This browser cannot copy images. Use Share QR instead.',6000);
@@ -20071,7 +20342,7 @@ function vcPayOpenChat(id){
   if(!window.open('https://wa.me/'+payFullNumber(ph).slice(1),'_blank'))toast('⚠️ Allow pop-ups for this app and try again.',5000);
 }
 function vcPayCancelClaim(id){
-  showConfirmModal('Cancel this sale?','The customer has not paid and will not pay this amount. The QR amount stays blocked for 5 days so a late payment is not mistaken for another sale.',()=>{_paySetClaim(id,{status:'cancelled'});vcxPush();vcPayRefresh();},null);
+  showConfirmModal('Cancel this sale?','The customer has not paid and will not pay this amount. The QR amount stays blocked for 5 days so a late payment is not mistaken for another sale.',()=>{_paySetClaim(id,{status:'cancelled'});try{vcCpnScan();}catch(e){}vcxPush();vcPayRefresh();},null); // v14.67.0: a held coupon comes back
 }
 function _payRowByKey(key){const k=payKeyArg(key);return vcPayViewNow().toBill.find(x=>payKeyArg(x.key)===k)||null;}
 function vcPayConfirm(key){
@@ -20505,6 +20776,7 @@ function vcPayStartBill(key){
   const pm=document.getElementById('pay-mode');if(pm)pm.value='Prepaid';
   vcPayLinkCard();recalc();
   try{_vcAddrFromClaim(r.claim);}catch(e){console.warn(e);} // v14.66.0
+  try{vcCpnFormReset();vcCpnFormFromClaim(r.claim);}catch(e){console.warn(e);} // v14.67.0
   toast('Payment linked. Fill in the customer and items, then generate the bill.',4000);
 }
 function vcPayLinkPick(btn){
@@ -20679,6 +20951,348 @@ function _updNow(){
   if(_updBusy())showConfirmModal('Update now?','The bill or form you are filling in will be cleared. Update anyway?',()=>_updReload(v));
   else _updReload(v);
 }
+// ═══ v14.67.0 REPEAT-CUSTOMER COUPONS ═══ Calculations live in COUPON CORE. Records sync through the Coupons sheet tab
+// (made by Code.gs on first save). The scheme switch (record id "cfg") syncs the same way, so both phones agree.
+let coupons=_vcList('vc_coupons');
+VCX.cpn={sheet:'Coupons',ls:'vc_coupons',get:()=>coupons,set:v=>{coupons=v;}};
+_VC_NUM.cpn=['amount','extra','profit','grand','avg','base'];_VC_DATE.cpn=['expDate','invDate','start'];
+let _vcCpnForm=null,_vcCpnFormOff='',_vcTakeCpn=null,_vcTakeCpnOff='',_vcCpnPromptShown=0,_vcCpnTimer=null,_vcCpnTakeTimer=null,_vcCpnFilter='active';
+function vcCpnList(){return coupons.filter(c=>c&&typeof c==='object'&&c.id!=='cfg');}
+function vcCpnCfg(){return coupons.find(c=>c&&c.id==='cfg')||{id:'cfg',on:false,start:'',base:''};}
+function vcCpnOn(){return _cpnB(vcCpnCfg().on);}
+function vcCpnGet(id){return vcCpnList().find(c=>String(c.id)===String(id))||null;}
+function vcCpnSet(id,patch){const c=vcCpnGet(id);if(!c)return null;const n=Object.assign({},c,patch);vcxStore('cpn',n);return n;}
+function vcCpnRand(){try{const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]/4294967296;}catch(e){return Math.random();}}
+function vcCpnToday(){return today();}
+function vcCpnNums(){const ap=cpnAvgPostage(invoices);return{ap,avg:cpnLiveAvg(invoices,ap).margin};}
+function vcCpnPct(x){return x===null||x===undefined||!isFinite(x)?'–':(Math.round(x*1000)/10).toFixed(1)+'%';}
+function vcCpnDmy(iso){return iso?fmtDate(iso):'';}
+function vcCpnMask(p){const d=String(p||'').split(',')[0]||'';return d.length>=8?d.slice(0,5)+'xxxxx'.slice(0,Math.max(0,d.length-7))+d.slice(-2):d;}
+// A bill counts once it is delivered (every parcel) or handed over.
+function vcCpnDelivered(inv){try{const b=getInvoiceBucket(inv);return b.bucket==='HandDelivered'||(b.bucket==='Delivered'&&b.label==='Delivered');}catch(e){return false;}}
+// A held coupon becomes Used only once the bank has confirmed the payment or the sale is billed (a screenshot is not enough).
+function vcCpnClaimPaid(q){return cpnPaidByBank(q,payRecs,bankAlerts);}
+// Finds delivered bills to decide on, and fixes coupons whose sale or bill changed. Safe to call often.
+function vcCpnScan(){
+  let changed=false;
+  try{
+    const now=new Date().toISOString();
+    if(vcCpnOn()){
+      const n=vcCpnNums();
+      cpnScan(invoices,vcCpnList(),vcCpnCfg(),vcCpnDelivered,n.avg,n.ap).forEach(r=>{r.createdAt=now;vcxStore('cpn',r);changed=true;});
+    }
+    cpnReconcile(vcCpnList(),payClaims,invoices,vcCpnClaimPaid).forEach(r=>{
+      if(r.status==='used'&&!r.usedAt)r.usedAt=now;
+      vcxStore('cpn',r);changed=true;
+    });
+  }catch(e){console.warn('coupon scan',e);}
+  if(changed)vcxPush();
+  return changed;
+}
+// Reads the latest coupons from the sheet before a coupon is created or used, so the two phones do not
+// both create or both use the same coupon. Local changes not yet sent stay (newer wins).
+let _vcCpnBusy=false;
+async function vcCpnFresh(){
+  if(!vcAuthToken())return false;
+  try{
+    const rows=await Promise.race([gsRead('Coupons'),new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),8000))]);
+    if(!Array.isArray(rows))return false;
+    const m=mergeById(coupons,rows.filter(r=>r&&typeof r==='object').map(r=>vcxNorm('cpn',r)));
+    VCX.cpn.set(m);_vcxSave('cpn',m);return true;
+  }catch(e){return false;}
+}
+async function vcCpnFreshOrAsk(){
+  if(await vcCpnFresh())return true;
+  const cm=document.getElementById('confirm-modal');if(cm)cm.style.zIndex='100001';
+  return _payAsk('Could not check the other phone','The latest coupons could not be read from the sheet (no internet, or the sheet is slow). If the other phone created or used this coupon in the last few minutes, <b>it may happen twice</b>.<br/><br/>Go ahead anyway?');
+}
+// Called by generateInvoice: re-checks the coupon on the form against the sheet. false = stop.
+async function vcCpnGate(){
+  if(!_vcCpnForm||_vcCpnForm.forced)return true;
+  if(!(await vcCpnFreshOrAsk()))return false;
+  const c=vcCpnGet(_vcCpnForm.id),chk=cpnCheckApply(c,_vcFormOrderValue(),today(),_vcCpnForm.claimId);
+  if(chk.ok)return true;
+  const code=_vcCpnForm.code;_vcCpnForm=null;_vcCpnFormOff=cpnDigits(_vcFormPhone())||'-';recalc();
+  toast('⚠️ Coupon '+code+' can no longer be used: '+_vcCpnReason(chk.reason)+(c&&c.usedInvNo?' ('+c.usedInvNo+')':'')+'. It was taken off this bill. Check the total and tap Generate again.',8000);
+  return false;
+}
+// ── switch, settings and the GST-only view ──
+function vcCpnSetOn(on){
+  const c=Object.assign({},vcCpnCfg(),{id:'cfg'});
+  if(on){
+    c.on=true;c.start=today();
+    if(!(parseFloat(c.base)>0)){const a=vcCpnNums().avg;if(a!==null)c.base=Math.round(a*10000)/10000;}
+  }else c.on=false;
+  vcxStore('cpn',c);vcxPush();
+  vcCpnSettingsRender();
+  toast(on?'🎟 New coupons on. Bills delivered from today can earn one.':'🎟 New coupons off. Coupons already given still work.',5000);
+}
+function vcGstViewOn(){return lsGet('vc_gst_view',false)===true&&!!gstEraStart();}
+function vcSetGstView(on){
+  if(on&&!gstEraStart()){toast('⚠️ No GST start date yet. It is set from your first Tax Invoice.',5000);return;}
+  lsSet('vc_gst_view',!!on);vcCpnSettingsRender();
+  try{renderDashboard();}catch(e){}try{renderSales();}catch(e){}
+  toast(on?'Showing GST era bills only on Sales and Dashboard':'Showing all bills');
+}
+// Invoices the Sales screen and Dashboard show.
+function vcViewInvs(){const a=Array.isArray(invoices)?invoices:[];return vcGstViewOn()?a.filter(isGstEraInv):a;}
+function vcCpnSettingsRender(){
+  const b=document.getElementById('vc-cpn-settings');if(!b)return;
+  const on=vcCpnOn(),cfg=vcCpnCfg(),gv=vcGstViewOn();
+  const btn=(lab,act,sel,fn)=>'<button class="btn '+(sel?'btn-p':'btn-o')+'" style="flex:1;min-height:44px;" aria-pressed="'+(sel?'true':'false')+'" onclick="'+fn+'">'+lab+'</button>';
+  b.innerHTML='<div style="font-size:13px;font-weight:600;color:var(--brown);margin-bottom:8px;">🎟 Create new coupons</div>'
+    +'<div style="display:flex;gap:10px;">'+btn('On','',on,'vcCpnSetOn(true)')+btn('Off','',!on,'vcCpnSetOn(false)')+'</div>'
+    +'<div style="font-size:12px;color:#636366;margin-top:6px;line-height:1.5;">'+(on?'On since '+esc(vcCpnDmy(cfg.start))+'. GST bills delivered from then on can earn a coupon.':'Off: no new coupons. Coupons already given can still be used and reactivated.')+' Synced to both phones.</div>'
+    +'<div style="font-size:13px;font-weight:600;color:var(--brown);margin:14px 0 8px;">Show GST era only on Sales and Dashboard</div>'
+    +'<div style="display:flex;gap:10px;">'+btn('On','',gv,'vcSetGstView(true)')+btn('Off','',!gv,'vcSetGstView(false)')+'</div>'
+    +'<div style="font-size:12px;color:#636366;margin-top:6px;line-height:1.5;">'+(gstEraStart()?'Bills dated from '+esc(vcCpnDmy(gstEraStart()))+'.':'Available once the first Tax Invoice is made.')+' This phone only. P&amp;L keeps its own choice.</div>';
+}
+// ── Dashboard card ──
+function vcCpnDash(){
+  vcCpnScan();
+  const c=document.getElementById('dash-cpn');if(!c)return;
+  const pend=vcCpnList().filter(x=>x.status==='offered');
+  const n=vcCpnNums(),al=cpnAlert(invoices,n.ap,parseFloat(vcCpnCfg().base),today());
+  const gv=vcGstViewOn();
+  let h='';
+  if(gv)h+='<div class="list-sub" style="margin-bottom:6px;">Showing GST era bills only (from '+esc(vcCpnDmy(gstEraStart()))+'). Change in Settings.</div>';
+  if(al.alert&&vcCpnOn())h+='<div role="alert" style="background:#FFF4E5;border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:13px;line-height:1.5;color:#8F5E00;"><strong>⚠️ Margin dropping:</strong> last 30 days '+vcCpnPct(al.cur)+', started at '+vcCpnPct(al.base)+'. Consider pausing new coupons.</div>';
+  if(pend.length)h+='<div class="list-row"><div><div class="list-main">🎟 '+pend.length+' coupon'+(pend.length>1?'s':'')+' ready</div><div class="list-sub">Delivered orders that earned a coupon</div></div><button class="btn btn-p btn-sm" onclick="vcCpnPrompt()">Review</button></div>';
+  c.style.display=h?'block':'none';c.innerHTML=h;
+  if(pend.length>_vcCpnPromptShown){_vcCpnPromptShown=pend.length;setTimeout(()=>{if(!document.querySelector('.modal-bg.open'))vcCpnPrompt();},700);}
+}
+// ── decide on delivered bills ──
+function _vcCpnWhy(c){
+  const est=_cpnB(c.estPost)?' <span style="color:#8F5E00;">· postage estimated</span>':'';
+  if(c.reason==='margin')return'₹'+esc(String(Math.round(parseFloat(c.extra)||0)))+' more profit than average'+est;
+  return'Order of '+esc(cpnInr(c.grand))+' (₹1,500 or more)'+est;
+}
+function _vcCpnPendRow(c){
+  const id=_vcIdArg(c.id),nop=!c.phones;
+  return'<div class="list-row" style="align-items:flex-start;gap:10px;"><div style="min-width:0;"><div class="list-main">'+esc(cpnInr(c.amount))+' for '+esc(c.name||'customer')+'</div>'
+    +'<div class="list-sub">'+esc(c.invNo||'')+' · '+_vcCpnWhy(c)+(nop?' · <span style="color:#C0392B;">no phone number on the bill</span>':'')+'</div></div>'
+    +'<div style="display:flex;gap:6px;flex-shrink:0;"><button class="btn btn-p btn-sm" onclick="vcCpnCreate(\''+id+'\')">Create</button><button class="btn btn-o btn-sm" onclick="vcCpnSkip(\''+id+'\')">Skip</button></div></div>';
+}
+function vcCpnPrompt(){
+  const pend=vcCpnList().filter(x=>x.status==='offered').sort((a,b)=>(parseFloat(b.amount)||0)-(parseFloat(a.amount)||0));
+  const m=_vcEnsureModal('vc-cpn-modal','<div class="modal" style="max-width:480px;"><button class="modal-close" aria-label="Close" onclick="vcCpnPromptClose()">✕</button>'
+    +'<div class="modal-title">🎟 Coupons ready</div>'
+    +(pend.length?'<div class="list-sub" style="margin-bottom:8px;">These delivered orders earned a coupon. Create sends nothing yet: you get a Send on WhatsApp button next.</div>'+pend.map(_vcCpnPendRow).join(''):'<div class="list-sub">Nothing waiting.</div>')
+    +'<div id="vc-cpn-made"></div></div>');
+  m.classList.add('open');
+}
+function vcCpnPromptClose(){const m=document.getElementById('vc-cpn-modal');if(m)m.classList.remove('open');try{vcCpnDash();}catch(e){}_vcCpnRefreshPage();}
+async function vcCpnCreate(id){
+  if(_vcCpnBusy)return;_vcCpnBusy=true;
+  try{if(!(await vcCpnFreshOrAsk())){vcCpnPrompt();return;}}finally{_vcCpnBusy=false;}
+  const c=vcCpnGet(id);if(!c||c.status!=='offered'){toast('This coupon was already decided on the other phone'+(c&&c.code?': '+c.code:''),6000);vcCpnPrompt();_vcCpnRefreshPage();return;}
+  const code=cpnMakeCode(c.amount,vcCpnRand,vcCpnList().map(x=>x.code).filter(Boolean));
+  const n=vcCpnSet(id,{status:'active',code,expDate:cpnAddDays(today(),CPN_DAYS),activeAt:new Date().toISOString(),by:_payWho()});vcxPush();
+  vcCpnPrompt();
+  const box=document.getElementById('vc-cpn-made');
+  if(box&&n)box.innerHTML='<div style="background:#EAF7EE;border-radius:10px;padding:12px;margin-top:10px;"><div style="font-weight:600;">✅ '+esc(n.code)+' · '+esc(cpnInr(n.amount))+' for '+esc(n.name||'customer')+'</div>'
+    +'<div class="btn-row" style="margin-top:8px;flex-wrap:wrap;">'+(n.phones?'<button class="btn btn-p btn-sm" onclick="vcCpnSend(\''+_vcIdArg(n.id)+'\')">💬 Send on WhatsApp</button>':'')+'<button class="btn btn-o btn-sm" onclick="vcCpnCopyMsg(\''+_vcIdArg(n.id)+'\')">Copy message</button></div></div>';
+  _vcCpnRefreshPage();
+}
+function vcCpnSkip(id){
+  const c=vcCpnGet(id);if(!c||c.status!=='offered'){vcCpnPrompt();return;}
+  vcCpnSet(id,{status:'skipped',skippedAt:new Date().toISOString(),by:_payWho()});vcxPush();
+  vcCpnPrompt();_vcCpnRefreshPage();
+}
+function vcCpnMsgOf(c){return cpnMsgEarn(c,c.name);}
+function vcCpnSend(id){
+  const c=vcCpnGet(id);if(!c||!c.code)return;
+  const ph=String(c.phones||'').split(',')[0];
+  if(!ph){vcCpnCopyMsg(id);return;}
+  const url=payWaLink(ph,vcCpnMsgOf(c));
+  const w=window.open(url,'_blank');if(!w)location.href=url;
+  vcCpnSet(id,{sentAt:new Date().toISOString()});vcxPush();_vcCpnRefreshPage();
+}
+function vcCpnCopyMsg(id){
+  const c=vcCpnGet(id);if(!c||!c.code)return;
+  const t=vcCpnMsgOf(c);
+  try{navigator.clipboard.writeText(t).then(()=>toast('Message copied. Paste it in her WhatsApp chat.'),()=>toast('⚠️ Could not copy. Long-press to select instead.'));}catch(e){toast('⚠️ Could not copy on this browser');}
+  vcCpnSet(id,{sentAt:c.sentAt||new Date().toISOString()});vcxPush();_vcCpnRefreshPage();
+}
+function vcCpnReactivate(id,quiet){
+  const c=vcCpnGet(id);if(!c)return null;
+  if(cpnState(c,today())!=='expired'){if(!quiet)toast('Only an unused expired coupon can be reactivated');return null;}
+  const n=vcCpnSet(id,{expDate:cpnAddDays(today(),CPN_DAYS),reactivatedAt:new Date().toISOString()});vcxPush();
+  if(!quiet){toast('🎟 '+n.code+' valid till '+cpnDmy(n.expDate));_vcCpnRefreshPage();}
+  return n;
+}
+function vcCpnRelease(id){
+  const c=vcCpnGet(id);if(!c||c.status!=='reserved')return;
+  showConfirmModal('Release this coupon?','It is held for a payment QR that may never be paid. Releasing makes it usable on a new order. If that QR is later paid, the coupon will not be marked used automatically.',()=>{
+    vcCpnSet(id,{status:'active',claimId:''});vcxPush();_vcCpnRefreshPage();try{vcTakeCpnCheck();}catch(e){}
+  },null);
+}
+// ── Coupons page ──
+function _vcCpnRefreshPage(){if(document.getElementById('vc-cpn-page'))vcCpnRenderPage();}
+function buildCouponsPage(){return'<div id="vc-cpn-page"></div>';}
+function vcCpnSetFilter(f){_vcCpnFilter=['active','expired','reserved','used','skipped','all'].indexOf(f)>=0?f:'active';vcCpnRenderPage();}
+function vcCpnRenderPage(){
+  const box=document.getElementById('vc-cpn-page');if(!box)return;
+  vcCpnScan();
+  const t=today(),n=vcCpnNums(),cfg=vcCpnCfg(),al=cpnAlert(invoices,n.ap,parseFloat(cfg.base),t),wk=cpnWeekly(invoices,n.ap,t,8);
+  const list=vcCpnList(),pend=list.filter(x=>x.status==='offered');
+  const q=String(document.getElementById('vc-cpn-q')?.value||'').trim().toLowerCase().slice(0,40);
+  const groups={active:[],expired:[],reserved:[],used:[],skipped:[]};
+  list.forEach(c=>{const s=cpnState(c,t);if(groups[s])groups[s].push(c);});
+  let rows=_vcCpnFilter==='all'?[].concat(groups.active,groups.reserved,groups.expired,groups.used,groups.skipped):groups[_vcCpnFilter]||[];
+  if(q)rows=rows.filter(c=>[c.code,c.name,c.invNo,c.phones].some(v=>String(v||'').toLowerCase().includes(q)));
+  rows.sort((a,b)=>String(b.activeAt||b.createdAt||'').localeCompare(String(a.activeAt||a.createdAt||'')));
+  const chip=(k,lab)=>'<button class="btn '+(_vcCpnFilter===k?'btn-p':'btn-o')+' btn-sm" aria-pressed="'+(_vcCpnFilter===k?'true':'false')+'" onclick="vcCpnSetFilter(\''+k+'\')">'+lab+(k!=='all'?' ('+groups[k].length+')':'')+'</button>';
+  box.innerHTML='<div class="card"><div class="card-title">Scheme</div>'
+    +'<div class="list-row"><span>New coupons</span><strong>'+(vcCpnOn()?'On since '+esc(vcCpnDmy(cfg.start)):'Off')+'</strong></div>'
+    +'<div class="list-row"><span>Average margin, GST bills</span><strong>'+vcCpnPct(n.avg)+'</strong></div>'
+    +'<div class="list-row"><span>Last 30 days</span><strong>'+(al.enough?vcCpnPct(al.cur):'not enough bills ('+al.bills+')')+'</strong></div>'
+    +'<div class="list-row"><span>Level when switched on</span><strong>'+vcCpnPct(al.base)+'</strong></div>'
+    +(al.alert?'<div role="alert" style="background:#FFF4E5;border-radius:10px;padding:10px 12px;margin-top:8px;font-size:13px;color:#8F5E00;line-height:1.5;"><strong>⚠️ Margin dropping 2 points or more.</strong> Consider turning new coupons off in Settings.</div>':'')
+    +'<div class="list-sub" style="margin-top:8px;line-height:1.5;">Every ₹1,500+ order earns ₹50. ₹100 / ₹150 / ₹200 more profit than average earns ₹50 / ₹75 / ₹100. Valid '+CPN_DAYS+' days on orders of ₹1,500 or more, one per order. Missing postage uses your average ('+esc(cpnInr(Math.round(n.ap)))+').</div>'
+    +'<button class="btn btn-o btn-sm" style="margin-top:10px;" onclick="toggleCpnSettingsHint()">Change in Settings</button></div>'
+    +(pend.length?'<div class="card"><div class="card-title">Waiting for your decision ('+pend.length+')</div>'+pend.map(_vcCpnPendRow).join('')+'</div>':'')
+    +'<div class="card"><div class="card-title">Coupons</div>'
+    +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">'+chip('active','Active')+chip('expired','Expired')+chip('reserved','Held')+chip('used','Used')+chip('skipped','Skipped')+chip('all','All')+'</div>'
+    +'<input id="vc-cpn-q" type="search" maxlength="40" placeholder="Search code, name, bill or number" value="'+esc(q)+'" oninput="clearTimeout(_vcCpnTimer);_vcCpnTimer=setTimeout(vcCpnRenderPage,250)" style="margin-bottom:8px;"/>'
+    +(rows.length?rows.map(c=>_vcCpnRow(c,t)).join(''):'<div class="list-sub" style="padding:10px 0;">None here.</div>')+'</div>'
+    +'<div class="card"><div class="card-title">Margin history (30 days to each week end)</div>'
+    +wk.map(w=>'<div class="list-row"><span>'+esc(vcCpnDmy(w.end))+'</span><span>'+(w.bills?vcCpnPct(w.margin)+' · '+w.bills+' bill'+(w.bills>1?'s':''):'no bills')+'</span></div>').join('')+'</div>';
+  const qi=document.getElementById('vc-cpn-q');if(qi&&q){qi.focus();try{qi.setSelectionRange(q.length,q.length);}catch(e){}}
+}
+function toggleCpnSettingsHint(){try{closeSubPage();}catch(e){}const c=document.getElementById('settings-card');if(c&&c.style.display==='none')toggleSettings();setTimeout(()=>{const b=document.getElementById('vc-cpn-settings');if(b)b.scrollIntoView({behavior:'smooth',block:'center'});},300);}
+function _vcCpnRow(c,t){
+  const st=cpnState(c,t),id=_vcIdArg(c.id);
+  const lab={active:'Active till '+vcCpnDmy(c.expDate),expired:'Expired '+vcCpnDmy(c.expDate),reserved:'Held for a payment QR',used:'Used'+(c.usedInvNo?' on '+c.usedInvNo:''),skipped:'Skipped'}[st]||st;
+  const btns=[];
+  if(st==='active'){btns.push('<button class="btn btn-o btn-sm" onclick="vcCpnSend(\''+id+'\')">'+(c.sentAt?'Resend':'💬 Send')+'</button>');}
+  if(st==='expired')btns.push('<button class="btn btn-o btn-sm" onclick="vcCpnReactivate(\''+id+'\')">Reactivate</button>');
+  if(st==='reserved')btns.push('<button class="btn btn-o btn-sm" onclick="vcCpnRelease(\''+id+'\')">Release</button>');
+  if(st==='active'||st==='expired')btns.push('<button class="btn btn-o btn-sm" onclick="vcCpnCopyMsg(\''+id+'\')">Copy</button>');
+  return'<div class="list-row" style="align-items:flex-start;gap:10px;"><div style="min-width:0;"><div class="list-main">'+esc(c.code||'(no code)')+' · '+esc(cpnInr(c.amount))+'</div>'
+    +'<div class="list-sub">'+esc(c.name||'')+(c.phones?' · '+esc(vcCpnMask(c.phones)):'')+' · from '+esc(c.invNo||'')+'</div>'
+    +'<div class="list-sub">'+esc(lab)+(c.sentAt?' · sent '+esc(vcCpnDmy(_cpnIso(c.sentAt))):(st==='active'?' · <span style="color:#C0392B;">not sent yet</span>':''))+(_cpnB(c.estPost)?' · postage estimated':'')+'</div></div>'
+    +'<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex-shrink:0;">'+btns.join('')+'</div></div>';
+}
+// ── shared box: a found coupon, expired ones, held ones, and a code typed by hand ──
+// where: 'form' (bill / Order Slip) or 'take' (payment QR)
+function _vcCpnBox(where,phone,orderValue,picked,offFor){
+  const t=today(),f=cpnForPhone(vcCpnList(),phone,t),fn=where==='take'?'vcTake':'vcForm';
+  let h='';
+  if(picked){
+    const chk=picked.forced?{ok:true}:cpnCheckApply(vcCpnGet(picked.id),orderValue,t,picked.claimId);
+    h+='<div style="background:#EAF7EE;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.5;">'
+      +(chk.ok?'✅ <strong>Coupon '+esc(picked.code)+'</strong> · '+esc(cpnInr(picked.amount))+' off'+(picked.owner?'<div class="list-sub">Belongs to '+esc(picked.owner)+'</div>':'')
+        :'<span style="color:#8F5E00;">⚠️ Coupon '+esc(picked.code)+' is not applied: '+esc(_vcCpnReason(chk.reason))+'</span>')
+      +(picked.forced?'':'<div style="margin-top:6px;"><button class="btn btn-o btn-sm" onclick="'+fn+'CpnOff()">Don\'t use</button></div>')+'</div>';
+    return h;
+  }
+  if(f.usable.length&&offFor===cpnDigits(phone))h+='<div class="list-sub">🎟 This number has a coupon. <button class="btn btn-o btn-sm" onclick="'+fn+'CpnOn()">Use it</button></div>';
+  f.expired.slice(0,2).forEach(c=>{h+='<div style="background:#F2F2F7;border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:6px;line-height:1.5;color:#636366;">🎟 '+esc(c.code)+', '+esc(cpnInr(c.amount))+', expired on '+esc(vcCpnDmy(c.expDate))
+    +'<div style="margin-top:6px;"><button class="btn btn-o btn-sm" onclick="'+fn+'CpnReact(\''+_vcIdArg(c.id)+'\')">Reactivate and apply</button></div></div>';});
+  f.reserved.slice(0,2).forEach(c=>{const q=payClaims.find(x=>String(x.id)===String(c.claimId));h+='<div style="background:#F2F2F7;border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:6px;line-height:1.5;color:#636366;">🎟 '+esc(c.code)+' is waiting on a '+esc(q?_payInr(q.amount):'')+' QR'+(q?' made '+esc(_payAgo(Date.parse(q.createdAt),Date.now())):'')
+    +'<div style="margin-top:6px;"><button class="btn btn-o btn-sm" onclick="vcCpnRelease(\''+_vcIdArg(c.id)+'\')">Release</button></div></div>';});
+  h+='<details style="margin-top:4px;"><summary style="font-size:13px;color:#0071E3;cursor:pointer;padding:6px 0;">Have a coupon code?</summary><div style="display:flex;gap:8px;margin-top:6px;"><input id="'+where+'-cpn-code" maxlength="20" autocomplete="off" autocapitalize="characters" placeholder="VC-50-K7MP" style="flex:1;min-width:0;text-transform:uppercase;"/><button class="btn btn-o" onclick="'+fn+'CpnCode()">Apply</button></div><div id="'+where+'-cpn-msg" role="status" class="list-sub"></div></details>';
+  return h;
+}
+function _vcCpnReason(r){return{min:'the order must be ₹1,500 or more (before the coupon)',expired:'it has expired',used:'it was already used',reserved:'it is held for another payment QR',notfound:'code not found',notusable:'it cannot be used'}[r]||'it cannot be used';}
+function _vcCpnPick(phone,orderValue,offFor){
+  if(offFor&&offFor===cpnDigits(phone))return null;
+  const f=cpnForPhone(vcCpnList(),phone,today());
+  const ok=f.usable.find(c=>cpnCheckApply(c,orderValue,today()).ok)||f.usable[0];
+  return ok?{id:ok.id,code:ok.code,amount:parseFloat(ok.amount)||0}:null;
+}
+function _vcCpnByCodeMsg(where,cur){
+  const inp=document.getElementById(where+'-cpn-code'),msg=document.getElementById(where+'-cpn-msg');
+  const raw=String(inp&&inp.value||'');const c=cpnByCode(vcCpnList(),raw);
+  if(!cpnNormCode(raw)){if(msg)msg.textContent='That does not look like a coupon code (VC-50-K7MP).';return null;}
+  if(!c){if(msg)msg.textContent='Code not found.';return null;}
+  const st=cpnState(c,today());
+  if(st==='expired'){if(msg)msg.textContent='Expired on '+vcCpnDmy(c.expDate)+'. Use Reactivate and apply on the Coupons page, or below the number.';return null;}
+  if(st==='used'){if(msg)msg.textContent='Already used'+(c.usedInvNo?' on '+c.usedInvNo:'')+'.';return null;}
+  if(st==='reserved'&&!(cur&&String(c.claimId)===String(cur))){if(msg)msg.textContent='Held for another payment QR. Release it on the Coupons page first.';return null;}
+  if(st!=='active'&&st!=='reserved'){if(msg)msg.textContent='This coupon cannot be used.';return null;}
+  return{id:c.id,code:c.code,amount:parseFloat(c.amount)||0,owner:(c.name||'')+(c.phones?' ('+vcCpnMask(c.phones)+')':'')};
+}
+// ── bill form and Order Slip ──
+function _vcFormPhone(){return document.getElementById('c-whatsapp')?.value||document.getElementById('c-phone')?.value||'';}
+function _vcFormOrderValue(){
+  const ship=parseFloat(document.getElementById('shipping')?.value)||0;
+  const suits=items.reduce((s,i)=>s+(i.qty||1)*(i.unitPrice||0),0),it=items.reduce((s,i)=>s+itemDisc(i),0),ov=Math.max(0,_discNum(document.getElementById('discount')?.value));
+  return Math.round((suits-it-ov+ship)*100)/100;
+}
+function _vcCpnFormAmt(){
+  if(!_vcCpnForm)return 0;
+  if(_vcCpnForm.forced)return Math.max(0,parseFloat(_vcCpnForm.amount)||0);
+  const c=vcCpnGet(_vcCpnForm.id);
+  return cpnCheckApply(c,_vcFormOrderValue(),today(),_vcCpnForm.claimId).ok?(parseFloat(c.amount)||0):0;
+}
+function vcCpnFormSoon(){clearTimeout(_vcCpnTimer);_vcCpnTimer=setTimeout(()=>{vcCpnFormCheck();recalc();},350);}
+function vcCpnFormCheck(){
+  if(_vcCpnForm&&(_vcCpnForm.forced||_vcCpnForm.typed))return;
+  _vcCpnForm=_vcCpnPick(_vcFormPhone(),_vcFormOrderValue(),_vcCpnFormOff);
+}
+function vcCpnFormRender(){
+  const b=document.getElementById('vc-cpn-form');if(!b)return;
+  const ph=_vcFormPhone(),has=vcCpnList().some(c=>c.code);
+  if(!has&&!_vcCpnForm){b.innerHTML='';return;}
+  b.innerHTML='<div class="fg"><label>Coupon</label>'+_vcCpnBox('form',ph,_vcFormOrderValue(),_vcCpnForm,_vcCpnFormOff)+'</div>';
+}
+function vcFormCpnOff(){_vcCpnFormOff=cpnDigits(_vcFormPhone())||'-';_vcCpnForm=null;recalc();}
+function vcFormCpnOn(){_vcCpnFormOff='';_vcCpnForm=null;vcCpnFormCheck();recalc();}
+function vcFormCpnReact(id){const n=vcCpnReactivate(id,true);if(!n)return;_vcCpnFormOff='';_vcCpnForm={id:n.id,code:n.code,amount:parseFloat(n.amount)||0,typed:true};recalc();toast('🎟 '+n.code+' reactivated and applied');}
+function vcFormCpnCode(){const p=_vcCpnByCodeMsg('form','');if(!p)return;p.typed=true;_vcCpnForm=p;_vcCpnFormOff='';recalc();}
+function vcCpnFormFinal(){const a=_vcCpnFormAmt();return a>0&&_vcCpnForm?{id:_vcCpnForm.id,code:_vcCpnForm.code,amt:a}:null;}
+function vcCpnFormReset(){_vcCpnForm=null;_vcCpnFormOff='';}
+function vcCpnFormFromSlip(s){
+  if(!s||!s.cpnId)return;
+  const c=vcCpnGet(s.cpnId);if(!c)return;
+  _vcCpnForm={id:c.id,code:c.code,amount:parseFloat(c.amount)||0,typed:true};recalc();
+}
+// A bill made from a paid QR that had a coupon: the coupon comes off the bill too, whatever its state now.
+function vcCpnFormFromClaim(q){
+  if(!q||!q.cpnId||!(parseFloat(q.cpnAmt)>0))return;
+  _vcCpnForm={id:String(q.cpnId),code:String(q.cpnCode||''),amount:parseFloat(q.cpnAmt)||0,forced:true,claimId:String(q.id)};recalc();
+}
+function vcCpnBilled(inv){
+  if(!inv||!inv.cpnId)return;
+  const c=vcCpnGet(inv.cpnId);if(!c)return;
+  vcCpnSet(c.id,{status:'used',claimId:c.claimId||'',usedInvId:String(inv.id),usedInvNo:inv.invNo||'',usedAt:new Date().toISOString(),usedPhone:cpnDigits(inv.custWhatsapp||inv.custPhone)});
+  vcxPush();
+}
+// ── payment QR ──
+function vcTakeCpnSoon(){clearTimeout(_vcCpnTakeTimer);_vcCpnTakeTimer=setTimeout(vcTakeCpnCheck,350);}
+function _vcTakePrice(){return parseFloat(document.getElementById('vc-take-price')?.value)||0;}
+function _vcTakePhone(){return document.getElementById('vc-take-phone')?.value||'';}
+function vcTakeCpnCheck(){
+  const b=document.getElementById('vc-take-cpn');if(!b)return;
+  if(_vcTakeId){const q=_payClaim(_vcTakeId);if(q&&q.cpnCode){b.innerHTML='<div class="list-sub">🎟 Coupon '+esc(q.cpnCode)+' · '+esc(cpnInr(q.cpnAmt))+' off · order '+esc(cpnInr(q.listPrice))+'</div>';return;}}
+  if(!(_vcTakeCpn&&_vcTakeCpn.typed))_vcTakeCpn=_vcCpnPick(_vcTakePhone(),_vcTakePrice(),_vcTakeCpnOff);
+  const has=vcCpnList().some(c=>c.code);
+  b.innerHTML=has||_vcTakeCpn?_vcCpnBox('take',_vcTakePhone(),_vcTakePrice(),_vcTakeCpn,_vcTakeCpnOff):'';
+}
+function vcTakeCpnOff(){_vcTakeCpnOff=cpnDigits(_vcTakePhone())||'-';_vcTakeCpn=null;vcTakeCpnCheck();}
+function vcTakeCpnOn(){_vcTakeCpnOff='';_vcTakeCpn=null;vcTakeCpnCheck();}
+function vcTakeCpnReact(id){const n=vcCpnReactivate(id,true);if(!n)return;_vcTakeCpnOff='';_vcTakeCpn={id:n.id,code:n.code,amount:parseFloat(n.amount)||0,typed:true};vcTakeCpnCheck();toast('🎟 '+n.code+' reactivated and applied');}
+function vcTakeCpnCode(){const p=_vcCpnByCodeMsg('take','');if(!p)return;p.typed=true;_vcTakeCpn=p;_vcTakeCpnOff='';vcTakeCpnCheck();}
+function vcTakeCpnReset(){_vcTakeCpn=null;_vcTakeCpnOff='';}
+// The coupon to take off this QR, checked against the price. null = none.
+function vcTakeCpnFinal(price){
+  if(!_vcTakeCpn)return null;
+  const c=vcCpnGet(_vcTakeCpn.id);
+  const chk=cpnCheckApply(c,price,today(),'');
+  if(!chk.ok){toast('⚠️ Coupon not applied: '+_vcCpnReason(chk.reason),6000);return null;}
+  return{id:c.id,code:c.code,amt:parseFloat(c.amount)||0};
+}
+function vcTakeCpnReserve(q){
+  if(!q||!q.cpnId)return;
+  vcCpnSet(q.cpnId,{status:'reserved',claimId:String(q.id),reservedAt:new Date().toISOString()});
+}
+// The QR message with the coupon lines in front when the sale has one.
+function vcPayMsgFor(c,text){return cpnMsgPay(text,c&&c.listPrice,c&&c.cpnAmt,c&&c.cpnCode);}
+setTimeout(()=>{try{if(_vcInitDone)vcCpnDash();}catch(e){}},1500); // this block loads after the app starts
+// ═══ end v14.67.0 COUPONS ═══
+
 async function vcUpdCheck(force){
   if(_updRunning)return;
   if(!force&&Date.now()-_updLastAt<60000)return;
