@@ -3,10 +3,24 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.67.0
+APP: Vismaad Creations v14.69.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 29-Nov-2026 - v14.67.0: REPEAT-CUSTOMER COUPONS, MARGIN ALERT, GST-ERA-ONLY VIEW. Includes v14.66.1. No Code.gs or print.html change (the Coupons sheet tab is made by Code.gs on first save). Upload index.html only.
+LAST_CHANGE: 30-Nov-2026 - v14.69.0: WALK-IN BILL FORM WITH ONLY THE FIELDS NEEDED, FINANCIAL YEAR AND TAX TYPE BOXES REMOVED, PER-SUIT DISCOUNT BOXES BEHIND A LINK, TWO DASHBOARD BANNERS REMOVED. Includes v14.68.0. No Code.gs or print.html change. Upload index.html only.
+(W1) WALK-IN / ONLINE switch at the top of New Invoice. Every new bill starts on Walk-in (on opening, after Generate, after + New Invoice / ↺). Walk-in sets Dispatch Walk-in, Channel Offline, State Punjab, Shipping ₹0, Payment Prepaid and today's date, and shows only: Name (optional), Phone, and per suit Product No. with a 🔍 name-search button, Qty, Price, Price after discount, Colour (when the product has colours); then Summary, Generate, Order Slip and the Coupon box (own card, only when the number has a coupon). Everything else is hidden, not removed, and still filled and saved: "▾ Show all fields" opens it. Online shows the whole form as before and clears the Walk-in values (Walk-in dispatch, Offline, and Punjab when no address was typed).
+(W2) BLANK NAME on a Walk-in bill is saved and printed as "Walk-in customer" (Rule 46: buyer name/address only if the buyer asks, under ₹50,000). Online bills still need a name.
+(W3) A suit typed by hand (no product number, or a number not in Inventory) shows Description and HSN on that line in Walk-in, so HSN is never set silently. With a product number they fill from Inventory as before.
+(W4) Billing from a received payment and Paste Details switch the form to Online; loading an Order Slip keeps Walk-in. The "UPI payment / Link a received payment" card (online orders) is hidden on Walk-in.
+(W5) REMOVED (both modes): Financial Year box and Tax Type (Auto) box. FY is still worked out from the date and saved; the tax split still shows in the Summary and on the bill. updateTaxType now only recalculates.
+(W6) PER-SUIT DISCOUNT: "Discount on this suit" and "Discount in" sit behind "+ Other discount" on each line (both modes); a line with a typed discount opens by itself. "Price after discount" stays on show. Form-only flags (_nsOpen, _discOpen) are never saved.
+(W7) DASHBOARD: "Data synced with Google Sheets" banner and the "Showing GST era bills only" line removed. Sync and the GST-era setting work as before.
+TESTS: t2/walk_test.py (whole app in Chrome at 390 px and 1280 px, 27 checks each) plus the v14.68.0 P&L tests.
+PREV_CHANGE: 29-Nov-2026 - v14.68.0: DASHBOARD SHOWS PROFIT / LOSS, P&L COUNTS ONLY THE COST OF SUITS SOLD, ESTIMATED COST FOR BILLS WITH NO COST PRICE. Includes v14.67.0. No Code.gs or print.html change. Upload index.html only.
+(P1) DASHBOARD: the "Revenue (incl. GST)" box is now "Profit (all time)" in green or "Loss (all time)" in red, with "incl. N estimated" under it when some bills have no cost price. Same calculation as the P&L page (GST taken out, credit/debit notes, shipping, packaging, cancelled/returned left out). With "Show GST era only" on it reads "(GST era)". Hidden until shown; first tap shows amounts, the next tap opens P&L Report at All Time (GST era only when that view is on).
+(P2) P&L COST OF SUITS SOLD comes from the cost price on each bill, so only pieces actually sold count. Suit purchases in the Purchases Register no longer count as cost (unsold stock had shown as a loss); they show as "For reference: suits bought this period". The register still gives suit ITC on the GST Position card, India Post shipping cost/ITC and packaging. A whole-bill cost typed in edit or Bulk Edit counts as the real cost.
+(P3) ESTIMATED COST: a bill line with no cost price is costed at its suit price before discount ÷ 1.20 (20% markup), shipping left out, dropship included. Shown on its own orange line, with a list of those bills asking for the real cost and a button to Bulk Edit. Used for P&L profit and the Dashboard box only: never saved on the bill or in the Sheet, never used in the GST Position card, GST exports, CSV export, Sales Book or bills. The 5% GST inside an estimated cost on Tax Invoices is taken out for profit only.
+TESTS: tests/test.js (unit + integration, 23) and tests/full.js (whole app in jsdom).
+PREV_CHANGE: 29-Nov-2026 - v14.67.0: REPEAT-CUSTOMER COUPONS, MARGIN ALERT, GST-ERA-ONLY VIEW. Includes v14.66.1. No Code.gs or print.html change (the Coupons sheet tab is made by Code.gs on first save). Upload index.html only.
 (K1) EARNING. When a GST bill on or after the day coupons were switched on is Delivered (every parcel) or Collected / Hand Delivered, the app works out its profit without GST: sale excl. GST − suit cost excl. GST − postage excl. 18% GST (postage not entered on a parcel = average postage of parcels that have it, coupon marked "postage estimated"). Every bill of ₹1,500 or more earns ₹50; ₹100 / ₹150 / ₹200 more profit than the live average margin (active GST bills with a cost price) earns ₹50 / ₹75 / ₹100; the bigger one wins. Bills that earn nothing are recorded as "none" so they are decided once. Record id C+bill id, so both phones agree. COUPON CORE: cpnBillFigures, cpnLiveAvg, cpnEarned, cpnScan.
 (K2) DECIDE AND SEND. Dashboard card "N coupons ready" and a popup (once per new batch): Create or Skip. Create makes code VC-<amount>-<4 letters> (no I, O, 0, 1), valid 30 days, then Send on WhatsApp opens her chat with the standalone coupon message (code, expiry, "on orders of ₹1,500 or more"); Copy message when the bill has no number. Sent date kept.
 (K3) USING A COUPON. Bill form (new Coupon box under Shipping & Extras), Order Slip and Take payment look up active coupons by the Shipping Phone / WhatsApp number (last 10 digits) and apply the biggest; "Don't use" turns it off; "Have a coupon code?" applies a code from any number and names the owner. Next order must be ₹1,500 or more before the coupon; one per order. Bill: coupon is part of the discount (pre-GST) and printed on its own line "Less: Coupon VC-…"; saved as cpnId / cpnCode / cpnAmt; marked Used with the bill number. Payment QR: price after the coupon, then the usual paise; claim keeps listPrice / cpnCode / cpnAmt; split parts add up to the price after the coupon; message starts "Your coupon … has been applied. Order value … Coupon discount … Please pay …". Coupon Held while the QR waits, Used when paid, Active again when the QR is cancelled; a bill made from that paid QR carries the coupon. A bill later Cancelled / Returned gives the coupon back.
@@ -472,6 +486,25 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--ink);f
 .fg input[readonly]{background:#f0e8d8;font-weight:600;}
 .fg textarea{resize:vertical;min-height:80px;}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+/* v14.69.0 Walk-in / Online bill form */
+.vc-mode-sw{display:flex;gap:6px;background:#e9e9ee;border-radius:12px;padding:4px;margin-bottom:14px;}
+.vc-mode-b{flex:1;min-height:44px;border:0;border-radius:9px;background:transparent;font-size:15px;font-weight:600;color:#3a3a3c;cursor:pointer;font-family:inherit;}
+.vc-mode-b[aria-pressed="true"]{background:#fff;color:#007AFF;box-shadow:0 1px 3px rgba(0,0,0,.15);}
+.vc-on-walk{display:none;}
+#page-invoice.vc-walk .vc-on-walk{display:inline;}
+#page-invoice.vc-walk .vc-on-online{display:none;}
+#page-invoice.vc-walk:not(.vc-all) .vc-ow{display:none!important;}
+#page-invoice.vc-walk:not(.vc-all) .item-row:not(.vc-hand) .vc-hd{display:none!important;}
+#page-invoice.vc-walk:not(.vc-all) .item-row:not(.vc-ns-open) .vc-ns{display:none!important;}
+#page-invoice.vc-walk:not(.vc-all) .vc-r1{grid-template-columns:1fr;}
+.vc-prodwrap{display:flex;gap:6px;align-items:stretch;}
+.vc-nsbtn{display:none;min-width:44px;border:1.5px solid #d1d1d6;border-radius:10px;background:#fff;font-size:17px;cursor:pointer;align-items:center;justify-content:center;padding:0;}
+#page-invoice.vc-walk:not(.vc-all) .vc-nsbtn{display:inline-flex;}
+.item-row:not(.vc-disc-open) .vc-dg{display:none;}
+.item-row.vc-disc-open .vc-dlink{display:none!important;}
+.vc-dlink{display:block;background:none;border:0;color:#007AFF;font-size:13px;font-weight:600;padding:10px 0 2px;cursor:pointer;font-family:inherit;min-height:36px;text-align:left;}
+.vc-showall{display:none;width:100%;background:none;border:0;color:#007AFF;font-size:14px;font-weight:600;padding:8px 0 14px;cursor:pointer;min-height:44px;font-family:inherit;}
+#page-invoice.vc-walk .vc-showall{display:block;}
 .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;}
 
 /* ── BUTTONS ── */
@@ -1300,9 +1333,6 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
     <button id="money-toggle-btn" class="ui-iconbtn" onclick="toggleMoneyVisibility()" aria-label="Show amounts" title="Show amounts">👁 Show</button>
   </div>
   <div class="trk-upload-note" style="display:none;background:#fff8e1;border:1px solid #f5c26b;border-radius:10px;padding:10px 12px;font-size:13px;color:#7a5200;margin-bottom:14px;"></div>
-  <div id="dash-sync-banner" class="sync-banner" style="display:none;">
-    ☁️ Data synced with Google Sheets — accessible on all your devices
-  </div>
   <div id="config-missing-banner" style="display:none;background:#fff8e1;border:1.5px solid #f9a825;border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:13px;color:#5c3d1e;">
     <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
       <div>
@@ -1318,7 +1348,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
   </div>
   <div class="stat-grid" id="dash-stats">
     <div class="stat-card"><div class="stat-val" id="ds-orders">—</div><div class="stat-lbl">Orders</div></div>
-    <div class="stat-card"><div class="stat-val money-val" id="ds-revenue" style="filter:blur(6px);user-select:none;">—</div><div class="stat-lbl">Revenue (incl. GST)</div></div>
+    <div class="stat-card" id="ds-profit-card" role="button" tabindex="0" onclick="dashProfitTap()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();dashProfitTap();}" style="cursor:pointer;"><div class="stat-val money-val" id="ds-profit" style="filter:blur(6px);user-select:none;">—</div><div class="stat-lbl" id="ds-profit-lbl">Profit (all time)</div><div id="ds-profit-note" style="font-size:10px;color:#e67e22;margin-top:2px;line-height:1.3;"></div></div>
     <div class="stat-card"><div class="stat-val" id="ds-stock">—</div><div class="stat-lbl">In Stock</div></div>
     <div class="stat-card"><div class="stat-val" id="ds-products">—</div><div class="stat-lbl">Products</div></div>
   </div>
@@ -1358,15 +1388,18 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 <!-- ════ INVOICE PAGE ════ -->
 <div class="page" id="page-invoice">
   <div class="sec-title">New Invoice</div>
+    <div class="vc-mode-sw" role="group" aria-label="Bill type"><!-- v14.69.0 -->
+      <button type="button" id="vc-mode-walk" class="vc-mode-b" aria-pressed="true" onclick="vcFormMode('walk')">🏪 Walk-in</button>
+      <button type="button" id="vc-mode-online" class="vc-mode-b" aria-pressed="false" onclick="vcFormMode('online')">📦 Online</button>
+    </div>
 
   <!-- Invoice details -->
-  <div class="card">
+  <div class="card vc-ow">
     <div class="card-title" id="inv-form-title">🧾 Bill Details</div>
     <div class="row2">
       <div class="fg"><label id="inv-no-label">Bill No.</label><input id="inv-no" readonly/></div>
       <div class="fg"><label>Date</label><input type="date" id="inv-date" oninput="onInvDateChange()"/></div>
     </div>
-    <div class="fg"><label>Financial Year</label><input id="inv-fy" readonly/></div>
   </div>
 
   <!-- Settings bar -->
@@ -1382,15 +1415,15 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
   <!-- Customer -->
   <div class="card">
     <div class="card-title">👤 Customer
-      <button class="btn btn-o btn-sm" style="float:right;margin-top:-4px;" onclick="openPasteModal()">📋 Paste Details</button>
+      <button id="vc-paste-btn" class="btn btn-o btn-sm vc-ow" style="float:right;margin-top:-4px;" onclick="openPasteModal()">📋 Paste Details</button>
     </div>
-    <div class="fg"><label>Name *</label><input id="c-name" placeholder="Customer full name"/></div>
-    <div class="row2">
-      <div class="fg"><label>Shipping Phone</label><input id="c-phone" type="tel" placeholder="For shipping label" oninput="vcAddrSoon();vcCpnFormSoon()"/></div>
-      <div class="fg"><label>WhatsApp Number</label><input id="c-whatsapp" type="tel" placeholder="For messages (if different)" oninput="vcAddrSoon();vcCpnFormSoon()"/></div>
+    <div class="fg"><label><span class="vc-on-online">Name *</span><span class="vc-on-walk">Name <span style="font-weight:400;color:#aaa;">(optional)</span></span></label><input id="c-name" placeholder="Customer full name"/></div>
+    <div class="row2 vc-r1">
+      <div class="fg"><label><span class="vc-on-online">Shipping Phone</span><span class="vc-on-walk">Phone</span></label><input id="c-phone" type="tel" placeholder="For shipping label" oninput="vcAddrSoon();vcCpnFormSoon()"/></div>
+      <div class="fg vc-ow"><label>WhatsApp Number</label><input id="c-whatsapp" type="tel" placeholder="For messages (if different)" oninput="vcAddrSoon();vcCpnFormSoon()"/></div>
     </div>
     <div id="vc-addr-box" role="status" style="display:none;"></div><!-- v14.66.0: saved address for this number -->
-    <div class="row2">
+    <div class="row2 vc-ow">
       <div class="fg"><label>State *</label>
         <select id="c-state" onchange="updateTaxType()">
           <option value="">Select state</option>
@@ -1410,11 +1443,10 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
         </select>
       </div>
     </div>
-    <div class="fg"><label>Address</label><textarea id="c-address" placeholder="House No, Street, City" rows="2"></textarea></div>
-    <div class="fg"><label>PIN Code</label><input id="c-pin" type="tel" inputmode="numeric" maxlength="6" placeholder="6-digit PIN code" oninput="onPinInput(this.value)"/></div>
-    <div class="fg gst-only"><label>Buyer GSTIN <span style="font-weight:400;color:#aaa;">(only for B2B — leave blank for retail customers)</span></label>
+    <div class="fg vc-ow"><label>Address</label><textarea id="c-address" placeholder="House No, Street, City" rows="2"></textarea></div>
+    <div class="fg vc-ow"><label>PIN Code</label><input id="c-pin" type="tel" inputmode="numeric" maxlength="6" placeholder="6-digit PIN code" oninput="onPinInput(this.value)"/></div>
+    <div class="fg gst-only vc-ow"><label>Buyer GSTIN <span style="font-weight:400;color:#aaa;">(only for B2B — leave blank for retail customers)</span></label>
       <input id="c-gstin" placeholder="Leave blank for B2C retail" style="text-transform:uppercase"/></div>
-    <div class="fg gst-only"><label style="font-size:11px;color:#888;">Tax Type (Auto)</label><input id="tax-display" readonly placeholder="Select state first" style="background:#f0e8d8;font-size:13px;padding:10px 12px;"/></div>
   </div>
 
   <!-- Items -->
@@ -1425,13 +1457,13 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
   </div>
 
   <!-- Shipping -->
-  <div class="card">
+  <div class="card vc-ow" id="vc-ship-card">
     <div class="card-title">🚚 Shipping & Extras</div>
     <div class="row2">
       <div class="fg"><label>Shipping charged to customer (₹)</label><input type="number" id="shipping" value="0" oninput="_shipManual=true;recalc()"/></div>
       <div class="fg"><label>Overall discount (₹)</label><input type="number" id="discount" value="0" min="0" oninput="recalc()"/></div>
     </div>
-    <div id="vc-cpn-form"></div>
+    <div id="vc-cpn-home"><div id="vc-cpn-form"></div></div>
     <div class="fg"><label>Actual shipping cost paid (₹) <span style="font-weight:400;color:#aaa;">(for P&L only)</span></label><input type="number" id="shipping-cost" value="0" placeholder="What courier charged you"/></div>
     <div class="fg">
       <label>Dispatch Method</label>
@@ -1456,7 +1488,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
     <div class="fg"><label>Payment</label><select id="pay-mode"><option value="Prepaid">Prepaid</option><option value="COD">Cash on delivery</option></select></div>
     <div class="fg">
       <label>Sale Channel <span style="font-weight:400;color:#aaa;">(optional)</span></label>
-      <div class="channel-chips">
+      <div class="channel-chips" id="sale-channel-chips">
         <div class="chip" onclick="setChannel(this,'WhatsApp')">WhatsApp</div>
         <div class="chip" onclick="setChannel(this,'Instagram')">Instagram</div>
         <div class="chip" onclick="setChannel(this,'Facebook')">Facebook</div>
@@ -1467,7 +1499,9 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
     </div>
   </div>
 
-  <div class="card" id="vc-slips-card" style="display:none;"></div>
+  <button type="button" id="vc-showall" class="vc-showall" aria-expanded="false" onclick="vcToggleShowAll()">▾ Show all fields</button>
+    <div class="card" id="vc-cpn-walk" style="display:none;"></div>
+    <div class="card" id="vc-slips-card" style="display:none;"></div>
   <!-- Summary -->
   <div class="card">
     <div class="card-title">💰 Summary</div>
@@ -5209,6 +5243,7 @@ function initContinue(){
     setInvNumber();
     setDates();
     addItem();
+    try{vcFormMode('walk');}catch(e){console.warn('walk-in form',e);} // v14.69.0
     renderDashboard();
     loadAssetThumbs();
     checkConfigBanner();
@@ -5420,7 +5455,7 @@ async function completeSetup(){
   }
   const el=document.getElementById('setup-screen');if(el)el.style.display='none';
   normaliseMsgLogOnce();normaliseInvDatesOnce();normaliseDispatchDatesOnce();
-  applyGSTMode();loadSettings();setInvNumber();setDates();addItem();renderDashboard();loadAssetThumbs();
+  applyGSTMode();loadSettings();setInvNumber();setDates();addItem();try{vcFormMode('walk');}catch(e){} /* v14.69.0 */renderDashboard();loadAssetThumbs();
   setTimeout(()=>syncAll(),1000);
   toast('✅ Setup complete! Welcome to Vismaad Creations');
 }
@@ -5563,11 +5598,70 @@ function removeItem(id){
   recalcAutoShipping();
   renderItems();
 }
+// ═══ v14.69.0 WALK-IN / ONLINE BILL FORM ═══
+// Walk-in (the default) shows only Name, Phone and each suit's Product No., Qty, Price and Price after discount.
+// Everything else is hidden, not removed: it is still filled in and saved, and "Show all fields" or Online shows it.
+let _vcWalk=true,_vcShowAll=false;
+function _vcIsHand(it){return !_prodByNo(it&&it.prodNo)&&(parseFloat(it&&it.unitPrice)||0)>0;}
+function _vcDiscTyped(it){return it.discVal!==''&&it.discVal!=null&&(parseFloat(it.discVal)||0)>0&&(it.afterPrice===''||it.afterPrice==null);}
+function _vcRowCls(it){
+  let c='';
+  if(_vcIsHand(it))c+=' vc-hand'; // typed by hand: Description and HSN must be seen
+  if(it._nsOpen)c+=' vc-ns-open';
+  if(it._discOpen||_vcDiscTyped(it))c+=' vc-disc-open';
+  return c;
+}
+function vcRowFlags(){
+  (Array.isArray(items)?items:[]).forEach(it=>{const r=document.getElementById('irow-'+it.id);if(r)r.classList.toggle('vc-hand',_vcIsHand(it));});
+  const w=document.getElementById('vc-cpn-walk'),f=document.getElementById('vc-cpn-form');
+  if(w)w.style.display=(_vcWalk&&f&&w.contains(f)&&f.innerHTML.trim())?'block':'none';
+}
+function vcFormMode(mode,opts){
+  const walk=mode!=='online';_vcWalk=walk;_vcShowAll=false;
+  const pg=document.getElementById('page-invoice');if(pg)pg.classList.toggle('vc-walk',walk);
+  const bw=document.getElementById('vc-mode-walk'),bo=document.getElementById('vc-mode-online');
+  if(bw)bw.setAttribute('aria-pressed',walk?'true':'false');if(bo)bo.setAttribute('aria-pressed',walk?'false':'true');
+  const f=document.getElementById('vc-cpn-form'),home=document.getElementById(walk?'vc-cpn-walk':'vc-cpn-home');
+  if(f&&home&&f.parentElement!==home)home.appendChild(f);
+  const dm=document.getElementById('dispatch-method'),cs=document.getElementById('c-state'),pm=document.getElementById('pay-mode');
+  if(walk){
+    if(dm)dm.value='walkin';
+    const chip=Array.from(document.querySelectorAll('#sale-channel-chips .chip')).find(c=>c.textContent.trim()==='Offline');
+    if(chip)setChannel(chip,'Offline');
+    if(pm)pm.value='Prepaid';
+    const d=document.getElementById('inv-date');if(d){d.value=today();onInvDateChange();}
+  }else{
+    if(dm&&dm.value==='walkin')dm.value='';
+    const sc=document.getElementById('sale-channel');
+    if(sc&&sc.value==='Offline'){sc.value='';selChannel='';document.querySelectorAll('#sale-channel-chips .chip').forEach(c=>c.classList.remove('active'));}
+    if(cs&&cs.value==='Punjab'&&!(document.getElementById('c-address')?.value||'').trim())cs.value='';
+  }
+  const ph=document.getElementById('c-phone');if(ph)ph.placeholder=walk?'Mobile number (optional)':'For shipping label';
+  vcShowAllApply();
+  updateDispatchFields(); // walk-in: ₹0 shipping and Punjab; recalc
+  renderItems();
+}
+function vcShowAllApply(){
+  const pg=document.getElementById('page-invoice');if(pg)pg.classList.toggle('vc-all',_vcShowAll);
+  const b=document.getElementById('vc-showall');
+  if(b){b.textContent=_vcShowAll?'▴ Hide extra fields':'▾ Show all fields';b.setAttribute('aria-expanded',_vcShowAll?'true':'false');}
+}
+function vcToggleShowAll(){_vcShowAll=!_vcShowAll;vcShowAllApply();}
+function vcNsOpen(id){
+  const it=items.find(i=>i.id===id);if(!it)return;it._nsOpen=true;
+  const r=document.getElementById('irow-'+id);if(r)r.classList.add('vc-ns-open');
+  const inp=document.getElementById('iname-'+id);if(inp)try{inp.focus();}catch(e){}
+}
+function vcDiscOpen(id){
+  const it=items.find(i=>i.id===id);if(!it)return;it._discOpen=true;
+  const r=document.getElementById('irow-'+id);if(r)r.classList.add('vc-disc-open');
+  const inp=document.getElementById('idisc-'+id);if(inp)try{inp.focus();}catch(e){}
+}
 function renderItems(){
   const c=document.getElementById('items-container');if(!c)return;
   // v14.65.0: a single suit keeps its own discount (was moved to Overall by _foldSuitDisc)
   c.innerHTML=items.map((it,idx)=>`
-    <div class="item-row" id="irow-${it.id}">
+    <div class="item-row${_vcRowCls(it)}" id="irow-${it.id}">
       <div class="item-row-header">
         <span class="item-num">Suit ${idx+1}</span>
         <div style="display:flex;align-items:center;gap:8px;">
@@ -5577,14 +5671,14 @@ function renderItems(){
       </div>
       <div class="row2">
         <div class="fg" style="margin-bottom:10px;"><label>Product No. (optional)</label>
-          <input type="number" id="iprod-${it.id}" value="${it.prodNo||''}" placeholder="—" min="1" inputmode="numeric"
-            oninput="updateItem(${it.id},'prodNo',this.value);lookupProduct(${it.id},this.value)" style="padding:11px 12px;"/>
+          <div class="vc-prodwrap"><input type="number" id="iprod-${it.id}" value="${it.prodNo||''}" placeholder="—" min="1" inputmode="numeric"
+            oninput="updateItem(${it.id},'prodNo',this.value);lookupProduct(${it.id},this.value)" style="padding:11px 12px;flex:1;min-width:0;"/><button type="button" class="vc-nsbtn" id="vc-nsbtn-${it.id}" aria-label="Search by name" title="Search by name" onclick="vcNsOpen(${it.id})">🔍</button></div>
         </div>
         <div class="fg" style="margin-bottom:10px;"><label>Qty</label>
           <input type="number" value="${it.qty}" min="1" oninput="updateItem(${it.id},'qty',this.value)" style="padding:11px 12px;"/>
         </div>
       </div>
-      <div class="fg ns-wrap" style="margin-bottom:10px;">
+      <div class="fg ns-wrap vc-ns" style="margin-bottom:10px;">
         <label>Search by Name <span style="font-weight:400;color:#aaa;">(name or number)</span></label>
         <input id="iname-${it.id}" placeholder="e.g. Banarasi, Pink Suit…" type="search"
           oninput="_nsInput(${it.id},this.value)" onfocus="if(this.value)_nsInput(${it.id},this.value)"
@@ -5592,12 +5686,12 @@ function renderItems(){
           autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" style="padding:11px 12px;"/>
         <div id="nsl-${it.id}" class="ns-list" style="display:none;"></div>
       </div>
-      <div class="fg" style="margin-bottom:10px;"><label>Description</label>
+      <div class="fg vc-hd" style="margin-bottom:10px;"><label>Description</label>
         <input id="idesc-${it.id}" value="${esc(it.desc)}" placeholder="Unstitched Suit"
           oninput="updateItem(${it.id},'desc',this.value)" style="padding:11px 12px;"/>
       </div>
-      <div class="row2">
-        <div class="fg" style="margin-bottom:0;"><label>HSN</label>
+      <div class="row2 vc-r1">
+        <div class="fg vc-hd" style="margin-bottom:0;"><label>HSN</label>
           <input id="ihsn-${it.id}" value="${esc(it.hsn)}" oninput="updateItem(${it.id},'hsn',this.value)" style="padding:11px 12px;"/>
         </div>
         <div class="fg" style="margin-bottom:0;"><label>Unit Price (₹ incl.GST)</label>
@@ -5609,6 +5703,8 @@ function renderItems(){
           <input type="number" id="iafter-${it.id}" min="0" step="any" inputmode="decimal" value="${it.afterPrice!=null&&it.afterPrice!==''?esc(String(it.afterPrice)):''}" placeholder="e.g. 1450"
             oninput="updateItem(${it.id},'afterPrice',this.value)" style="padding:11px 12px;"/>
         </div>
+      <button type="button" class="vc-dlink vc-ow" id="vc-dlink-${it.id}" onclick="vcDiscOpen(${it.id})">+ Other discount</button>
+      <div class="vc-dg">
       <div class="row2" style="margin-top:10px;">
         <div class="fg" style="margin-bottom:0;"><label>Discount on this suit</label>
           <input type="number" id="idisc-${it.id}" min="0" step="any" inputmode="decimal" value="${it.discVal!=null&&it.discVal!==''?esc(String(it.discVal)):''}" placeholder="0"
@@ -5621,12 +5717,13 @@ function renderItems(){
           </select>
         </div>
       </div>
-      <div id="idiscamt-${it.id}" style="font-size:12px;color:#c0392b;margin-top:4px;min-height:0;">${_itemDiscNote(it)}</div>`:''}
-      <div class="fg" style="margin-bottom:0;margin-top:10px;"><label>Cost Price (₹ incl.GST) <span style="font-weight:400;color:#aaa;text-transform:none;letter-spacing:0;">— for P&amp;L</span></label>
+      <div id="idiscamt-${it.id}" style="font-size:12px;color:#c0392b;margin-top:4px;min-height:0;">${_itemDiscNote(it)}</div>
+      </div>`:''}
+      <div class="fg vc-ow" style="margin-bottom:0;margin-top:10px;"><label>Cost Price (₹ incl.GST) <span style="font-weight:400;color:#aaa;text-transform:none;letter-spacing:0;">— for P&amp;L</span></label>
         <input type="number" id="icost-${it.id}" value="${it.costPrice||''}" placeholder="0 (optional)"
           oninput="updateItem(${it.id},'costPrice',this.value)" style="padding:11px 12px;${it.costPrice?'background:#f0faf4;':''}"/>
       </div>
-      <div style="margin-top:10px;">
+      <div class="vc-ow" style="margin-top:10px;">
         <button type="button" onclick="toggleDSItem(${it.id})" style="background:${it.dsSupId?'#fff3e0':'#f5f5f5'};border:1.5px solid ${it.dsSupId?'#e67e22':'#ddd'};border-radius:${it.dsSupId?'8px 8px 0 0':'8px'};padding:7px 12px;font-size:12px;font-weight:600;color:${it.dsSupId?'#e67e22':'#999'};cursor:pointer;width:100%;text-align:left;">
           📦 ${it.dsSupId?'Dropship: '+(it.dsSupName||'Supplier'):'Mark as Dropship (DS)'}
         </button>
@@ -5759,7 +5856,7 @@ function _lpUndoAuto(it,rowId){
   it.variantId=null;it.variantLabel=null;
   const tot=document.getElementById('itot-'+rowId);if(tot)tot.textContent=_itemNetTxt(it);
 }
-function _invCleanItem(it){const o=Object.assign({},it);delete o._autoPrice;delete o._autoDesc;delete o._autoCost;return o;}
+function _invCleanItem(it){const o=Object.assign({},it);delete o._autoPrice;delete o._autoDesc;delete o._autoCost;delete o._nsOpen;delete o._discOpen;return o;} // v14.69.0: form-only flags never saved
 function lookupProduct(rowId,val,quiet,keepPrice){
   const num=parseInt(val);const it=items.find(i=>i.id===rowId);if(!it)return;
   if(!num){
@@ -6112,6 +6209,7 @@ function recalc(){
     <strong>${isGSTEnabled()?'Grand Total':'Total Amount'}</strong><strong style="color:var(--brown);">${f(grandIncl)}</strong></div>`;
   const sb=document.getElementById('summary-box');if(sb)sb.innerHTML=h;
   try{vcCpnFormRender();}catch(e){console.warn('coupon box',e);} // v14.67.0
+  try{vcRowFlags();}catch(e){} // v14.69.0
 }
 function setChannel(el,val){
   document.querySelectorAll('.chip').forEach(c=>c.classList.remove('active'));
@@ -6125,11 +6223,7 @@ function setChannel(el,val){
 }
 // v14.65.0: counter sale, goods handed over in Punjab. Pre-filled, still editable.
 function _prefillPunjab(){const s=document.getElementById('c-state');if(s&&s.value!=='Punjab'){s.value='Punjab';updateTaxType();}}
-function updateTaxType(){
-  const st=document.getElementById('c-state')?.value;
-  const el=document.getElementById('tax-display');if(!el)return;
-  if(!st){el.value='';return;}
-  el.value=st==='Punjab'?'CGST 2.5% + SGST 2.5% (Intra-state)':'IGST 5% (Inter-state)';
+function updateTaxType(){ // v14.69.0: the Tax Type box is gone; the Summary shows CGST + SGST or IGST
   recalc();
 }
 function updateDispatchFields(){
@@ -6154,7 +6248,8 @@ function updateDispatchFields(){
 // GENERATE INVOICE
 // ═══════════════════════════════════════════
 async function generateInvoice(){
-  const custName=document.getElementById('c-name')?.value.trim();
+  let custName=document.getElementById('c-name')?.value.trim();
+  if(!custName&&document.getElementById('dispatch-method')?.value==='walkin')custName='Walk-in customer'; // v14.69.0: name only if the buyer asks (under ₹50,000)
   const custState=document.getElementById('c-state')?.value;
   if(!custName){toast('⚠️ Enter customer name');return;}
   if(!custState){toast('⚠️ Select customer state');return;}
@@ -6345,6 +6440,7 @@ function resetInvoiceForm(opts){
   const id=document.getElementById('inv-date');if(id)id.value=t;
   const fy=document.getElementById('inv-fy');if(fy)fy.value=getFY(t);
   const dd=document.getElementById('dispatch-date');if(dd)dd.value=nextDispatch(t);
+  try{vcFormMode('walk');}catch(e){console.warn('walk-in form',e);} // v14.69.0: every new bill starts on Walk-in
   if(keepPreview)return;
   const sa=document.getElementById('scroll-area');if(sa)sa.scrollTop=0;
   toast('📋 Ready for new invoice');
@@ -8226,6 +8322,7 @@ function parseDetailsText(raw){
 function parsePastedDetails(){
   const raw=document.getElementById('paste-raw')?.value||'';
   if(!raw.trim()){toast('⚠️ Paste a message first');return;}
+  try{if(_vcWalk)vcFormMode('online');}catch(e){} // v14.69.0: pasted address = online order
   const result=parseDetailsText(raw); // v14.66.0: reading split out so the Payments address box can use it too
   _parsedDetails=result;
 
@@ -8871,13 +8968,35 @@ function renderAwaitCard(){
     +'<div style="font-size:12px;color:#888;margin-bottom:8px;">Add the new lot under its own number; the app then offers to take these pieces from it.</div>'
     +ks.map(k=>{const p=_prodByNo(k);return'<div class="list-row"><div><div class="list-main">#'+k+' '+esc(p?p.name:'')+'</div><div class="list-sub">'+m[k]+' piece'+(m[k]>1?'s':'')+' waiting</div></div><button class="btn btn-o btn-sm" onclick="openInvEdit('+k+')">Open</button></div>';}).join('');
 }
+// v14.68.0: Dashboard Profit / Loss box. Uses the P&L page's own calculation (All Time,
+// all bills) so both screens always show the same figure.
+function renderDashProfit(){
+  const el=document.getElementById('ds-profit');if(!el)return;
+  const lbl=document.getElementById('ds-profit-lbl'),note=document.getElementById('ds-profit-note');
+  let r;
+  const era=(typeof vcGstViewOn==='function'&&vcGstViewOn())?'gst':'all'; // v14.67.0 GST-era-only view
+  try{const d=_plPeriodData('all',era);r=renderPLContent(d.inv,d.pur,Object.assign({},d.opts,{calcOnly:true}));}
+  catch(e){console.warn('dash profit',e);el.textContent='—';return;}
+  const v=Math.round(r.netProfit)||0,loss=v<0;
+  el.textContent=(loss?'−':'')+'₹'+Math.abs(v).toLocaleString('en-IN');
+  el.style.color=loss?'#c0392b':'#27ae60';
+  if(lbl)lbl.textContent=(loss?'Loss':'Profit')+(era==='gst'?' (GST era)':' (all time)');
+  if(note)note.textContent=r.estBills>0?'incl. '+r.estBills+' estimated':'';
+}
+// First tap shows hidden amounts; once shown, a tap opens the full P&L for All Time.
+function dashProfitTap(){
+  if(!_moneyVisible){toggleMoneyVisibility();return;}
+  showSubPage('pl');
+  _plEra=(typeof vcGstViewOn==='function'&&vcGstViewOn())?'gst':'all';
+  const er=document.getElementById('pl-era-row');if(er)er.innerHTML=plEraRowHTML();
+  setPLPeriod('all');
+}
 function renderDashboard(){
   const invoices=(typeof vcViewInvs==='function')?vcViewInvs():_vcAllInvs(); // v14.67.0: GST era only when that view is on
   try{renderAwaitCard();}catch(e){console.warn('await card',e);} // v14.65.0
   try{vcCpnDash();}catch(e){console.warn('coupon card',e);} // v14.67.0
   const ords=document.getElementById('ds-orders');if(ords)ords.textContent=invoices.length;
-  const rev=invoices.reduce((s,i)=>s+(parseFloat(i.grandTotal)||0),0);
-  const drev=document.getElementById('ds-revenue');if(drev)drev.textContent='₹'+rev.toLocaleString('en-IN');
+  renderDashProfit(); // v14.68.0: profit/loss, all time, same calculation as the P&L page
   const stk=inventory.reduce((s,p)=>s+(parseInt(p.qty)||0),0);
   const dstk=document.getElementById('ds-stock');if(dstk)dstk.textContent=stk;
   const dprod=document.getElementById('ds-products');if(dprod)dprod.textContent=inventory.length;
@@ -10064,21 +10183,53 @@ function setPLEra(v){
   const r=document.getElementById('pl-era-row');if(r)r.innerHTML=plEraRowHTML();
   setPLPeriod(_plPeriod);
 }
-function setPLPeriod(p){
-  _plPeriod=p||'thismonth';
+// v14.68.0: bills and purchases for a period, shared by the P&L page and the Dashboard box
+function _plPeriodData(p,eraSel){
   const{from,to}=p==='all'?{from:'2026-03-02',to:today()}:getDateRange(p); // v14.35.0 B9: was UTC
   const c=gstEraStart();
-  const era=c?_plEra:'all';
+  const era=c?(eraSel||'all'):'all';
   let inv=invoices.filter(i=>i.invDate>=from&&i.invDate<=to);
   if(era==='pre')inv=inv.filter(i=>!isGstEraInv(i));
   else if(era==='gst')inv=inv.filter(i=>isGstEraInv(i));
-  renderPLContent(
-    inv,
-    purchases.filter(x=>x.date>=from&&x.date<=to),
-    {era,cutoff:c}
-  );
+  return{inv,pur:purchases.filter(x=>x.date>=from&&x.date<=to),opts:{era,cutoff:c}};
+}
+function setPLPeriod(p){
+  _plPeriod=p||'thismonth';
+  const d=_plPeriodData(_plPeriod,_plEra);
+  renderPLContent(d.inv,d.pur,d.opts);
 }
 function renderPLSubPage(){setPLPeriod('thismonth');}
+// v14.68.0: COST OF SUITS SOLD comes from each bill, so only pieces actually sold count.
+// (Before, suit purchases in the period were the cost, so unsold stock showed as a loss.)
+// A bill line with no cost price gets an ESTIMATED cost: pre-discount suit price / 1.20
+// (assumed 20% markup, shipping left out). Estimates are for P&L profit and the Dashboard
+// box only. They are never saved, and never used in GST figures, exports or the Sales Book.
+const PL_EST_MARKUP=1.20;
+function _plCostOfSold(invs){
+  const r2=n=>parseFloat((n||0).toFixed(2));
+  let realIncl=0,estIncl=0,realItc=0,estItc=0,realBills=0;const estBills=[];
+  (Array.isArray(invs)?invs:[]).forEach(inv=>{
+    if(!inv)return;
+    const arr=Array.isArray(inv.itemsArr)?inv.itemsArr.filter(it=>it&&(parseFloat(it.unitPrice)||0)>0):[];
+    const billCost=Math.max(0,parseFloat(inv.costPrice)||0);
+    const itemCost=arr.reduce((s,it)=>s+Math.max(0,parseFloat(it.costPrice)||0)*(parseInt(it.qty)||1),0);
+    let r=0,e=0;
+    if(billCost>0&&(!arr.length||Math.abs(billCost-itemCost)>0.01)){
+      r=billCost; // whole-bill cost typed by hand (edit or Bulk Edit) is the real cost
+    }else if(arr.length){
+      arr.forEach(it=>{const q=parseInt(it.qty)||1,c=Math.max(0,parseFloat(it.costPrice)||0);
+        if(c>0)r+=c*q;else e+=(parseFloat(it.unitPrice)||0)*q/PL_EST_MARKUP;});
+    }else{
+      const st=parseFloat(inv.suitsTotal)||0;
+      const pre=st>0?st:(parseFloat(inv.grandTotal)||0)-(parseFloat(inv.shipping)||0)+(parseFloat(inv.discount)||0);
+      if(pre>0)e=pre/PL_EST_MARKUP;
+    }
+    const itc=x=>isTaxInv(inv)?x-x/1.05:0;
+    if(r>0){realIncl+=r;realItc+=itc(r);realBills++;}
+    if(e>0){estIncl+=e;estItc+=itc(e);estBills.push({id:inv.id,invNo:inv.invNo||'',invDate:inv.invDate||'',custName:inv.custName||'',est:r2(e)});}
+  });
+  return{realIncl:r2(realIncl),estIncl:r2(estIncl),realItc:r2(realItc),estItc:r2(estItc),realBills,estBills};
+}
 function renderPLContent(filtInv,filtPur,plOpts){
   plOpts=plOpts||{era:'all',cutoff:''};
   const f=n=>'₹'+n.toLocaleString('en-IN',{minimumFractionDigits:2});
@@ -10185,11 +10336,14 @@ function renderPLContent(filtInv,filtPur,plOpts){
   const invItcOnCost  = parseFloat((_invCostGst-_invCostGst/1.05).toFixed(2));
   const invCostExcl   = parseFloat((invCostIncl-invItcOnCost).toFixed(2));
 
+  // v14.68.0: the register still drives suit ITC on the GST Position card (ITC is claimed on
+  // purchase). Profit uses the cost of suits SOLD, from the bills (_plCostOfSold).
   const usePurchReg   = suitCostIncl>0;
-  const cogs          = usePurchReg ? suitCostExcl : invCostExcl;
-  const cogsIncl      = usePurchReg ? suitCostIncl : invCostIncl;
-  const itcSuits      = usePurchReg ? itcOnSuits : invItcOnCost;
-  const cogsSource    = usePurchReg ? 'From Purchases Register' : invCostIncl>0 ? 'From invoice cost prices — ITC assumed at 5% on Tax Invoices only. If purchased from unregistered dealer, use Purchases Register for accuracy.' : 'Not entered — add cost prices to invoices or use Purchases Register';
+  const itcSuits      = usePurchReg ? itcOnSuits : invItcOnCost; // GST card only, never estimates
+  const _cos          = _plCostOfSold(filtInv);
+  const cogsIncl      = parseFloat((_cos.realIncl+_cos.estIncl).toFixed(2));
+  const itcSuitsPL    = parseFloat((_cos.realItc+_cos.estItc).toFixed(2));
+  const cogs          = parseFloat((cogsIncl-itcSuitsPL).toFixed(2));
 
   const grossProfit   = parseFloat((suitRevExcl-cogs).toFixed(2));
   const grossMargin   = pct(grossProfit,suitRevExcl);
@@ -10284,6 +10438,14 @@ function renderPLContent(filtInv,filtPur,plOpts){
     }
   }
 
+  if(plOpts.calcOnly)return{netProfit,estBills:_cos.estBills.length,estIncl:_cos.estIncl,bills:filtInv.length}; // v14.68.0: Dashboard box
+  // v14.68.0: bills whose cost had to be estimated
+  const _estShow=_cos.estBills.slice().sort((a,b)=>String(b.invDate).localeCompare(String(a.invDate)));
+  const estFlagHTML=_estShow.length?`<div style="background:#fff8ee;border:1px solid #f0c27a;border-radius:8px;padding:10px 12px;margin:8px 0;font-size:12px;color:#7a5a20;line-height:1.5;">
+      <strong>⚠️ ${_estShow.length} bill(s) have no cost price.</strong> Their cost is estimated at selling price ÷ 1.20 (20% markup), so this profit is approximate. Is the real cost price available? Enter it in Bulk Edit and the estimate is replaced.
+      <div style="margin:8px 0;">${_estShow.slice(0,10).map(b=>'<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:.5px solid #f3e2c2;"><span>'+esc(b.invNo||'(no number)')+' · '+esc(fmtDate(b.invDate))+' · '+esc(b.custName)+'</span><span style="white-space:nowrap;">est. ₹'+b.est.toLocaleString('en-IN',{minimumFractionDigits:2})+'</span></div>').join('')}${_estShow.length>10?'<div style="padding-top:4px;">…and '+(_estShow.length-10)+' more</div>':''}</div>
+      <button type="button" class="btn btn-o btn-sm" onclick="showSubPage('bulkedit')">✏️ Enter real cost in Bulk Edit</button>
+    </div>`:'';
   const el=document.getElementById('pl-content');if(!el)return;
   el.innerHTML=`
     ${plOpts.era!=='all'?'<div class="sync-banner" style="margin-bottom:14px;">🧾 Showing <strong>'+_eraLbl+'</strong> sales (GST bills from '+fmtDate(plOpts.cutoff)+'). Purchases and ITC follow the period.</div>':''}
@@ -10310,12 +10472,15 @@ function renderPLContent(filtInv,filtPur,plOpts){
       ${row('Total Net Revenue (excl. GST)',netRev,null,filtInv.length+' invoices')}
 
       ${head('📦 Cost of Suits Sold')}
-      ${row('Total paid for suits (incl. 5% GST)',cogsIncl,null,cogsSource)}
-      ${subrow('ITC (Input Tax Credit) on suit purchases at 5%',itcSuits,'#27ae60')}
-      ${row('Net suit cost (excl. GST — your true cost)',cogs)}
+      ${row('Cost of suits sold, from bill cost prices (incl. GST)',_cos.realIncl,null,_cos.realBills+' bill(s) with a cost price')}
+      ${_cos.estIncl>0?row('Estimated cost, '+_cos.estBills.length+' bill(s) with no cost price (assumed 20% markup)',_cos.estIncl,'#e67e22','For profit only. Never used in GST figures or exports.'):''}
+      ${subrow('Less: 5% GST inside that cost on Tax Invoices (for profit only)',itcSuitsPL,'#27ae60')}
+      ${row('Net suit cost (excl. GST, your true cost)',cogs)}
+      ${suitCostIncl>0?subrow('For reference: suits bought this period (go into stock, counted as cost only when sold)',suitCostIncl,'#888'):''}
       ${profBox('Gross Profit on Suits',grossProfit,
-        cogs>0?'Gross Margin: '+grossMargin+'% · Net Suit Revenue: '+f(suitRevExcl)+' · Net Cost: '+f(cogs):
-        '⚠️ Add cost prices to invoices or enter purchases in Purchases Register')}
+        filtInv.length?'Gross Margin: '+grossMargin+'% · Net Suit Revenue: '+f(suitRevExcl)+' · Net Cost: '+f(cogs)+(_cos.estBills.length?' · includes estimated cost':''):
+        'No sales in this period')}
+      ${estFlagHTML}
 
       ${head('🚚 Shipping')}
       ${row('Shipping charged to customers (incl. 18% GST)',shipChargedPL)}
@@ -10336,7 +10501,7 @@ function renderPLContent(filtInv,filtPur,plOpts){
       ${packCost>0?head('📦 Packaging & Consumables')+row('Packaging & consumables bought (not in GST)',packCost,null,packPurchases.length+' entr'+(packPurchases.length===1?'y':'ies')+' in Purchases Register'):''}
 
       ${profBox('Net Operating Profit',netProfit,
-        filtInv.length+' sale(s) · '+filtPur.length+' purchase(s) entered · Consult your CA before filing')}
+        filtInv.length+' sale(s) · '+filtPur.length+' purchase(s) entered'+(_cos.estBills.length?' · '+_cos.estBills.length+' bill(s) at estimated cost':'')+' · Consult your CA before filing')}
     </div>
 
     ${anyGST?`<div class="card">
@@ -19558,6 +19723,7 @@ async function vcMakeOrderSlip(){
 }
 function vcSlipLoad(id){
   const s=orderSlips.find(x=>_vcIdArg(x.id)===String(id));if(!s)return;
+  try{if(!_vcWalk)vcFormMode('walk');}catch(e){} // v14.69.0
   const arr=expandItems(s.itemsArr);
   if(!arr.length){toast('⚠️ This slip has no items saved');return;}
   items=arr.map(i=>{itemId++;return{...i,id:itemId};});
@@ -20773,6 +20939,7 @@ function vcPayStartBill(key){
   _vcPayLink={key,utrs:r.utrs.slice(),paid:r.paid,claimId:r.claim?String(r.claim.id):''};
   try{closeSubPage();}catch(e){}
   showPage('invoice',document.getElementById('bnav-invoice'));
+  try{vcFormMode('online');}catch(e){} // v14.69.0: a paid online order
   const pm=document.getElementById('pay-mode');if(pm)pm.value='Prepaid';
   vcPayLinkCard();recalc();
   try{_vcAddrFromClaim(r.claim);}catch(e){console.warn(e);} // v14.66.0
@@ -20789,7 +20956,7 @@ function vcPayLinkCard(){
   let c=document.getElementById('vc-paylink-card');
   if(!c){
     const anchor=document.getElementById('vc-slips-card');if(!anchor)return;
-    c=document.createElement('div');c.className='card';c.id='vc-paylink-card';anchor.parentNode.insertBefore(c,anchor);
+    c=document.createElement('div');c.className='card vc-ow';c.id='vc-paylink-card'; /* v14.69.0: online orders only, hidden on Walk-in */anchor.parentNode.insertBefore(c,anchor);
   }
   if(_vcPayLink)c.innerHTML='<div class="card-title">💳 Paid by UPI</div><div style="font-size:15px;font-weight:600;">'+esc(_payInr(_vcPayLink.paid))+'</div><div class="list-sub" style="margin-bottom:10px;">'+(_vcPayLink.utrs.length?'Ref '+esc(_vcPayLink.utrs.join(', ')):'No UPI reference')+'</div><button class="btn btn-o btn-sm" onclick="vcPayUnlinkBill()">Remove link</button>';
   else c.innerHTML='<div class="card-title">💳 UPI payment</div><div class="list-sub" style="margin-bottom:10px;">For an online order paid by UPI, link the payment so the bill matches the money received.</div><button class="btn btn-o btn-sm" onclick="vcPayLinkPick(this)">Link a received payment</button>';
@@ -21055,7 +21222,6 @@ function vcCpnDash(){
   const n=vcCpnNums(),al=cpnAlert(invoices,n.ap,parseFloat(vcCpnCfg().base),today());
   const gv=vcGstViewOn();
   let h='';
-  if(gv)h+='<div class="list-sub" style="margin-bottom:6px;">Showing GST era bills only (from '+esc(vcCpnDmy(gstEraStart()))+'). Change in Settings.</div>';
   if(al.alert&&vcCpnOn())h+='<div role="alert" style="background:#FFF4E5;border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:13px;line-height:1.5;color:#8F5E00;"><strong>⚠️ Margin dropping:</strong> last 30 days '+vcCpnPct(al.cur)+', started at '+vcCpnPct(al.base)+'. Consider pausing new coupons.</div>';
   if(pend.length)h+='<div class="list-row"><div><div class="list-main">🎟 '+pend.length+' coupon'+(pend.length>1?'s':'')+' ready</div><div class="list-sub">Delivered orders that earned a coupon</div></div><button class="btn btn-p btn-sm" onclick="vcCpnPrompt()">Review</button></div>';
   c.style.display=h?'block':'none';c.innerHTML=h;
