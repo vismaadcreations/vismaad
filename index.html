@@ -3,10 +3,15 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.71.0
+APP: Vismaad Creations v14.72.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 30-Nov-2026 - v14.71.0: WHATSAPP NUMBERS COPIED THE WAY WHATSAPP SEARCH FINDS THEM, FOREIGN NUMBERS READ RIGHT EVERYWHERE (17-NOV WORK PUT BACK), NEW ADDRESS CHECK WORDING. Includes v14.70.1. No Code.gs or print.html change. Upload index.html only.
+LAST_CHANGE: 30-Nov-2026 - v14.72.0: LINK A RECEIVED UPI PAYMENT ON THE BILL ON SCREEN (WALK-IN AND ORDER SLIPS TOO), NO NEW CUSTOMER TAB. Includes v14.71.0. No Code.gs or print.html change. Upload index.html only.
+(L1) BUG FIX. "Link a received payment" on the bill form went through the Payments-page Bill code, which the v14.70.0 customer tabs open in a new tab when the form is busy. The payment landed on a new empty customer and the bill on screen (for example a loaded Order Slip) stayed without it. Now it links to the bill on screen (vcPayLinkHere): no new tab, Walk-in stays Walk-in (dispatch, Offline, Punjab, date kept), Online stays Online, payment mode set to Prepaid, link saved with the tab. On Walk-in no address is filled from the payment; a coupon from a paid QR still comes onto the bill.
+(L2) The 💳 UPI payment card now shows on every Walk-in bill too (was Online only), wording "Paid by UPI? Link the payment so the bill matches the money received." Adjustment up to ₹10, asking when further apart, UPI Ref on the bill and Sales Book, payment marked billed: all as for Online bills.
+(L3) Unchanged: Bill on the Payments page still opens a new customer tab when the form already has a customer.
+TESTS: paylink_test.py (54 checks at 390 px and 1280 px), e2e_test.py (14, bill generated from an Order Slip with a linked payment), sec_test.py.
+PREV_CHANGE: 30-Nov-2026 - v14.71.0: WHATSAPP NUMBERS COPIED THE WAY WHATSAPP SEARCH FINDS THEM, FOREIGN NUMBERS READ RIGHT EVERYWHERE (17-NOV WORK PUT BACK), NEW ADDRESS CHECK WORDING. Includes v14.70.1. No Code.gs or print.html change. Upload index.html only.
 WHY: the 17-Nov phone work (then v14.62.0/v14.62.1) was built from v14.61.2 at the same time as the 18-Nov labels v14.62.0, which went live and dropped it. Put back here on top of v14.70.1, with the Indian search format from his test on 30-Nov.
 (P1) BUG FIX. Bill PDF for WhatsApp and Take payment's Share QR / Share all copied the number as saved (9876543210) or as +919876543210; WhatsApp search finds no chat that way. Now copied for WhatsApp search: Indian numbers as 5 + 5 digits with no +91 ("62833 31665"; his test 30-Nov: found, also for numbers WhatsApp shows as +91 6283 331 665), foreign numbers the way WhatsApp shows them (+44 7889 171331, +358 41 7233401, +1 (780) 200-7293 with WhatsApp's own non-breaking hyphen). Countries come from the built-in libphonenumber-js 1.13.17 (MIT, script vc-lib-phone, about 180 KB, works offline); a number it cannot read is copied as + and digits. New vcPhClean, vcIntlDigits, vcFormatPhone.
 (P2) BUG FIX. Paste customer details missed numbers copied from WhatsApp: the invisible direction marks swallowed the +, and the non-breaking hyphen in +1 numbers cut them in two. Both are made plain first (vcPhClean), also for the name and the label address. A number no longer runs on to the next line, and removing numbers from the label address stays on one line.
@@ -21062,17 +21067,30 @@ function vcPayStartBill(key){
 function vcPayLinkPick(btn){
   const v=vcPayViewNow();
   if(!v.toBill.length){toast('No received payment waiting for a bill');return;}
-  uiSheet('Which payment is this bill for?',v.toBill.map(r=>({label:_payInr(r.paid)+' · '+_payTimeTxt((r.pays[0]&&r.pays[0].txnAt)||(r.claim&&r.claim.paidAt))+(r.utrs.length?' · Ref '+r.utrs.join(', '):''),fn:()=>vcPayStartBill(r.key)})),btn);
+  uiSheet('Which payment is this bill for?',v.toBill.map(r=>({label:_payInr(r.paid)+' · '+_payTimeTxt((r.pays[0]&&r.pays[0].txnAt)||(r.claim&&r.claim.paidAt))+(r.utrs.length?' · Ref '+r.utrs.join(', '):''),fn:()=>vcPayLinkHere(r.key)})),btn);
+}
+// v14.72.0: "Link a received payment" on the bill form links to the bill on screen. No new customer tab, and a Walk-in
+// bill stays Walk-in (was: went through vcPayStartBill, which the v14.70.0 tabs open in a new tab when the form is busy).
+function vcPayLinkHere(key){
+  const r=_payRowByKey(key);
+  if(!r){toast('⚠️ This payment is no longer waiting for a bill');return;}
+  _vcPayLink={key:r.key,utrs:r.utrs.slice(),paid:r.paid,claimId:r.claim?String(r.claim.id):''};
+  const pm=document.getElementById('pay-mode');if(pm)pm.value='Prepaid';
+  vcPayLinkCard();recalc();
+  if(!_vcWalk){try{_vcAddrFromClaim(r.claim);}catch(e){console.warn(e);}} // Walk-in: no address from the payment
+  if(r.claim&&r.claim.cpnId&&parseFloat(r.claim.cpnAmt)>0){try{vcCpnFormReset();vcCpnFormFromClaim(r.claim);}catch(e){console.warn(e);}}
+  try{vcTabSaveNow();}catch(e){}
+  toast('💳 Payment linked to this bill.',3000);
 }
 function vcPayUnlinkBill(){_vcPayLink=null;vcPayLinkCard();recalc();}
 function vcPayLinkCard(){
   let c=document.getElementById('vc-paylink-card');
   if(!c){
     const anchor=document.getElementById('vc-slips-card');if(!anchor)return;
-    c=document.createElement('div');c.className='card vc-ow';c.id='vc-paylink-card'; /* v14.69.0: online orders only, hidden on Walk-in */anchor.parentNode.insertBefore(c,anchor);
+    c=document.createElement('div');c.className='card';c.id='vc-paylink-card'; /* v14.72.0: Walk-in and Online (was online only) */anchor.parentNode.insertBefore(c,anchor);
   }
   if(_vcPayLink)c.innerHTML='<div class="card-title">💳 Paid by UPI</div><div style="font-size:15px;font-weight:600;">'+esc(_payInr(_vcPayLink.paid))+'</div><div class="list-sub" style="margin-bottom:10px;">'+(_vcPayLink.utrs.length?'Ref '+esc(_vcPayLink.utrs.join(', ')):'No UPI reference')+'</div><button class="btn btn-o btn-sm" onclick="vcPayUnlinkBill()">Remove link</button>';
-  else c.innerHTML='<div class="card-title">💳 UPI payment</div><div class="list-sub" style="margin-bottom:10px;">For an online order paid by UPI, link the payment so the bill matches the money received.</div><button class="btn btn-o btn-sm" onclick="vcPayLinkPick(this)">Link a received payment</button>';
+  else c.innerHTML='<div class="card-title">💳 UPI payment</div><div class="list-sub" style="margin-bottom:10px;">Paid by UPI? Link the payment so the bill matches the money received.</div><button class="btn btn-o btn-sm" onclick="vcPayLinkPick(this)">Link a received payment</button>';
 }
 function _payAsk(title,body){
   return new Promise(res=>{showConfirmModal(title,body,()=>res(true),()=>setTimeout(()=>res(false),0));});
