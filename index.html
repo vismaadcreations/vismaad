@@ -3,10 +3,23 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.69.0
+APP: Vismaad Creations v14.70.1
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 30-Nov-2026 - v14.69.0: WALK-IN BILL FORM WITH ONLY THE FIELDS NEEDED, FINANCIAL YEAR AND TAX TYPE BOXES REMOVED, PER-SUIT DISCOUNT BOXES BEHIND A LINK, TWO DASHBOARD BANNERS REMOVED. Includes v14.68.0. No Code.gs or print.html change. Upload index.html only.
+LAST_CHANGE: 30-Nov-2026 - v14.70.1: SECURITY FIXES 4 AND 6 FROM THE v14.70.0 CHECK. Includes v14.70.0. No Code.gs or print.html change. Upload index.html only.
+(S1) FIX 4 (Medium). Product No., Qty, Price and Cost on a suit line are now cleaned before they reach the screen: product numbers keep digits only (tabs saved on the phone, Order Slips and bills from the Sheet, via _vcCleanNo in expandItems), Qty / Price / Cost become plain numbers when a tab is opened, and all four are escaped in the form. Text planted in saved data can no longer run as code. Normal numbers are unchanged.
+(S2) FIX 6 (Low). With the app open in two windows on one device, a change to the customer tabs in one window shows a red note in the other: "Customer tabs were changed in another window… not being saved" with a Load latest button. Until then that window no longer saves, so it cannot overwrite the other window's customers.
+TESTS: fix_test.py (30 checks at 390 px and 1280 px) plus tabs_test.py (76).
+PREV_CHANGE: 30-Nov-2026 - v14.70.0: CUSTOMER TABS ON NEW INVOICE, SO SEVERAL CUSTOMERS AT THE COUNTER CAN SHORTLIST SUITS AT THE SAME TIME. Includes v14.69.0. No Code.gs or print.html change. Upload index.html only.
+(T1) TABS. A strip above Walk-in / Online shows one chip per customer (her name, or "Customer 1, 2, 3…" when blank; suits and total) and "+ Customer". Tapping a chip keeps the open form and brings back the other one. Each tab keeps its own name, phone, WhatsApp, state, address, PIN, GSTIN, Walk-in or Online, suits (product no., qty, price, price after discount, colour, discounts, cost, dropship), shipping, overall discount, dispatch, channel, payment, coupon, linked UPI payment and Order Slip. A Walk-in tab is always dated today when opened.
+(T2) THIS PHONE ONLY. Tabs are kept on this device (vc_cust_tabs) and survive closing the app, until closed or billed. Not sent to Google Sheets.
+(T3) BILLING. Generate Invoice bills the open tab as before; that tab then closes and the other customers stay. Stock is taken only when the bill is generated.
+(T4) CLOSING. ✕ on a chip asks first when she has suits or details ("Nothing is billed and no stock changes"). An empty tab closes by itself when you leave it. ↺ empties only the open tab.
+(T5) SAME SUIT IN TWO LISTS. When the open list and other tabs together need more pieces of a product than in stock, a note under the suits names the other customer(s) ("#45 is also in Jaspreet's list, 1 in stock"), and every clashing chip shows ⚠️. Warning only, never blocks. Dropship lines and numbers not in Inventory are left out.
+(T6) ORDER SLIPS AND PAYMENTS. "Bill" on an open Order Slip, and billing a received payment, open in a new tab when the form already has a customer; loading a slip that a tab already holds goes to that tab. A tab holding only a linked payment or slip is kept.
+(T7) Chips scroll sideways on phones and sit in one row on the laptop; 44 px tap size.
+TESTS: tabs_test.py (whole app in Chrome at 390 px and 1280 px; 18 unit checks plus 29 checks per width, 76 in all).
+PREV_CHANGE: 30-Nov-2026 - v14.69.0: WALK-IN BILL FORM WITH ONLY THE FIELDS NEEDED, FINANCIAL YEAR AND TAX TYPE BOXES REMOVED, PER-SUIT DISCOUNT BOXES BEHIND A LINK, TWO DASHBOARD BANNERS REMOVED. Includes v14.68.0. No Code.gs or print.html change. Upload index.html only.
 (W1) WALK-IN / ONLINE switch at the top of New Invoice. Every new bill starts on Walk-in (on opening, after Generate, after + New Invoice / ↺). Walk-in sets Dispatch Walk-in, Channel Offline, State Punjab, Shipping ₹0, Payment Prepaid and today's date, and shows only: Name (optional), Phone, and per suit Product No. with a 🔍 name-search button, Qty, Price, Price after discount, Colour (when the product has colours); then Summary, Generate, Order Slip and the Coupon box (own card, only when the number has a coupon). Everything else is hidden, not removed, and still filled and saved: "▾ Show all fields" opens it. Online shows the whole form as before and clears the Walk-in values (Walk-in dispatch, Offline, and Punjab when no address was typed).
 (W2) BLANK NAME on a Walk-in bill is saved and printed as "Walk-in customer" (Rule 46: buyer name/address only if the buyer asks, under ₹50,000). Online bills still need a name.
 (W3) A suit typed by hand (no product number, or a number not in Inventory) shows Description and HSN on that line in Walk-in, so HSN is never set silently. With a product number they fill from Inventory as before.
@@ -490,6 +503,18 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--ink);f
 .vc-mode-sw{display:flex;gap:6px;background:#e9e9ee;border-radius:12px;padding:4px;margin-bottom:14px;}
 .vc-mode-b{flex:1;min-height:44px;border:0;border-radius:9px;background:transparent;font-size:15px;font-weight:600;color:#3a3a3c;cursor:pointer;font-family:inherit;}
 .vc-mode-b[aria-pressed="true"]{background:#fff;color:#007AFF;box-shadow:0 1px 3px rgba(0,0,0,.15);}
+.vc-tabs{display:flex;gap:8px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:2px 2px 8px;margin-bottom:8px;scrollbar-width:thin;}/* v14.70.0 customer tabs */
+.vc-tabw{flex:0 0 auto;display:flex;align-items:stretch;border-radius:12px;background:#fff;border:1.5px solid #d1d1d6;overflow:hidden;}
+.vc-tabw.on{border-color:#007AFF;background:#eaf3ff;}
+.vc-tab{min-height:44px;border:0;background:transparent;padding:5px 10px 5px 12px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;cursor:pointer;font-family:inherit;text-align:left;}
+.vc-tab-n{font-size:14px;font-weight:600;color:#1c1c1e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px;}
+.vc-tabw.on .vc-tab-n{color:#007AFF;}
+.vc-tab-s{font-size:12px;color:#636366;white-space:nowrap;}
+.vc-tab-x{min-width:40px;min-height:44px;border:0;border-left:1px solid #e5e5ea;background:transparent;color:#8e8e93;font-size:14px;cursor:pointer;font-family:inherit;}
+.vc-tab-x:hover,.vc-tab:hover{background:rgba(0,122,255,.06);}
+.vc-tab-add{flex:0 0 auto;min-height:44px;border:1.5px dashed #007AFF;border-radius:12px;background:transparent;color:#007AFF;font-weight:600;font-size:14px;padding:0 14px;cursor:pointer;font-family:inherit;white-space:nowrap;}
+#vc-tabs-stale{background:#fde8e8;border:1px solid #e6b0aa;border-radius:10px;padding:10px 12px;font-size:13px;color:#C0392B;margin:0 0 10px;line-height:1.5;}
+#vc-tab-warn{background:#fff8e1;border:1px solid #f5c26b;border-radius:10px;padding:10px 12px;font-size:13px;color:#7a5200;margin:4px 0 10px;line-height:1.5;}
 .vc-on-walk{display:none;}
 #page-invoice.vc-walk .vc-on-walk{display:inline;}
 #page-invoice.vc-walk .vc-on-online{display:none;}
@@ -1388,6 +1413,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 <!-- ════ INVOICE PAGE ════ -->
 <div class="page" id="page-invoice">
   <div class="sec-title">New Invoice</div>
+  <div id="vc-tabs" class="vc-tabs" role="tablist" aria-label="Customers"></div><!-- v14.70.0 -->
     <div class="vc-mode-sw" role="group" aria-label="Bill type"><!-- v14.69.0 -->
       <button type="button" id="vc-mode-walk" class="vc-mode-b" aria-pressed="true" onclick="vcFormMode('walk')">🏪 Walk-in</button>
       <button type="button" id="vc-mode-online" class="vc-mode-b" aria-pressed="false" onclick="vcFormMode('online')">📦 Online</button>
@@ -1453,6 +1479,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
   <div class="card">
     <div class="card-title">👗 Suit Items</div>
     <div id="items-container"></div>
+    <div id="vc-tab-warn" role="status" style="display:none;"></div>
     <button class="btn btn-o btn-sm" onclick="addItem()" style="width:100%;margin-top:4px;">+ Add Suit</button>
   </div>
 
@@ -3610,6 +3637,8 @@ function vcBillWords(amount,words){
 // MODULE-LEVEL HTML ESCAPE — available everywhere
 // ═══════════════════════════════════════════
 function _jsq(s){return esc(String(s==null?'':s).replace(/\\/g,'\\\\').replace(/'/g,"\\'"));} // v14.49.0: text inside a '...' in an onclick
+// v14.70.1: a product number is digits only, wherever it came from (tab saved on the phone, Order Slip or bill from the Sheet)
+function _vcCleanNo(x){if(typeof x==='number')return x>0&&isFinite(x)?Math.floor(x):'';return String(x==null?'':x).replace(/[^\d]/g,'').slice(0,9);}
 function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 
 // ═══════════════════════════════════════════
@@ -4098,7 +4127,7 @@ function expandItems(arr){
     desc:i.desc||i.d||'Unstitched Suit',
     unitPrice:parseFloat(i.unitPrice??i.p)||0,
     qty:parseInt(i.qty??i.q)||1,
-    prodNo:i.prodNo||i.n||'',
+    prodNo:_vcCleanNo(i.prodNo||i.n||''), // v14.70.1
     hsn:i.hsn||'540754',
     costPrice:parseFloat(i.costPrice??i.c)||0,
     dsSupId:i.dsSupId||'',
@@ -5671,11 +5700,11 @@ function renderItems(){
       </div>
       <div class="row2">
         <div class="fg" style="margin-bottom:10px;"><label>Product No. (optional)</label>
-          <div class="vc-prodwrap"><input type="number" id="iprod-${it.id}" value="${it.prodNo||''}" placeholder="—" min="1" inputmode="numeric"
+          <div class="vc-prodwrap"><input type="number" id="iprod-${it.id}" value="${esc(_vcCleanNo(it.prodNo))}" placeholder="—" min="1" inputmode="numeric"
             oninput="updateItem(${it.id},'prodNo',this.value);lookupProduct(${it.id},this.value)" style="padding:11px 12px;flex:1;min-width:0;"/><button type="button" class="vc-nsbtn" id="vc-nsbtn-${it.id}" aria-label="Search by name" title="Search by name" onclick="vcNsOpen(${it.id})">🔍</button></div>
         </div>
         <div class="fg" style="margin-bottom:10px;"><label>Qty</label>
-          <input type="number" value="${it.qty}" min="1" oninput="updateItem(${it.id},'qty',this.value)" style="padding:11px 12px;"/>
+          <input type="number" value="${esc(String(parseInt(it.qty)||1))}" min="1" oninput="updateItem(${it.id},'qty',this.value)" style="padding:11px 12px;"/>
         </div>
       </div>
       <div class="fg ns-wrap vc-ns" style="margin-bottom:10px;">
@@ -5695,7 +5724,7 @@ function renderItems(){
           <input id="ihsn-${it.id}" value="${esc(it.hsn)}" oninput="updateItem(${it.id},'hsn',this.value)" style="padding:11px 12px;"/>
         </div>
         <div class="fg" style="margin-bottom:0;"><label>Unit Price (₹ incl.GST)</label>
-          <input type="number" id="iprice-${it.id}" value="${it.unitPrice||''}" placeholder="0"
+          <input type="number" id="iprice-${it.id}" value="${esc(String(parseFloat(it.unitPrice)||''))}" placeholder="0"
             oninput="updateItem(${it.id},'unitPrice',this.value)" style="padding:11px 12px;"/>
         </div>
       </div>
@@ -5720,7 +5749,7 @@ function renderItems(){
       <div id="idiscamt-${it.id}" style="font-size:12px;color:#c0392b;margin-top:4px;min-height:0;">${_itemDiscNote(it)}</div>
       </div>`:''}
       <div class="fg vc-ow" style="margin-bottom:0;margin-top:10px;"><label>Cost Price (₹ incl.GST) <span style="font-weight:400;color:#aaa;text-transform:none;letter-spacing:0;">— for P&amp;L</span></label>
-        <input type="number" id="icost-${it.id}" value="${it.costPrice||''}" placeholder="0 (optional)"
+        <input type="number" id="icost-${it.id}" value="${esc(String(parseFloat(it.costPrice)||''))}" placeholder="0 (optional)"
           oninput="updateItem(${it.id},'costPrice',this.value)" style="padding:11px 12px;${it.costPrice?'background:#f0faf4;':''}"/>
       </div>
       <div class="vc-ow" style="margin-top:10px;">
@@ -6397,6 +6426,7 @@ async function generateInvoice(){
   // they keep working. Old details no longer block Paste Details, and a second tap on Generate stops at
   // "Enter customer name" instead of making a duplicate bill.
   try{resetInvoiceForm({keepPreview:true});}catch(e){console.warn('v14.66.1 clear form:',e);}
+  try{vcTabBilled();}catch(e){console.warn('v14.70.0 tabs:',e);} // this customer is billed: her tab closes
 
   toast('✅ Invoice '+invNo+' saved!');
   // Scroll to "+ New Invoice" button so it's easy to start another
@@ -21479,6 +21509,221 @@ _updCleanUrl();
 setTimeout(()=>vcUpdCheck(true),5000);
 setInterval(()=>vcUpdCheck(true),30*60000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')vcUpdCheck(false);});
+
+// ═══ v14.70.0 CUSTOMER TABS ON NEW INVOICE ═══
+// Several customers at the counter at once. Each tab keeps its own bill form (customer, mode, suits, prices,
+// discounts, coupon, linked payment, Order Slip). Kept on this device only (vc_cust_tabs), until closed or billed.
+// Stock is not touched until the bill is generated; a suit needed by two lists beyond stock gives a warning only.
+const _VC_TABS_KEY='vc_cust_tabs';
+const _VC_TAB_FIELDS=['c-name','c-phone','c-whatsapp','c-state','c-address','c-pin','c-gstin','shipping','discount','shipping-cost','dispatch-method','tracking','dispatch-date','courier-name','pay-mode','sale-channel','inv-date'];
+let _vcTabs=[],_vcTabActive='',_vcTabsLoaded=false,_vcTabBusy=0,_vcTabTimer=null,_vcTabStale=false;
+function _vcTabId(){return 't'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
+function _vcTabCleanId(id){return String(id==null?'':id).replace(/[^\w-]/g,'').slice(0,40);}
+function vcTabFreeNum(tabs){const u=new Set((tabs||[]).map(t=>parseInt(t&&t.n)||0));let n=1;while(u.has(n))n++;return n;}
+function vcTabHasContent(s){
+  if(!s||typeof s!=='object')return false;
+  if(s.payLink||s.slip)return true; // a linked payment or Order Slip is a customer even before suits are typed
+  const f=s.f||{};
+  if(String(f['c-name']||'').trim()||String(f['c-phone']||'').trim()||String(f['c-whatsapp']||'').trim())return true;
+  return (Array.isArray(s.items)?s.items:[]).some(i=>i&&((parseFloat(i.unitPrice)||0)>0||String(i.prodNo||'').trim()));
+}
+// Pure: lines of this list whose product, counted over this list and the others, needs more pieces than in stock.
+function tabStockClashes(cur,others,stockOf){
+  const need={},mine={},who={};
+  const add=(arr,label)=>(Array.isArray(arr)?arr:[]).forEach(i=>{
+    if(!i||i.dsSupId)return;const n=parseInt(i.prodNo);if(!n)return;
+    const q=Math.max(1,parseInt(i.qty)||1);need[n]=(need[n]||0)+q;
+    if(label==null)mine[n]=1;else{(who[n]=who[n]||[]);if(!who[n].includes(label))who[n].push(label);}
+  });
+  add(cur,null);(Array.isArray(others)?others:[]).forEach(o=>add(o&&o.items,String(o&&o.label||'')));
+  const out=[];
+  Object.keys(mine).forEach(k=>{
+    const n=parseInt(k),st=stockOf(n);
+    if(st==null||!who[n]||!who[n].length)return;
+    const s=Math.max(0,parseInt(st)||0);
+    if(need[n]>s)out.push({prodNo:n,stock:s,need:need[n],others:who[n]});
+  });
+  return out.sort((a,b)=>a.prodNo-b.prodNo);
+}
+function vcTabsLoadState(){
+  let raw=null;try{raw=JSON.parse(localStorage.getItem(_VC_TABS_KEY)||'null');}catch(e){raw=null;}
+  const tabs=(raw&&Array.isArray(raw.tabs)?raw.tabs:[]).filter(t=>t&&typeof t==='object').slice(0,30).map(t=>({
+    id:_vcTabCleanId(t.id)||_vcTabId(),n:Math.max(1,parseInt(t.n)||1),
+    snap:(t.snap&&typeof t.snap==='object')?{f:(t.snap.f&&typeof t.snap.f==='object')?t.snap.f:{},items:Array.isArray(t.snap.items)?t.snap.items:[],walk:t.snap.walk!==false,
+      shipManual:!!t.snap.shipManual,cpn:t.snap.cpn&&typeof t.snap.cpn==='object'?t.snap.cpn:null,cpnOff:String(t.snap.cpnOff||''),slip:t.snap.slip?String(t.snap.slip):'',
+      payLink:t.snap.payLink&&typeof t.snap.payLink==='object'?t.snap.payLink:null}:{f:{},items:[],walk:true}}));
+  const active=raw&&tabs.some(t=>t.id===_vcTabCleanId(raw.active))?_vcTabCleanId(raw.active):'';
+  return{tabs,active};
+}
+function _vcTabsPersist(){if(_vcTabStale)return;lsSet(_VC_TABS_KEY,{v:1,active:_vcTabActive,tabs:_vcTabs});}
+function _vcTabCur(){return _vcTabs.find(t=>t.id===_vcTabActive)||null;}
+function _vcTabName(t){
+  const nm=String(t&&t.snap&&t.snap.f&&t.snap.f['c-name']||'').trim();
+  return nm?nm.slice(0,18):'Customer '+(t?t.n:1);
+}
+function vcTabSnap(){
+  const f={};_VC_TAB_FIELDS.forEach(k=>{const e=document.getElementById(k);if(e)f[k]=e.value;});
+  return{f,items:(Array.isArray(items)?items:[]).map(i=>{const c={...i};delete c._nsOpen;return c;}),walk:!!_vcWalk,shipManual:!!_shipManual,
+    cpn:(typeof _vcCpnForm!=='undefined'&&_vcCpnForm)?{..._vcCpnForm}:null,cpnOff:(typeof _vcCpnFormOff!=='undefined')?_vcCpnFormOff:'',
+    slip:(typeof _vcActiveSlip!=='undefined'&&_vcActiveSlip)?String(_vcActiveSlip):'',payLink:(typeof _vcPayLink!=='undefined'&&_vcPayLink)?JSON.parse(JSON.stringify(_vcPayLink)):null};
+}
+function vcTabApply(s){
+  s=s||{f:{},items:[],walk:true};
+  _vcTabBusy++;
+  try{
+    const arr=(Array.isArray(s.items)?s.items:[]).filter(i=>i&&typeof i==='object').map(i=>({...i,prodNo:_vcCleanNo(i.prodNo),qty:Math.max(1,parseInt(i.qty)||1),unitPrice:Math.max(0,parseFloat(i.unitPrice)||0),costPrice:Math.max(0,parseFloat(i.costPrice)||0)})); // v14.70.1: numbers only
+    let mx=0;arr.forEach(i=>{i.id=parseInt(i.id)||0;if(!i.id||arr.filter(x=>x.id===i.id).length>1)i.id=0;mx=Math.max(mx,i.id);});
+    arr.forEach(i=>{if(!i.id)i.id=++mx;});
+    items=arr;itemId=mx;
+    if(!items.length){itemId++;items.push({id:itemId,prodNo:'',desc:'Unstitched Suit',hsn:'540754',qty:1,unitPrice:0,discType:'rs',discVal:''});}
+    vcFormMode(s.walk===false?'online':'walk');
+    const f=s.f||{};
+    _VC_TAB_FIELDS.forEach(k=>{
+      if(k==='inv-date'&&s.walk!==false)return; // walk-in bills are always dated today
+      const e=document.getElementById(k);if(!e)return;
+      e.value=f[k]!=null?String(f[k]):(k==='shipping'||k==='discount'||k==='shipping-cost'?'0':'');
+    });
+    if(!document.getElementById('c-state').value&&s.walk!==false)document.getElementById('c-state').value='Punjab';
+    const ch=String(f['sale-channel']||'');selChannel=ch;
+    document.querySelectorAll('#sale-channel-chips .chip').forEach(c=>c.classList.toggle('active',!!ch&&c.textContent.trim()===ch));
+    _shipManual=!!s.shipManual;
+    updateDispatchFields();
+    const sh=document.getElementById('shipping');if(sh)sh.value=f.shipping!=null?String(f.shipping):'0';
+    if(s.walk===false){try{onInvDateChange();}catch(e){}}
+    _vcCpnForm=s.cpn?{...s.cpn}:null;_vcCpnFormOff=s.cpnOff||'';
+    _vcActiveSlip=s.slip||null;
+    _vcPayLink=s.payLink||null;
+    try{vcPayLinkCard();}catch(e){}
+    try{vcSlipBtn();}catch(e){}
+    try{_vcAddrDismiss='';vcAddrCheck();}catch(e){}
+    renderItems();
+    items.forEach(i=>{const p=_prodByNo(i.prodNo);if(p)try{renderVariantDropdown(i.id,p);}catch(e){}});
+    recalc();
+  }finally{_vcTabBusy--;}
+}
+function vcTabsEnsure(){
+  if(_vcTabsLoaded)return;
+  _vcTabsLoaded=true;
+  const st=vcTabsLoadState();_vcTabs=st.tabs;_vcTabActive=st.active;
+  if(!_vcTabs.length){_vcTabs=[{id:_vcTabId(),n:1,snap:vcTabSnap()}];_vcTabActive=_vcTabs[0].id;_vcTabsPersist();}
+  else{if(!_vcTabCur())_vcTabActive=_vcTabs[_vcTabs.length-1].id;vcTabApply(_vcTabCur().snap);}
+  vcTabsRender();
+}
+function vcTabsReset(){_vcTabStale=false;_vcTabsLoaded=false;_vcTabs=[];_vcTabActive='';vcTabsEnsure();}
+function vcTabSaveNow(){
+  if(!_vcTabsLoaded||_vcTabBusy||_vcTabStale)return;
+  const t=_vcTabCur();if(!t)return;
+  t.snap=vcTabSnap();_vcTabsPersist();vcTabsRender();
+}
+function vcTabSaveSoon(){if(!_vcTabsLoaded||_vcTabBusy)return;clearTimeout(_vcTabTimer);_vcTabTimer=setTimeout(vcTabSaveNow,250);}
+function _vcTabTotals(s){
+  const arr=(s&&Array.isArray(s.items)?s.items:[]).filter(i=>i&&(parseFloat(i.unitPrice)||0)>0);
+  const qty=arr.reduce((a,i)=>a+Math.max(1,parseInt(i.qty)||1),0);
+  let tot=0;
+  try{const f=s.f||{},ship=parseFloat(f.shipping)||0,ov=Math.max(0,parseFloat(f.discount)||0);
+    tot=arr.reduce((a,i)=>a+Math.max(1,parseInt(i.qty)||1)*(parseFloat(i.unitPrice)||0)-(itemDisc(i)||0),0)-ov+ship;}catch(e){tot=0;}
+  return{qty,tot:Math.max(0,Math.round(tot))};
+}
+function _vcTabClashFor(t){
+  const others=_vcTabs.filter(x=>x!==t).map(x=>({label:_vcTabName(x),items:x.snap&&x.snap.items}));
+  return tabStockClashes(t.snap&&t.snap.items,others,n=>{const p=_prodByNo(n);return p?(parseInt(p.qty)||0):null;});
+}
+function vcTabsRender(){
+  const box=document.getElementById('vc-tabs');if(!box)return;
+  let sn=document.getElementById('vc-tabs-stale'); // v14.70.1: tabs changed in another window of the app on this device
+  if(!sn){sn=document.createElement('div');sn.id='vc-tabs-stale';sn.setAttribute('role','alert');box.parentNode.insertBefore(sn,box);}
+  sn.style.display=_vcTabStale?'block':'none';
+  sn.innerHTML=_vcTabStale?'⚠️ Customer tabs were changed in another window of the app. Changes made here are not being saved.<div style="margin-top:8px;"><button type="button" id="vc-tabs-load" class="btn btn-p btn-sm" onclick="vcTabsLoadLatest()">Load latest</button></div>':'';
+  const cur=_vcTabCur();
+  if(cur&&!_vcTabBusy)cur.snap=cur.snap||vcTabSnap();
+  box.innerHTML=_vcTabs.map(t=>{
+    const on=t.id===_vcTabActive,tt=_vcTabTotals(t.snap),cl=_vcTabClashFor(t).length,id=_vcTabCleanId(t.id);
+    const sub=tt.qty?tt.qty+(tt.qty===1?' suit':' suits')+' · ₹'+tt.tot.toLocaleString('en-IN'):'empty';
+    return '<div class="vc-tabw'+(on?' on':'')+'"><button type="button" class="vc-tab" role="tab" aria-selected="'+(on?'true':'false')+'" onclick="vcTabSwitch(\''+id+'\')">'
+      +'<span class="vc-tab-n">'+(cl?'<span aria-label="Stock warning">⚠️ </span>':'')+esc(_vcTabName(t))+'</span><span class="vc-tab-s">'+esc(sub)+'</span></button>'
+      +((_vcTabs.length>1||vcTabHasContent(t.snap))?'<button type="button" class="vc-tab-x" aria-label="Close '+esc(_vcTabName(t))+'" onclick="vcTabClose(\''+id+'\')">✕</button>':'')+'</div>';
+  }).join('')+'<button type="button" id="vc-tab-add" class="vc-tab-add" onclick="vcTabNew()">+ Customer</button>';
+  const w=document.getElementById('vc-tab-warn');
+  if(w){
+    const c=cur?_vcTabClashFor(cur):[];
+    w.style.display=c.length?'block':'none';
+    w.innerHTML=c.map(x=>'⚠️ #'+x.prodNo+' is also in '+esc(x.others.join(', '))+'\'s list, '+x.stock+' in stock (needed '+x.need+').').join('<br/>');
+  }
+}
+function vcTabsLoadLatest(){vcTabsReset();toast('👥 Latest customer tabs loaded');}
+function vcTabNew(){
+  vcTabsEnsure();
+  const cur=_vcTabCur();
+  if(cur){cur.snap=vcTabSnap();if(!vcTabHasContent(cur.snap)){toast('👤 This customer is still empty. Add her suits here.');vcTabsRender();return;}}
+  const t={id:_vcTabId(),n:vcTabFreeNum(_vcTabs),snap:null};
+  _vcTabs.push(t);_vcTabActive=t.id;
+  _vcTabBusy++;try{resetInvoiceForm({keepPreview:true});}finally{_vcTabBusy--;}
+  t.snap=vcTabSnap();_vcTabsPersist();vcTabsRender();
+  const sa=document.getElementById('scroll-area');if(sa)sa.scrollTop=0;
+}
+function vcTabSwitch(id){
+  vcTabsEnsure();id=_vcTabCleanId(id);
+  if(id===_vcTabActive)return;
+  const to=_vcTabs.find(t=>t.id===id);if(!to)return;
+  const cur=_vcTabCur();
+  if(cur){cur.snap=vcTabSnap();if(!vcTabHasContent(cur.snap))_vcTabs=_vcTabs.filter(t=>t!==cur);}
+  _vcTabActive=to.id;vcTabApply(to.snap);_vcTabsPersist();vcTabsRender();
+}
+function vcTabClose(id){
+  vcTabsEnsure();id=_vcTabCleanId(id);
+  const t=_vcTabs.find(x=>x.id===id);if(!t)return;
+  if(t.id===_vcTabActive)t.snap=vcTabSnap();
+  if(!vcTabHasContent(t.snap)){vcTabCloseNow(id);return;}
+  const tt=_vcTabTotals(t.snap);
+  showConfirmModal('Close '+_vcTabName(t)+'?',esc(_vcTabName(t))+'\'s list'+(tt.qty?' ('+tt.qty+(tt.qty===1?' suit':' suits')+', ₹'+tt.tot.toLocaleString('en-IN')+')':'')+' will be removed. Nothing is billed and no stock changes.',()=>vcTabCloseNow(id));
+}
+function vcTabCloseNow(id){
+  id=_vcTabCleanId(id);
+  const was=_vcTabActive===id;
+  _vcTabs=_vcTabs.filter(x=>x.id!==id);
+  if(was){
+    if(_vcTabs.length){const nx=_vcTabs[_vcTabs.length-1];_vcTabActive=nx.id;vcTabApply(nx.snap);}
+    else{const t={id:_vcTabId(),n:1,snap:null};_vcTabs=[t];_vcTabActive=t.id;_vcTabBusy++;try{resetInvoiceForm();}finally{_vcTabBusy--;}t.snap=vcTabSnap();}
+  }
+  _vcTabsPersist();vcTabsRender();
+}
+// Called once a bill is saved and the form cleared: that customer is done.
+function vcTabBilled(){
+  if(!_vcTabsLoaded)return;
+  const cur=_vcTabCur();
+  _vcTabs=_vcTabs.filter(t=>t!==cur);
+  const t={id:_vcTabId(),n:vcTabFreeNum(_vcTabs),snap:vcTabSnap()};
+  _vcTabs.push(t);_vcTabActive=t.id;_vcTabsPersist();vcTabsRender();
+}
+(function vc70Init(){
+  function wrap(name,before,after){
+    const f=window[name];if(typeof f!=='function')return;
+    window[name]=function(){
+      if(before){try{const r=before.apply(this,arguments);if(r===false)return;}catch(e){console.warn('v14.70 '+name+':',e);}}
+      const r=f.apply(this,arguments);
+      if(after){try{after.apply(this,arguments);}catch(e){console.warn('v14.70 '+name+':',e);}}
+      return r;
+    };
+  }
+  wrap('showPage',null,p=>{if(p==='invoice')vcTabsEnsure();});
+  wrap('recalc',null,()=>vcTabSaveSoon());
+  // An Order Slip opens as its own customer, unless one tab already holds it.
+  wrap('vcSlipLoad',id=>{
+    vcTabsEnsure();
+    const hit=_vcTabs.find(t=>t.snap&&t.snap.slip&&_vcIdArg(t.snap.slip)===String(id));
+    if(hit){if(hit.id!==_vcTabActive)vcTabSwitch(hit.id);toast('🧾 This Order Slip is already open for '+_vcTabName(hit));return false;}
+    const cur=_vcTabCur();if(cur&&vcTabHasContent(vcTabSnap()))vcTabNew();
+  },()=>vcTabSaveNow());
+  // Billing a received payment opens a new customer when the form already has one.
+  wrap('vcPayStartBill',()=>{vcTabsEnsure();if(vcTabHasContent(vcTabSnap()))vcTabNew();},()=>vcTabSaveNow());
+  const pg=document.getElementById('page-invoice');
+  if(pg){pg.addEventListener('input',vcTabSaveSoon);pg.addEventListener('change',vcTabSaveSoon);}
+  window.addEventListener('pagehide',()=>{try{vcTabSaveNow();}catch(e){}});
+  window.addEventListener('storage',e=>{if(e.key===_VC_TABS_KEY&&_vcTabsLoaded&&!_vcTabStale){clearTimeout(_vcTabTimer);_vcTabStale=true;vcTabsRender();}}); // v14.70.1
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')try{vcTabSaveNow();}catch(e){}});
+  if(document.getElementById('page-invoice')?.classList.contains('active'))vcTabsEnsure();
+})();
+
 </script>
 <!-- v14.63.2: barcode reader for the iPhone scanner, built in so nothing is downloaded. Run only when the scanner opens (see _ensureBarcodeDetector). -->
 <!-- ZXing for JS (@zxing/library) 0.21.3, MIT licence, https://github.com/zxing-js/library -->
