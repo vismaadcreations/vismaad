@@ -3,10 +3,28 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.72.0
+APP: Vismaad Creations v14.74.1
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 30-Nov-2026 - v14.72.0: LINK A RECEIVED UPI PAYMENT ON THE BILL ON SCREEN (WALK-IN AND ORDER SLIPS TOO), NO NEW CUSTOMER TAB. Includes v14.71.0. No Code.gs or print.html change. Upload index.html only.
+LAST_CHANGE: 02-Dec-2026 - v14.74.1: SECURITY: DATE FIELDS CAN NEVER CARRY CODE, BAD VARIANT DATA NEVER STOPS A SCREEN. Includes v14.74.0 and v14.73.0. No Code.gs or print.html change. Upload index.html only.
+(S1) MEDIUM. fmtDate returned a value that was not a date exactly as saved, and several older screens (Dashboard, Aging, linked-product suggestions) put it on the page as is. Text planted in a date column of the sheet could run as code there. A non-date now comes back without < > " ' & ` characters. Real dates unchanged.
+(S2) LOW. A product whose variants were not a list (or held empty items, or photos that were not a list) could stop the Inventory, catalogue or variant screens. vcNormVariants cleans them when the app loads and when products come from the sheet.
+TESTS: test_v741.py (unit and screens at 390 px and 1280 px), test_v73.py (144), sec_v74.py (42).
+PREV_CHANGE: 02-Dec-2026 - v14.74.0: INVENTORY CARDS REDESIGNED (TAP FOR DETAILS), MORE PAGE MOST-USED FIRST, TRACKING STATUS ON HOME. Includes v14.73.0. No Code.gs or print.html change. Upload index.html only.
+(N1) INVENTORY CARD. Line 1: #number, name, price. Line 2 (grey): "3 of 3 in stock · 9 days old" (age in words; 60+ days in the age colour; "Sold out" in red). At most one action strip, most urgent first: Needs review (Review), Reel not posted / Story 1 due / Story 2 due (Mark posted), or the discount hint. Linked-stock and "sold, stock not entered" chips stay visible. Tap the card for bill, cost and margin, HSN, received date, reel date, variants, notes, and ± Stock / Edit / Delete (review items); tap again to close. Cost and margin no longer show without a tap (walk-in customers). A pending item with no name shows "No name yet". Print and catalogue selection modes unchanged (tap selects).
+(N2) MORE. Groups: Daily (Tracking Status, Shipping Labels, Payments, Coupons), Stock & Purchases (Stock Reconciliation, Suppliers & Bills, Purchases Register, Bulk Import), Reports (Sales Book, P&L Report, Courier Spend, DS Report, Export to Excel), Tools (Bulk Invoice Editor, Settings).
+(N3) HOME. Tracking Status row under the four boxes, opens the Tracking Status page.
+TESTS: test_v73.py (144 checks at 390 px and 1280 px, unit and screen), sec_v74.py (pen test).
+PREV_CHANGE: 02-Dec-2026 - v14.73.0: COUPONS (REACTIVATE SKIPPED, 30 DAYS FROM SHARING, NO POPUP, LATER / DON'T GIVE, POSTAGE NOTE), PARCELS BOOKED 01-12 NO LONGER OVERDUE, INDIA POST TARIFF CALCULATOR, ORDER P&L, BILL FITS THE PHONE.
+(C1) Coupons page: a Skipped coupon has Reactivate. It gets a code and Send on WhatsApp / Copy message. Works with new coupons Off, no time limit.
+(C2) A coupon's 30 days start the first time it is sent or copied (Create and Reactivate set no date; row says "30 days start when shared"). Coupons already sent keep their dates. cpnState: an unsent coupon never expires.
+(C3) No coupon popup any more. Dashboard banner "N coupons ready" and its Review button stay. Waiting coupons have Create / Later / Don't give. Later keeps it in "Waiting for your decision" on the Coupons page and off the banner. Don't give = Skipped (can be reactivated). Don't give on the Coupons page no longer opens the list popup.
+(C4) BUG FIX. A coupon worked out with estimated postage kept "postage estimated" after the actual postage was entered. cpnRefresh: once the bill has postage paid, a coupon with no code is worked out again (amount, note; amount 0 = no coupon); a coupon with a code keeps its amount (it is in the code) and loses the note.
+(C5) BUG FIX. India Post "Booked On" 01-12-2026 was read by the browser as 12 January 2026, so parcels showed Overdue and Booked 12-01-2026. parseBookedOn now reads dd-mm-yyyy and dd/mm/yyyy (with or without a time), Excel day numbers, and the Sheets long form, day first. On import it is saved as yyyy-mm-dd (vcBookedIso) so Google Sheets cannot turn it round. Tracking page sort by booked date uses the same reader. Records already saved wrong are corrected by the next India Post import.
+(C6) INDIA POST CALCULATOR. "Calculate from base tariff" under Actual shipping cost (new bill and Edit). One box per tracking number (+ Package), CGST 9% and SGST 9% on the bill's total base tariff, each rounded to the rupee (receipt 01-12-2026: 198+198 = 468, 91 = 107, 487 = 575). Use this fills the existing field; typing in the field still works. Numbers only, up to 2 decimals.
+(C7) EDIT SALE: Order P&L = sale before GST - supplier cost before GST + shipping charged before GST - postage paid (as the P&L page; GST taken out on Tax Invoices only, so Ship P&L on non-GST bills no longer drops 18%). Notes when the cost or postage paid is missing. The summary now updates while typing the postage paid or the supplier cost.
+(C8) BUG FIX. The bill on screen spilled past the right edge on phones (Taxable and Amount cut off). vcFitInvPreview shrinks it to the card width (pinch to zoom). Printing and PDFs unchanged (they use #print-area).
+PREV_CHANGE: 30-Nov-2026 - v14.72.0: LINK A RECEIVED UPI PAYMENT ON THE BILL ON SCREEN (WALK-IN AND ORDER SLIPS TOO), NO NEW CUSTOMER TAB. Includes v14.71.0. No Code.gs or print.html change. Upload index.html only.
 (L1) BUG FIX. "Link a received payment" on the bill form went through the Payments-page Bill code, which the v14.70.0 customer tabs open in a new tab when the form is busy. The payment landed on a new empty customer and the bill on screen (for example a loaded Order Slip) stayed without it. Now it links to the bill on screen (vcPayLinkHere): no new tab, Walk-in stays Walk-in (dispatch, Offline, Punjab, date kept), Online stays Online, payment mode set to Prepaid, link saved with the tab. On Walk-in no address is filled from the payment; a coupon from a paid QR still comes onto the bill.
 (L2) The 💳 UPI payment card now shows on every Walk-in bill too (was Online only), wording "Paid by UPI? Link the payment so the bill matches the money received." Adjustment up to ₹10, asking when further apart, UPI Ref on the bill and Sales Book, payment marked billed: all as for Online bills.
 (L3) Unchanged: Bill on the Payments page still opens a new customer tab when the form already has a customer.
@@ -1393,6 +1411,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
     <div class="stat-card"><div class="stat-val" id="ds-stock">—</div><div class="stat-lbl">In Stock</div></div>
     <div class="stat-card"><div class="stat-val" id="ds-products">—</div><div class="stat-lbl">Products</div></div>
   </div>
+  <div class="ui-group" style="margin-bottom:14px;"><button type="button" id="dash-track-btn" class="ui-row" onclick="showSubPage('tracking')"><span class="ui-ico" style="background:#0A84FF;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-5.6-6-10.5a6 6 0 0 1 12 0C18 15.4 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg></span><span class="ui-lbl">Tracking Status</span><span class="ui-chev" aria-hidden="true">›</span></button></div><!-- v14.74.0 -->
   <div class="card" id="vc-pay-card" style="display:none;"></div>
   <div class="card" id="dash-await" style="display:none;"></div>
   <div class="card" id="dash-cpn" style="display:none;"></div>
@@ -1507,7 +1526,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
       <div class="fg"><label>Overall discount (₹)</label><input type="number" id="discount" value="0" min="0" oninput="recalc()"/></div>
     </div>
     <div id="vc-cpn-home"><div id="vc-cpn-form"></div></div>
-    <div class="fg"><label>Actual shipping cost paid (₹) <span style="font-weight:400;color:#aaa;">(for P&L only)</span></label><input type="number" id="shipping-cost" value="0" placeholder="What courier charged you"/></div>
+    <div class="fg"><label>Actual shipping cost paid (₹) <span style="font-weight:400;color:#aaa;">(for P&L only)</span></label><input type="number" id="shipping-cost" value="0" placeholder="What courier charged you"/><button type="button" id="vc-tariff-new" class="btn btn-o btn-sm" style="margin-top:8px;width:auto;" onclick="vcTariffOpen('shipping-cost','tracking')">🧮 Calculate from base tariff</button></div>
     <div class="fg">
       <label>Dispatch Method</label>
       <select id="dispatch-method" onchange="updateDispatchFields()">
@@ -1835,11 +1854,20 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 <div class="page" id="page-more">
   <div class="sec-title">More</div>
 
-  <!-- Quick actions (v14.45.0: grouped list) -->
-  <div class="ui-group-h">Payments</div>
+  <!-- Quick actions (v14.74.0: most used first) -->
+  <div class="ui-group-h">Daily</div>
   <div class="ui-group">
+      <button type="button" class="ui-row" onclick="showSubPage('tracking')"><span class="ui-ico" style="background:#0A84FF;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-5.6-6-10.5a6 6 0 0 1 12 0C18 15.4 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg></span><span class="ui-lbl">Tracking Status</span><span class="ui-chev" aria-hidden="true">›</span></button>
+      <button type="button" class="ui-row" onclick="showSubPage('labels')"><span class="ui-ico" style="background:#FF9500;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12.5v-8h8l9 9-8 8z"/><circle cx="8" cy="9" r="1.4"/></svg></span><span class="ui-lbl">Shipping Labels</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="showSubPage('payments')"><span class="ui-ico" style="background:#34C759;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg></span><span class="ui-lbl">Payments</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="showSubPage('coupons')"><span class="ui-ico" style="background:#FF2D55;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5V6.5a1 1 0 0 1 1-1h15a1 1 0 0 1 1 1v2a2.5 2.5 0 0 0 0 5v2a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-2a2.5 2.5 0 0 0 0-5z"/><path d="M9.5 9.5l5 5M9.5 14.5h.01M14.5 9.5h.01"/></svg></span><span class="ui-lbl">Coupons</span><span class="ui-chev" aria-hidden="true">›</span></button>
+  </div>
+  <div class="ui-group-h">Stock &amp; Purchases</div>
+  <div class="ui-group">
+      <button type="button" class="ui-row" onclick="showSubPage('stockcount')"><span class="ui-ico" style="background:#34C759;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4.5h6M9 3h6v3H9z"/><path d="M7 4.5H5.5v16h13v-16H17"/><path d="M8.5 13l2.5 2.5 4.5-5"/></svg></span><span class="ui-lbl">Stock Reconciliation</span><span class="ui-chev" aria-hidden="true">›</span></button>
+      <button type="button" class="ui-row" onclick="showSubPage('suppliers')"><span class="ui-ico" style="background:#8E5A2B;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V9l5 3V9l5 3V5h6v15M2.5 20h19"/></svg></span><span class="ui-lbl">Suppliers &amp; Bills</span><span class="ui-chev" aria-hidden="true">›</span></button>
+      <button type="button" class="ui-row" onclick="showSubPage('purchases')"><span class="ui-ico" style="background:#5856D6;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h2.6l2 11h10.6l2-8H6.3"/><circle cx="9.5" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/></svg></span><span class="ui-lbl">Purchases Register</span><span class="ui-chev" aria-hidden="true">›</span></button>
+      <button type="button" class="ui-row" onclick="showSubPage('bulk')"><span class="ui-ico" style="background:#0A84FF;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 19.5h14"/></svg></span><span class="ui-lbl">Bulk Import</span><span class="ui-chev" aria-hidden="true">›</span></button>
   </div>
   <div class="ui-group-h">Reports</div>
   <div class="ui-group">
@@ -1849,21 +1877,9 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
       <button type="button" class="ui-row" onclick="showSubPage('dsreport')"><span class="ui-ico" style="background:#AF52DE;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5 12 3.5l8.5 4v9L12 20.5l-8.5-4z"/><path d="M3.5 7.5 12 11.5l8.5-4M12 11.5v9"/></svg></span><span class="ui-lbl">DS Report</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="showSubPage('export')"><span class="ui-ico" style="background:#30B0C7;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg></span><span class="ui-lbl">Export to Excel</span><span class="ui-chev" aria-hidden="true">›</span></button>
   </div>
-  <div class="ui-group-h">Shipping</div>
-  <div class="ui-group">
-      <button type="button" class="ui-row" onclick="showSubPage('tracking')"><span class="ui-ico" style="background:#0A84FF;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-5.6-6-10.5a6 6 0 0 1 12 0C18 15.4 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg></span><span class="ui-lbl">Tracking Status</span><span class="ui-chev" aria-hidden="true">›</span></button>
-      <button type="button" class="ui-row" onclick="showSubPage('labels')"><span class="ui-ico" style="background:#FF9500;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12.5v-8h8l9 9-8 8z"/><circle cx="8" cy="9" r="1.4"/></svg></span><span class="ui-lbl">Shipping Labels</span><span class="ui-chev" aria-hidden="true">›</span></button>
-  </div>
-  <div class="ui-group-h">Purchases</div>
-  <div class="ui-group">
-      <button type="button" class="ui-row" onclick="showSubPage('purchases')"><span class="ui-ico" style="background:#5856D6;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h2.6l2 11h10.6l2-8H6.3"/><circle cx="9.5" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/></svg></span><span class="ui-lbl">Purchases Register</span><span class="ui-chev" aria-hidden="true">›</span></button>
-      <button type="button" class="ui-row" onclick="showSubPage('suppliers')"><span class="ui-ico" style="background:#8E5A2B;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V9l5 3V9l5 3V5h6v15M2.5 20h19"/></svg></span><span class="ui-lbl">Suppliers &amp; Bills</span><span class="ui-chev" aria-hidden="true">›</span></button>
-  </div>
   <div class="ui-group-h">Tools</div>
   <div class="ui-group">
-      <button type="button" class="ui-row" onclick="showSubPage('bulk')"><span class="ui-ico" style="background:#0A84FF;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 19.5h14"/></svg></span><span class="ui-lbl">Bulk Import</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="showSubPage('bulkedit')"><span class="ui-ico" style="background:#5856D6;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></span><span class="ui-lbl">Bulk Invoice Editor</span><span class="ui-chev" aria-hidden="true">›</span></button>
-      <button type="button" class="ui-row" onclick="showSubPage('stockcount')"><span class="ui-ico" style="background:#34C759;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4.5h6M9 3h6v3H9z"/><path d="M7 4.5H5.5v16h13v-16H17"/><path d="M8.5 13l2.5 2.5 4.5-5"/></svg></span><span class="ui-lbl">Stock Reconciliation</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="toggleSettings()"><span class="ui-ico" style="background:#8E8E93;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg></span><span class="ui-lbl">Settings</span><span class="ui-chev" aria-hidden="true">›</span></button>
   </div>
 
@@ -2132,10 +2148,11 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
       <input type="number" id="edit-discount" oninput="recalcEditTotal()"/></div>
 
     <div class="fg"><label>Actual Shipping Cost Paid — India Post (₹)</label>
-      <input type="number" id="edit-ship-cost" placeholder="What India Post charged you"/></div>
+      <input type="number" id="edit-ship-cost" placeholder="What India Post charged you" oninput="recalcEditTotal()"/>
+      <button type="button" id="vc-tariff-edit" class="btn btn-o btn-sm" style="margin-top:8px;width:auto;" onclick="vcTariffOpen('edit-ship-cost','edit-tracking')">🧮 Calculate from base tariff</button></div>
 
     <div class="fg"><label>Total Paid to Supplier for Suits (₹ incl. 5% GST)</label>
-      <input type="number" id="edit-cost" placeholder="Your purchase cost"/></div>
+      <input type="number" id="edit-cost" placeholder="Your purchase cost" oninput="recalcEditTotal()"/></div>
 
     <div class="fg"><label>Dispatch Method</label>
       <select id="edit-dispatch">
@@ -3225,7 +3242,7 @@ function cpnMakeCode(amount,rnd,taken){
 function cpnState(c,todayIso){
   if(!_cpnObj(c))return'';
   const s=String(c.status||'');
-  if(s==='active'){const e=_cpnIso(c.expDate);if(e&&todayIso&&String(todayIso)>e)return'expired';}
+  if(s==='active'&&c.sentAt){const e=_cpnIso(c.expDate);if(e&&todayIso&&String(todayIso)>e)return'expired';} // v14.73.0: 30 days run from the first share
   return s;
 }
 function cpnUsable(c,todayIso){return cpnState(c,todayIso)==='active';}
@@ -3318,6 +3335,28 @@ function cpnScan(invs,coupons,cfg,isDelivered,avg,avgPost){
         phones:cpnPhonesOf(inv).join(','),grand:Math.round(_cpnN(inv.grandTotal)*100)/100,amount:e.amount,extra:e.extra,profit:e.profit,
         estPost:e.estPost,reason:e.reason,avg:typeof avg==='number'&&isFinite(avg)?Math.round(avg*10000)/10000:null,status:e.amount>0?'offered':'none'});
       done.add(id);
+    }catch(err){}
+  });
+  return out;
+}
+// v14.73.0: a coupon worked out with ESTIMATED postage is worked out again once the bill has the
+// postage paid. With no code yet: amount, profit and the note follow the bill (amount 0 = no coupon).
+// With a code: the amount is part of the code, so only the "postage estimated" note goes.
+// Returns the changed records (copies).
+function cpnRefresh(coupons,invs,avg,avgPost){
+  const out=[];if(!Array.isArray(coupons)||!Array.isArray(invs))return out;
+  const byId=new Map();invs.forEach(i=>{if(_cpnObj(i)&&i.id!==undefined&&i.id!==null)byId.set(String(i.id),i);});
+  coupons.forEach(c=>{
+    try{
+      if(!_cpnObj(c)||!_cpnB(c.estPost))return;
+      const inv=byId.get(String(c.invId));if(!inv||_cpnVoid(inv))return;
+      if(!(_cpnN(inv.shippingCost)>0))return; // postage still not entered
+      if(c.code){out.push(Object.assign({},c,{estPost:false}));return;}
+      const st=String(c.status||'');if(st!=='offered'&&st!=='skipped')return;
+      const e=cpnEarned(inv,avg,avgPost);
+      const n=Object.assign({},c,{amount:e.amount,extra:e.extra,profit:e.profit,estPost:false,reason:e.reason,grand:Math.round(_cpnN(inv.grandTotal)*100)/100});
+      if(!(e.amount>0))n.status='none';
+      out.push(n);
     }catch(err){}
   });
   return out;
@@ -3844,6 +3883,15 @@ let S      = lsGet('vc_s',{});
 let invoices  = (function(){const v=lsGet('vc_inv',[]);return Array.isArray(v)?v.filter(x=>x&&typeof x==='object'):[];})(); // v14.49.0: a row that is not a record is dropped
 invoices.forEach(function(_iv){ if(_iv&&_iv.courierOverride&&typeof _iv.courierOverride==='string'){ try{const _o=JSON.parse(_iv.courierOverride);_iv.courierOverride=(_o&&typeof _o==='object')?_o:{};}catch(e){_iv.courierOverride={};} } });
 let inventory = lsGet('vc_stk',[]);
+// v14.74.1: variants are always a list of records, each with a photos list, whatever is saved
+function vcNormVariants(v){
+  if(typeof v==='string'){try{v=JSON.parse(v);}catch(e){return[];}}
+  if(!Array.isArray(v))return[];
+  return v.filter(x=>x&&typeof x==='object'&&!Array.isArray(x)).map(x=>Object.assign({},x,{photos:Array.isArray(x.photos)?x.photos.filter(ph=>typeof ph==='string'&&ph):[]}));
+}
+if(!Array.isArray(inventory))inventory=[];
+inventory.forEach(p=>{if(p&&typeof p==='object'&&p.variants!==undefined)p.variants=vcNormVariants(p.variants);});
+let _invOpen=new Set(); // v14.74.0: product cards opened by a tap
 let suppliers = lsGet('vc_sup',[]);
 let bills     = lsGet('vc_bills',[]);
 let supplierTxns = lsGet('vc_stxn',[]);
@@ -4080,10 +4128,10 @@ function fmtDate(d){
     const m=str.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
     if(m)return m[1].padStart(2,'0')+'-'+m[2].padStart(2,'0')+'-'+m[3];
     const iso=toISODate(str);
-    if(!iso)return str;
+    if(!iso)return str.replace(/[<>"'&`]/g,''); // v14.74.1: a non-date in a date field can never carry code
     const p=iso.split('-');
     return p[2]+'-'+p[1]+'-'+p[0];
-  }catch(e){return String(d);}
+  }catch(e){return'';}
 }
 // v14.41.0: dates inside free text (tracking event times, booked-on, bill dates), time kept as is.
 function fmtDateTxt(v){
@@ -4445,8 +4493,7 @@ function parseInventoryRow(r){
   let variants=[];
   if(r.variants){
     try{
-      const parsed=typeof r.variants==='string'?JSON.parse(r.variants):r.variants;
-      if(Array.isArray(parsed))variants=parsed;
+      variants=vcNormVariants(r.variants); // v14.74.1
     }catch{}
   }
   // Parse linkedInvoices
@@ -8564,6 +8611,79 @@ function applyParsedDetails(){
   toast('✅ Details filled — please review and correct if needed');
   try{vcAddrCheck();}catch(e){} // v14.66.0
 }
+// v14.73.0: India Post charges from base tariffs. CGST 9% and SGST 9% on the bill's total base tariff,
+// each rounded to the rupee, as on the India Post receipt (01-12-2026: 198+198 → 468, 91 → 107, 487 → 575).
+const IP_GST_HALF=9;
+function ipTariffCalc(list){
+  const out={n:0,base:0,cgst:0,sgst:0,total:0,error:''};
+  let paise=0;
+  (Array.isArray(list)?list:[]).slice(0,50).forEach(v=>{
+    const t=String(v===null||v===undefined?'':v).trim().replace(/,/g,'');
+    if(t==='')return;
+    if(!/^\d{1,6}(\.\d{1,2})?$/.test(t)){out.error='Base tariff must be a number like 198 or 91.50';return;}
+    const p=Math.round(parseFloat(t)*100);if(p>10000000){out.error='That base tariff looks too large';return;}
+    paise+=p;out.n++;
+  });
+  if(out.error)return out;
+  out.base=paise/100;
+  out.cgst=Math.round(paise*IP_GST_HALF/10000);out.sgst=out.cgst;
+  out.total=Math.round((paise+out.cgst*100+out.sgst*100))/100;
+  return out;
+}
+let _vcTariffTarget='',_vcTariffTrack='';
+function vcTariffOpen(target,trackId){
+  _vcTariffTarget=target;_vcTariffTrack=trackId;
+  const tr=String(document.getElementById(trackId)?.value||'').split(',').map(x=>x.trim()).filter(Boolean).slice(0,20);
+  const rows=(tr.length?tr:['']).map((t,i)=>_vcTariffRow(i,t)).join('');
+  const m=_vcEnsureModal('vc-tariff-modal','<div class="modal" style="max-width:440px;"><button class="modal-close" aria-label="Close" onclick="vcTariffClose()">✕</button>'
+    +'<div class="modal-title">🧮 India Post charges</div>'
+    +'<div class="list-sub" style="margin-bottom:10px;line-height:1.5;">Type the BaseTariff printed on each package\'s receipt. GST is added the way India Post does it: CGST 9% and SGST 9%, each rounded to the rupee.</div>'
+    +'<div id="vc-tariff-rows">'+rows+'</div>'
+    +'<button type="button" class="btn btn-o btn-sm" style="width:auto;margin:4px 0 12px;" onclick="vcTariffAdd()">+ Package</button>'
+    +'<div id="vc-tariff-out" role="status" style="background:var(--goldp);border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.6;"></div>'
+    +'<div class="btn-row" style="margin-top:12px;"><button type="button" class="btn btn-o" onclick="vcTariffClose()">Cancel</button><button type="button" id="vc-tariff-use" class="btn btn-p" onclick="vcTariffUse()">Use this</button></div></div>');
+  m.style.zIndex='100002';m.classList.add('open');
+  vcTariffCalc();
+  setTimeout(()=>{const f=m.querySelector('input.vc-tariff-in');if(f)f.focus();},50);
+}
+function _vcTariffRow(i,t){
+  return'<div class="fg" style="margin-bottom:8px;"><label>Package '+(i+1)+(t?' · '+esc(String(t).slice(0,20)):'')+'</label>'
+    +'<input class="vc-tariff-in" type="text" inputmode="decimal" maxlength="9" autocomplete="off" placeholder="Base tariff, e.g. 198" oninput="vcTariffCalc()"/></div>';
+}
+function vcTariffAdd(){
+  const box=document.getElementById('vc-tariff-rows');if(!box)return;
+  const n=box.querySelectorAll('input.vc-tariff-in').length;if(n>=20)return;
+  box.insertAdjacentHTML('beforeend',_vcTariffRow(n,''));
+  const ins=box.querySelectorAll('input.vc-tariff-in');ins[ins.length-1].focus();
+}
+function _vcTariffVals(){return[...document.querySelectorAll('#vc-tariff-modal input.vc-tariff-in')].map(x=>x.value);}
+function vcTariffCalc(){
+  const r=ipTariffCalc(_vcTariffVals()),o=document.getElementById('vc-tariff-out'),u=document.getElementById('vc-tariff-use');
+  const f=x=>'₹'+Number(x).toLocaleString('en-IN',{maximumFractionDigits:2});
+  if(o)o.innerHTML=r.error?'<span style="color:#C0392B;">⚠️ '+esc(r.error)+'</span>'
+    :r.n?'Base '+f(r.base)+' + CGST '+f(r.cgst)+' + SGST '+f(r.sgst)+'<br/><strong>India Post charged: '+f(r.total)+'</strong>'
+    :'Type at least one base tariff.';
+  if(u)u.disabled=!!r.error||!(r.total>0);
+  return r;
+}
+function vcTariffUse(){
+  const r=vcTariffCalc();if(r.error||!(r.total>0))return;
+  const el=document.getElementById(_vcTariffTarget);
+  if(el){el.value=String(r.total);el.dispatchEvent(new Event('input',{bubbles:true}));}
+  vcTariffClose();toast('✅ Shipping cost set to ₹'+r.total);
+}
+function vcTariffClose(){const m=document.getElementById('vc-tariff-modal');if(m)m.classList.remove('open');}
+// v14.73.0: profit on one order, the way the P&L page counts it: GST taken out of the sale,
+// the supplier cost and the shipping charged on a Tax Invoice. orderPL is null with no cost.
+function vcOrderPL(o){
+  const n=v=>{const x=parseFloat(v);return isFinite(x)?x:0;};
+  const grand=n(o&&o.grand),ship=Math.max(0,n(o&&o.ship)),cost=Math.max(0,n(o&&o.cost)),shipCost=Math.max(0,n(o&&o.shipCost)),tax=!!(o&&o.isTax);
+  const r2=x=>Math.round(x*100)/100;
+  const shipEx=tax?ship/1.18:ship,shipPL=r2(shipEx-shipCost);
+  if(!(cost>0)||!(grand>0))return{shipPL,orderPL:null};
+  const goods=Math.max(0,grand-ship),goodsEx=tax?goods/1.05:goods,costEx=tax?cost/1.05:cost;
+  return{shipPL,orderPL:r2(goodsEx-costEx+shipEx-shipCost)};
+}
 function recalcEditTotal(){
   const sc=parseFloat(document.getElementById('edit-ship-charged')?.value)||0;
   const di=parseFloat(document.getElementById('edit-discount')?.value)||0;
@@ -8571,10 +8691,35 @@ function recalcEditTotal(){
   const shc=parseFloat(document.getElementById('edit-ship-cost')?.value)||0;
   const inv=invoices.find(i=>String(i.id)===editingInvId);if(!inv)return;
   const newGrand=(parseFloat(inv.suitsTotal)||0)+sc-di;
-  const shipPL=parseFloat((sc/1.18).toFixed(2))-shc; // 18% GST on shipping (SAC 9965)
+  // v14.73.0: shipping GST taken out on Tax Invoices only (as on the P&L page), and the whole order's P&L
+  const pl=vcOrderPL({grand:newGrand,ship:sc,isTax:isTaxInv(inv),cost:co,shipCost:shc}),shipPL=pl.shipPL;
+  const col=v=>v>=0?'#27ae60':'#c0392b',inr=v=>'₹'+v.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const dm=document.getElementById('edit-dispatch')?.value||'',shipped=dm!=='walkin'&&dm!=='hand';
   const el=document.getElementById('edit-total-preview');
-  if(el)el.innerHTML=`<strong>Grand Total:</strong> ₹${newGrand.toLocaleString('en-IN',{minimumFractionDigits:2})}${co>0?' · <strong>Cost:</strong> ₹'+co.toLocaleString('en-IN'):''}${shc>0?' · <strong>Ship P&L:</strong> <span style="color:'+(shipPL>=0?'#27ae60':'#c0392b')+'">₹'+shipPL.toFixed(2)+'</span>':''}`;
+  if(el)el.innerHTML=`<strong>Grand Total:</strong> ₹${newGrand.toLocaleString('en-IN',{minimumFractionDigits:2})}${co>0?' · <strong>Cost:</strong> ₹'+co.toLocaleString('en-IN'):''}${shc>0?' · <strong>Ship P&L:</strong> <span style="color:'+col(shipPL)+'">'+inr(shipPL)+'</span>':''}`
+    +'<div style="margin-top:4px;"><strong>Order P&amp;L:</strong> '+(pl.orderPL===null?'<span style="color:#8F5E00;">enter the supplier cost to see it</span>'
+      :'<span style="color:'+col(pl.orderPL)+';font-weight:700;">'+inr(pl.orderPL)+'</span>'+(shipped&&!(shc>0)?' <span style="color:#8F5E00;">(postage paid not entered)</span>':''))+'</div>';
 }
+// v14.73.0: the bill on screen is shrunk to the card's width when its table is wider (phones).
+// Only #inv-preview-html is touched: printing and PDFs use #print-area. Pinch to zoom still works.
+function vcFitInvPreview(){
+  const ph=document.getElementById('inv-preview-html');if(!ph)return;
+  ph.style.zoom='';ph.style.width='';
+  const cw=ph.clientWidth;if(!cw)return;
+  let w=cw;
+  for(let k=0;k<4;k++){const sw=ph.scrollWidth;if(sw<=w+1)break;w=sw+2;ph.style.width=w+'px';}
+  if(w>cw+1)ph.style.zoom=String(Math.max(0.3,cw/w));else ph.style.width='';
+}
+(function(){
+  try{
+    const ph=document.getElementById('inv-preview-html');if(!ph)return;
+    let raf=0,lastW=-1;const go=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(vcFitInvPreview);};
+    new MutationObserver(go).observe(ph,{childList:true});
+    const card=ph.parentElement;
+    if(window.ResizeObserver&&card)new ResizeObserver(es=>{const w=Math.round(es[0].contentRect.width);if(w!==lastW){lastW=w;go();}}).observe(card);
+    else window.addEventListener('resize',go);
+  }catch(e){console.warn('fit preview',e);}
+})();
 // v14.25.0 M1: debounce sales search — renderSales rebuilt the full list on every keystroke
 let _salesSearchTimer=null;
 function debouncedRenderSales(){
@@ -9463,62 +9608,82 @@ function renderInventory(){
   renderPendingBanner(); // v14.38.0
   if(!filtered.length){el.innerHTML='<div style="color:#aaa;text-align:center;padding:20px;">No products</div>';return;}
   el.innerHTML=filtered.map(p=>{
+    // v14.74.0: one clear line (number, name, price), one quiet line (stock and age), at most one
+    // action strip. Bill, cost, margin, HSN, dates and buttons show when the card is tapped.
+    const n=parseInt(p.prodNo)||0;
     const s=parseInt(p.qty)||0,orig=parseInt(p.qtyOriginal)||s;
     const days=getAgeDays(p.dateAdded);const ac=ageColor(days);
-    const badge=s===0?'<span class="badge b-red">Sold Out</span>':s<orig?'<span class="badge b-yellow">Partial</span>':'<span class="badge b-green">In Stock</span>';
-    const isPrintSelected=_invPrintSelected.has(parseInt(p.prodNo));
-    const isCatSelected=_catSelected.has(parseInt(p.prodNo));
-    const varCount=(p.variants||[]).length;
-    const photoCount=(p.variants||[]).reduce((s,v)=>s+(v.photos||[]).length,0);
-    const varBadge=varCount?`<span style="background:var(--goldp);color:var(--brown);padding:2px 7px;border-radius:10px;font-size:10px;font-weight:600;">📷 ${varCount}v ${photoCount}p</span>`:'';
-    // v14.65.0 linked mark: red number + green badge when sold out here but a linked product has stock
+    const pend=isPendingReview(p);
+    const isPrintSelected=_invPrintSelected.has(n);
+    const isCatSelected=_catSelected.has(n);
+    const open=_invOpen.has(n)&&!_invPrintMode&&!_catMode;
+    const _vars=Array.isArray(p.variants)?p.variants:[]; // v14.74.0: a sheet value that is not a list no longer stops the page
+    const varCount=_vars.length;
+    const photoCount=_vars.reduce((s,v)=>s+(v&&Array.isArray(v.photos)?v.photos.length:0),0);
+    const chip=(t,st)=>'<span style="'+st+'padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;display:inline-block;margin:4px 4px 0 0;">'+t+'</span>';
+    // linked stock and "sold, stock not entered" stay visible: they change what he tells a customer
     const _pool=getStockPool(p),_lk=_pool.slice(1),_lks=_lk.reduce((a,x)=>a+_availQty(x),0),_soldViaLink=s===0&&_lks>0;
     const _lkIn=_lk.filter(x=>_availQty(x)>0);
-    const linkBadge=!_lk.length?'':_soldViaLink
-      ?`<span style="background:#e8f5e9;color:#1e7e34;border:1px solid #a5d6a7;padding:2px 7px;border-radius:10px;font-size:10px;font-weight:700;">🔗 ${_lks} in stock via ${_lkIn.map(x=>'#'+parseInt(x.prodNo)).join(', ')}</span>`
-      :`<span style="background:var(--goldp);color:var(--brown);padding:2px 7px;border-radius:10px;font-size:10px;font-weight:600;">🔗 ${_lk.map(x=>'#'+parseInt(x.prodNo)+' · '+_availQty(x)+' in stock').join(' | ')}${_lk.length>1?' · Linked stock: '+_lks:''}</span>`;
-    const _aw=_am[parseInt(p.prodNo)]||0;
-    const awaitBadge=_aw?`<span style="background:#fff3cd;color:#7a5200;border:1px solid #f5c26b;padding:2px 7px;border-radius:10px;font-size:10px;font-weight:700;">⏳ ${_aw} sold, stock not entered</span>`:'';
-    // Row onclick — print mode, cat mode, or edit
-    const rowClick=_invPrintMode?`toggleInvPrintSelect(${p.prodNo})`:_catMode?`toggleCatSelect(${p.prodNo})`:``;
-    const rowBg=((_invPrintMode&&isPrintSelected)||(_catMode&&isCatSelected)?'background:var(--goldp);border-radius:10px;':'')+(isPendingReview(p)?'border-left:4px solid #f5b041;padding-left:8px;':''); // v14.38.0
-    return`<div class="list-row" style="${rowBg}" onclick="${rowClick}">
-      ${_invPrintMode?`<div style="display:flex;align-items:center;padding-right:8px;"><input type="checkbox" ${isPrintSelected?'checked':''} onchange="toggleInvPrintSelect(${p.prodNo})" onclick="event.stopPropagation()" style="width:20px;height:20px;cursor:pointer;accent-color:var(--brown);flex-shrink:0;"/></div>`:''}
-      ${_catMode?`<div style="display:flex;align-items:center;padding-right:8px;"><div class="cat-sel-check ${isCatSelected?'checked':''}" onclick="event.stopPropagation();toggleCatSelect(${p.prodNo})">${isCatSelected?'✓':''}</div></div>`:''}
-      <div style="flex:1;">
-        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><span style="font-size:18px;font-weight:700;color:${_soldViaLink?'#c0392b':'var(--brown)'};">#${p.prodNo}</span>${isPendingReview(p)?'<span class="badge badge-review">⏳ Review</span>':''}${badge}${varBadge}${linkBadge}${awaitBadge}
-        ${s>0?`<span style="background:${ac.bg};color:${ac.fg};padding:2px 7px;border-radius:10px;font-size:10px;font-weight:600;">${ac.lbl}</span>`:''}</div>
-        <div class="list-main" style="margin-top:3px;">${esc(p.name)}</div>
-        ${p.billNo?`<div class="list-sub" style="color:#9a6a00;">🧾 ${esc(sbBillRef(p))}</div>`:''}
-        ${(()=>{const mp=marginPct(p.cost,p.sellPrice);const mc=mp===null?'':(mp<0?'#e74c3c':'#27ae60');
-          return`<div class="list-sub">${p.cost?'Cost ₹'+p.cost+' · ':''}${mp!==null?`<span style="color:${mc};font-weight:600;">${mp>=0?'+':''}${mp}% margin</span> · `:''}${s} of ${orig} in stock${p.notes?' · '+esc(p.notes):''}</div>`;})()}
-        <div class="list-sub" style="margin-top:1px;"><span style="background:var(--goldp);color:var(--brown);padding:1px 6px;border-radius:6px;font-size:10px;font-weight:600;">HSN ${p.hsn||DEFAULT_HSN}</span>${p.dateAdded?`<span style="color:#888;font-size:10px;margin-left:6px;">📅 Recd ${fmtDate(p.dateAdded)}</span>`:'<span style="color:#c47b00;font-size:10px;margin-left:6px;">📅 No date</span>'}</div>
-        ${s>0?(()=>{
-          const stage=getPostingStage(p);
-          const col=getStageColor(stage);
-          const label=getStageLabel(stage);
-          const daysReel=getDaysFromReel(p);
-          let btn='';
-          if(!p.dateReel)btn=`<button class="btn btn-p btn-sm" style="min-height:32px;margin-top:4px;" onclick="event.stopPropagation();markPosted(${p.prodNo},'dateReel')">🎬 Mark Reel Posted</button>`;
-          else if(stage==='story1')btn=`<button class="btn btn-p btn-sm" style="min-height:32px;margin-top:4px;" onclick="event.stopPropagation();markPosted(${p.prodNo},'dateStory1')">📱 Mark Story 1 Posted</button>`;
-          else if(stage==='story2')btn=`<button class="btn btn-p btn-sm" style="min-height:32px;margin-top:4px;" onclick="event.stopPropagation();markPosted(${p.prodNo},'dateStory2')">📱 Mark Story 2 Posted</button>`;
-          return`<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px;">
-            <span style="font-size:10px;font-weight:700;color:#fff;background:${col};padding:2px 7px;border-radius:8px;">${label}</span>
-            ${p.dateReel?`<span style="font-size:10px;color:#888;">Reel: ${fmtDate(p.dateReel)} · ${daysReel}d ago</span>`:''}
-          </div>${btn}`;
-        })():''}
-      </div>
-      <div class="list-right">
-        ${p.sellPrice?`<div class="list-amt">₹${parseFloat(p.sellPrice).toLocaleString('en-IN')}</div>`:''}
-        ${!_invPrintMode&&!_catMode?`<div style="display:flex;gap:6px;margin-top:6px;">
-          <button class="btn btn-o btn-sm" onclick="event.stopPropagation();adjustStock(${p.prodNo})">± Stock</button>
-          <button class="btn btn-o btn-sm" onclick="event.stopPropagation();openInvEdit(${p.prodNo})">✏️ Edit</button>
-          ${isPendingReview(p)?`<button class="btn btn-d btn-sm" title="Delete before confirming" onclick="event.stopPropagation();deletePendingProduct(${p.prodNo})">🗑</button>`:''}
-        </div>`:''}
+    const linkChip=!_lk.length?'':_soldViaLink
+      ?chip('🔗 '+_lks+' in stock via '+_lkIn.map(x=>'#'+parseInt(x.prodNo)).join(', '),'background:#e8f5e9;color:#1e7e34;')
+      :chip('🔗 '+_lk.map(x=>'#'+parseInt(x.prodNo)+' · '+_availQty(x)+' in stock').join(' | '),'background:var(--goldp);color:var(--brown);');
+    const _aw=_am[n]||0;
+    const awaitChip=_aw?chip('⏳ '+_aw+' sold, stock not entered','background:#fff3cd;color:#7a5200;'):'';
+    // quiet line: stock and age in words
+    const stockTxt=s===0?'<span style="color:#C0392B;font-weight:600;">Sold out</span>':s+' of '+orig+' in stock';
+    const ageTxt=!p.dateAdded?' · <span style="color:#c47b00;">no received date</span>'
+      :s>0?' · <span style="'+(days>=60?'color:'+ac.bg+';font-weight:600;':'')+'">'+vcAgeWords(days)+'</span>':'';
+    // one action strip, most urgent first
+    const strip=(txt,btn,bg,fg)=>'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;background:'+bg+';color:'+fg+';border-radius:10px;padding:6px 6px 6px 10px;font-size:13px;font-weight:600;"><span>'+txt+'</span>'+(btn||'')+'</div>';
+    const sbtn=(lab,fn)=>'<button class="btn btn-o btn-sm" style="flex-shrink:0;min-height:36px;width:auto;" onclick="event.stopPropagation();'+fn+'">'+lab+'</button>';
+    let act='';
+    if(pend)act=strip('⏳ Needs review',_invPrintMode||_catMode?'':sbtn('Review','openInvEdit('+n+')'),'#FFF4E5','#8F5E00');
+    else if(s>0){
+      const stage=getPostingStage(p),mode=_invPrintMode||_catMode;
+      if(stage==='unposted')act=strip('🎬 Reel not posted',mode?'':sbtn('Mark posted','markPosted('+n+',\'dateReel\')'),'#FDECEA','#B3261E');
+      else if(stage==='story1')act=strip('📱 Story 1 due',mode?'':sbtn('Mark posted','markPosted('+n+',\'dateStory1\')'),'#EAF2FD','#0B57D0');
+      else if(stage==='story2')act=strip('📱 Story 2 due',mode?'':sbtn('Mark posted','markPosted('+n+',\'dateStory2\')'),'#EAF2FD','#0B57D0');
+      else if(stage==='discount'||stage==='heavy_discount')act=strip(esc(getStageLabel(stage)),'','#F2F2F7','#3C3C43');
+    }
+    // details, shown on tap
+    let det='';
+    if(open){
+      const mp=marginPct(p.cost,p.sellPrice),mc=mp===null?'':(mp<0?'#e74c3c':'#27ae60');
+      const stage=s>0?getStageLabel(getPostingStage(p)):'';
+      det='<div class="vc-inv-det" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);font-size:13px;line-height:1.7;color:#3C3C43;">'
+        +(p.billNo?'<div>🧾 '+esc(sbBillRef(p))+'</div>':'')
+        +'<div>'+(p.cost?'Cost ₹'+esc(String(p.cost)):'<span style="color:#c47b00;">No cost price</span>')+(mp!==null?' · <span style="color:'+mc+';font-weight:600;">'+(mp>=0?'+':'')+mp+'% margin</span>':'')+'</div>'
+        +'<div>HSN '+esc(String(p.hsn||DEFAULT_HSN))+(p.dateAdded?' · Received '+esc(fmtDate(p.dateAdded)):'')+'</div>'
+        +(p.dateReel?'<div>Reel posted '+esc(fmtDate(p.dateReel))+' ('+esc(String(getDaysFromReel(p)))+' days ago)'+(stage?' · '+esc(stage):'')+'</div>':'')
+        +(varCount?'<div>📷 '+varCount+' variant'+(varCount>1?'s':'')+', '+photoCount+' photo'+(photoCount!==1?'s':'')+'</div>':'')
+        +(p.notes?'<div>📝 '+esc(p.notes)+'</div>':'')
+        +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">'
+          +'<button class="btn btn-o btn-sm" style="width:auto;min-height:40px;" onclick="event.stopPropagation();adjustStock('+n+')">± Stock</button>'
+          +'<button class="btn btn-o btn-sm" style="width:auto;min-height:40px;" onclick="event.stopPropagation();openInvEdit('+n+')">✏️ Edit</button>'
+          +(pend?'<button class="btn btn-d btn-sm" style="width:auto;min-height:40px;" title="Delete before confirming" onclick="event.stopPropagation();deletePendingProduct('+n+')">🗑 Delete</button>':'')
+        +'</div></div>';
+    }
+    const rowClick=_invPrintMode?`toggleInvPrintSelect(${n})`:_catMode?`toggleCatSelect(${n})`:`vcInvToggle(${n})`;
+    const rowBg=((_invPrintMode&&isPrintSelected)||(_catMode&&isCatSelected)?'background:var(--goldp);border-radius:10px;':'')+(pend?'border-left:4px solid #f5b041;padding-left:8px;':'');
+    const nm=String(p.name||'').trim();
+    return`<div class="list-row" style="${rowBg}" role="button" tabindex="0" aria-expanded="${open?'true':'false'}" onclick="${rowClick}" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();${rowClick}}">
+      ${_invPrintMode?`<div style="display:flex;align-items:center;padding-right:8px;"><input type="checkbox" ${isPrintSelected?'checked':''} onchange="toggleInvPrintSelect(${n})" onclick="event.stopPropagation()" style="width:20px;height:20px;cursor:pointer;accent-color:var(--brown);flex-shrink:0;"/></div>`:''}
+      ${_catMode?`<div style="display:flex;align-items:center;padding-right:8px;"><div class="cat-sel-check ${isCatSelected?'checked':''}" onclick="event.stopPropagation();toggleCatSelect(${n})">${isCatSelected?'✓':''}</div></div>`:''}
+      <div style="flex:1;min-width:0;">
+        <div style="display:flex;align-items:flex-start;gap:10px;">
+          <div style="flex:1;min-width:0;font-size:16px;line-height:1.3;"><span style="font-weight:700;color:${_soldViaLink?'#c0392b':'var(--brown)'};margin-right:6px;">#${n}</span><span style="font-weight:600;">${nm?esc(nm):'<span style="color:#8E8E93;font-weight:400;">No name yet</span>'}</span></div>
+          ${p.sellPrice?`<div class="list-amt" style="flex-shrink:0;">₹${parseFloat(p.sellPrice).toLocaleString('en-IN')}</div>`:''}
+        </div>
+        <div class="list-sub" style="margin-top:3px;">${stockTxt}${ageTxt}</div>
+        ${linkChip||awaitChip?'<div>'+linkChip+awaitChip+'</div>':''}
+        ${act}${det}
       </div>
     </div>`;
   }).join('');
 }
+// v14.74.0: tap a product card to see its details and buttons; tap again to close.
+function vcInvToggle(n){n=parseInt(n)||0;if(!n)return;if(_invOpen.has(n))_invOpen.delete(n);else _invOpen.add(n);renderInventory();}
+function vcAgeWords(d){d=parseInt(d)||0;if(d<1)return'added today';if(d===1)return'1 day old';if(d<60)return d+' days old';const m=Math.floor(d/30);return m+' months old';}
 function updateInventoryStats(){
   // v14.26.0: Active Products = count with qty>0 · Units in Stock = total in-stock pieces · Stock Value = in-stock qty×cost
   const active=inventory.filter(p=>(parseInt(p.qty)||0)>0);
@@ -13346,8 +13511,22 @@ function toggleMoneyVisibility(){
 
 // Booked-on date parser — India Post uses DD/MM/YYYY in the sheet
 function parseBookedOn(str){
-  if(!str)return null;
+  if(str===null||str===undefined||str==='')return null;
+  // v14.73.0: Excel day number (a date cell read raw)
+  if(typeof str==='number'||/^\d{5}(\.\d+)?$/.test(String(str).trim())){
+    const n=parseFloat(str);if(!(n>36526&&n<73051))return null; // 2000..2099
+    const d=new Date(Date.UTC(1899,11,30)+Math.floor(n)*864e5);return new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate());
+  }
   str=String(str).trim();
+  // v14.73.0: India Post writes 01-12-2026 (day first), often with a time. The browser read it as 12 January.
+  {const m=str.match(/^(\d{1,2})[\-.\/](\d{1,2})[\-.\/](\d{4})(?:[ T,].*)?$/);
+   if(m){const d=+m[1],mo=+m[2],y=+m[3];if(y<=2001||mo<1||mo>12||d<1)return null;const dt=new Date(y,mo-1,d);return dt.getMonth()===mo-1?dt:null;}}
+  // Code.gs long form: Tue Dec 01 2026 00:00:00 GMT+0530
+  {const m=str.match(/^[A-Za-z]{3},? ([A-Za-z]{3}) (\d{1,2}),? (\d{4})/);
+   const MO={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+   if(m&&MO[m[1].toLowerCase()]!==undefined){const y=+m[3];if(y<=2001)return null;return new Date(y,MO[m[1].toLowerCase()],+m[2]);}}
+  // yyyy-mm-dd with a time
+  {const m=str.match(/^(\d{4})-(\d{2})-(\d{2})[ T]/);if(m){if(+m[1]<=2001)return null;return new Date(+m[1],+m[2]-1,+m[3]);}}
   // DD/MM/YYYY or DD/MM/YY
   if(/^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(str)){
     const[d,m,y]=str.split('/');
@@ -13372,6 +13551,12 @@ function parseBookedOn(str){
   return d;
 }
 
+// v14.73.0: a booked-on value as yyyy-mm-dd ('' when it cannot be read). Saved this way on import so
+// neither the browser nor Google Sheets can turn 01-12-2026 into 12 January.
+function vcBookedIso(v){
+  const d=parseBookedOn(v);if(!d||isNaN(d.getTime()))return'';
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
 // Returns true if this tracking record is a ghost/placeholder from India Post
 // (parcel not yet registered — bogus date, no real event data)
 function isGhostTrackingRecord(td){
@@ -13509,7 +13694,7 @@ function handleTrackingImport(e){
           trackingData[art]={
             articleType:colType?row[colType]||'':'',
             bookedAt:colAt?row[colAt]||'':'',
-            bookedOn:colOn?row[colOn]||'':'',
+            bookedOn:colOn?(vcBookedIso(row[colOn])||String(row[colOn]||'')):'', // v14.73.0: saved as yyyy-mm-dd
             destination:colDest?row[colDest]||'':'',
             status:statusVal,
             lastEvent:colEvent?row[colEvent]||'':'',
@@ -13727,13 +13912,13 @@ function renderTrackingPage(){
     if(_trackSortBy==='invdate_asc')return new Date(a.inv.invDate)-new Date(b.inv.invDate);
     if(_trackSortBy==='invdate_desc')return new Date(b.inv.invDate)-new Date(a.inv.invDate);
     if(_trackSortBy==='bookeddate_asc'){
-      const da=a.td&&a.td.bookedOn?new Date(a.td.bookedOn):new Date(0);
-      const db=b.td&&b.td.bookedOn?new Date(b.td.bookedOn):new Date(0);
+      const da=a.td&&a.td.bookedOn?(parseBookedOn(a.td.bookedOn)||new Date(0)):new Date(0);
+      const db=b.td&&b.td.bookedOn?(parseBookedOn(b.td.bookedOn)||new Date(0)):new Date(0);
       return da-db;
     }
     if(_trackSortBy==='bookeddate_desc'){
-      const da=a.td&&a.td.bookedOn?new Date(a.td.bookedOn):new Date(0);
-      const db=b.td&&b.td.bookedOn?new Date(b.td.bookedOn):new Date(0);
+      const da=a.td&&a.td.bookedOn?(parseBookedOn(a.td.bookedOn)||new Date(0)):new Date(0);
+      const db=b.td&&b.td.bookedOn?(parseBookedOn(b.td.bookedOn)||new Date(0)):new Date(0);
       return db-da;
     }
     if(_trackSortBy==='status'){
@@ -13969,8 +14154,8 @@ function renderTrackingResults(){
   filtered.sort((a,b)=>{
     if(_trackSortBy==='invdate_asc')return new Date(a.inv.invDate)-new Date(b.inv.invDate);
     if(_trackSortBy==='invdate_desc')return new Date(b.inv.invDate)-new Date(a.inv.invDate);
-    if(_trackSortBy==='bookeddate_asc'){const da=a.td&&a.td.bookedOn?new Date(a.td.bookedOn):new Date(0);const db=b.td&&b.td.bookedOn?new Date(b.td.bookedOn):new Date(0);return da-db;}
-    if(_trackSortBy==='bookeddate_desc'){const da=a.td&&a.td.bookedOn?new Date(a.td.bookedOn):new Date(0);const db=b.td&&b.td.bookedOn?new Date(b.td.bookedOn):new Date(0);return db-da;}
+    if(_trackSortBy==='bookeddate_asc'){const da=a.td&&a.td.bookedOn?(parseBookedOn(a.td.bookedOn)||new Date(0)):new Date(0);const db=b.td&&b.td.bookedOn?(parseBookedOn(b.td.bookedOn)||new Date(0)):new Date(0);return da-db;}
+    if(_trackSortBy==='bookeddate_desc'){const da=a.td&&a.td.bookedOn?(parseBookedOn(a.td.bookedOn)||new Date(0)):new Date(0);const db=b.td&&b.td.bookedOn?(parseBookedOn(b.td.bookedOn)||new Date(0)):new Date(0);return db-da;}
     if(_trackSortBy==='status'){const order={delivered:0,intransit:1,overdue:2,awaiting:3,notracking:4};return(order[a.cat]??4)-(order[b.cat]??4);}
     return 0;
   });
@@ -21275,10 +21460,11 @@ function vcCpnScan(){
   let changed=false;
   try{
     const now=new Date().toISOString();
+    const n=vcCpnNums();
     if(vcCpnOn()){
-      const n=vcCpnNums();
       cpnScan(invoices,vcCpnList(),vcCpnCfg(),vcCpnDelivered,n.avg,n.ap).forEach(r=>{r.createdAt=now;vcxStore('cpn',r);changed=true;});
     }
+    cpnRefresh(vcCpnList(),invoices,n.avg,n.ap).forEach(r=>{vcxStore('cpn',r);changed=true;}); // v14.73.0
     cpnReconcile(vcCpnList(),payClaims,invoices,vcCpnClaimPaid).forEach(r=>{
       if(r.status==='used'&&!r.usedAt)r.usedAt=now;
       vcxStore('cpn',r);changed=true;
@@ -21349,14 +21535,14 @@ function vcCpnSettingsRender(){
 function vcCpnDash(){
   vcCpnScan();
   const c=document.getElementById('dash-cpn');if(!c)return;
-  const pend=vcCpnList().filter(x=>x.status==='offered');
+  const pend=vcCpnList().filter(x=>x.status==='offered'&&!x.laterAt); // v14.73.0: "Later" ones wait on the Coupons page
   const n=vcCpnNums(),al=cpnAlert(invoices,n.ap,parseFloat(vcCpnCfg().base),today());
   const gv=vcGstViewOn();
   let h='';
   if(al.alert&&vcCpnOn())h+='<div role="alert" style="background:#FFF4E5;border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:13px;line-height:1.5;color:#8F5E00;"><strong>⚠️ Margin dropping:</strong> last 30 days '+vcCpnPct(al.cur)+', started at '+vcCpnPct(al.base)+'. Consider pausing new coupons.</div>';
   if(pend.length)h+='<div class="list-row"><div><div class="list-main">🎟 '+pend.length+' coupon'+(pend.length>1?'s':'')+' ready</div><div class="list-sub">Delivered orders that earned a coupon</div></div><button class="btn btn-p btn-sm" onclick="vcCpnPrompt()">Review</button></div>';
   c.style.display=h?'block':'none';c.innerHTML=h;
-  if(pend.length>_vcCpnPromptShown){_vcCpnPromptShown=pend.length;setTimeout(()=>{if(!document.querySelector('.modal-bg.open'))vcCpnPrompt();},700);}
+  // v14.73.0: no popup. The banner's Review button opens the list when he chooses.
 }
 // ── decide on delivered bills ──
 function _vcCpnWhy(c){
@@ -21367,14 +21553,16 @@ function _vcCpnWhy(c){
 function _vcCpnPendRow(c){
   const id=_vcIdArg(c.id),nop=!c.phones;
   return'<div class="list-row" style="align-items:flex-start;gap:10px;"><div style="min-width:0;"><div class="list-main">'+esc(cpnInr(c.amount))+' for '+esc(c.name||'customer')+'</div>'
-    +'<div class="list-sub">'+esc(c.invNo||'')+' · '+_vcCpnWhy(c)+(nop?' · <span style="color:#C0392B;">no phone number on the bill</span>':'')+'</div></div>'
-    +'<div style="display:flex;gap:6px;flex-shrink:0;"><button class="btn btn-p btn-sm" onclick="vcCpnCreate(\''+id+'\')">Create</button><button class="btn btn-o btn-sm" onclick="vcCpnSkip(\''+id+'\')">Skip</button></div></div>';
+    +'<div class="list-sub">'+esc(c.invNo||'')+' · '+_vcCpnWhy(c)+(nop?' · <span style="color:#C0392B;">no phone number on the bill</span>':'')+(c.laterAt?' · <span style="color:#636366;">set for later</span>':'')+'</div></div>'
+    +'<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex-shrink:0;max-width:60%;"><button class="btn btn-p btn-sm" onclick="vcCpnCreate(\''+id+'\')">Create</button>'
+    +(c.laterAt?'':'<button class="btn btn-o btn-sm" onclick="vcCpnLater(\''+id+'\')">Later</button>')
+    +'<button class="btn btn-o btn-sm" onclick="vcCpnSkip(\''+id+'\')">Don\'t give</button></div></div>';
 }
 function vcCpnPrompt(){
   const pend=vcCpnList().filter(x=>x.status==='offered').sort((a,b)=>(parseFloat(b.amount)||0)-(parseFloat(a.amount)||0));
   const m=_vcEnsureModal('vc-cpn-modal','<div class="modal" style="max-width:480px;"><button class="modal-close" aria-label="Close" onclick="vcCpnPromptClose()">✕</button>'
     +'<div class="modal-title">🎟 Coupons ready</div>'
-    +(pend.length?'<div class="list-sub" style="margin-bottom:8px;">These delivered orders earned a coupon. Create sends nothing yet: you get a Send on WhatsApp button next.</div>'+pend.map(_vcCpnPendRow).join(''):'<div class="list-sub">Nothing waiting.</div>')
+    +(pend.length?'<div class="list-sub" style="margin-bottom:8px;">These delivered orders earned a coupon. Create sends nothing yet: you get a Send on WhatsApp button next. Later keeps it here; Don\'t give moves it to Skipped, where it can be reactivated.</div>'+pend.map(_vcCpnPendRow).join(''):'<div class="list-sub">Nothing waiting.</div>')
     +'<div id="vc-cpn-made"></div></div>');
   m.classList.add('open');
 }
@@ -21384,21 +21572,48 @@ async function vcCpnCreate(id){
   try{if(!(await vcCpnFreshOrAsk())){vcCpnPrompt();return;}}finally{_vcCpnBusy=false;}
   const c=vcCpnGet(id);if(!c||c.status!=='offered'){toast('This coupon was already decided on the other phone'+(c&&c.code?': '+c.code:''),6000);vcCpnPrompt();_vcCpnRefreshPage();return;}
   const code=cpnMakeCode(c.amount,vcCpnRand,vcCpnList().map(x=>x.code).filter(Boolean));
-  const n=vcCpnSet(id,{status:'active',code,expDate:cpnAddDays(today(),CPN_DAYS),activeAt:new Date().toISOString(),by:_payWho()});vcxPush();
+  const n=vcCpnSet(id,{status:'active',code,expDate:'',activeAt:new Date().toISOString(),by:_payWho()});vcxPush(); // v14.73.0: 30 days start when shared
   vcCpnPrompt();
-  const box=document.getElementById('vc-cpn-made');
-  if(box&&n)box.innerHTML='<div style="background:#EAF7EE;border-radius:10px;padding:12px;margin-top:10px;"><div style="font-weight:600;">✅ '+esc(n.code)+' · '+esc(cpnInr(n.amount))+' for '+esc(n.name||'customer')+'</div>'
-    +'<div class="btn-row" style="margin-top:8px;flex-wrap:wrap;">'+(n.phones?'<button class="btn btn-p btn-sm" onclick="vcCpnSend(\''+_vcIdArg(n.id)+'\')">💬 Send on WhatsApp</button>':'')+'<button class="btn btn-o btn-sm" onclick="vcCpnCopyMsg(\''+_vcIdArg(n.id)+'\')">Copy message</button></div></div>';
+  _vcCpnMadeBox(n);
   _vcCpnRefreshPage();
 }
+function _vcCpnMadeBox(n){
+  const box=document.getElementById('vc-cpn-made');
+  if(box&&n)box.innerHTML='<div style="background:#EAF7EE;border-radius:10px;padding:12px;margin-top:10px;"><div style="font-weight:600;">✅ '+esc(n.code)+' · '+esc(cpnInr(n.amount))+' for '+esc(n.name||'customer')+'</div>'
+    +'<div class="btn-row" style="margin-top:8px;flex-wrap:wrap;">'+(n.phones?'<button class="btn btn-p btn-sm" onclick="vcCpnSend(\''+_vcIdArg(n.id)+'\')">💬 Send on WhatsApp</button>':'')+'<button class="btn btn-o btn-sm" onclick="vcCpnCopyMsg(\''+_vcIdArg(n.id)+'\')">Copy message</button></div>'
+    +'<div class="list-sub" style="margin-top:6px;">Valid '+CPN_DAYS+' days from the day you send it.</div></div>';
+}
+// v14.73.0: Later = decide another time. Stays in "Waiting for your decision", off the Dashboard banner.
+function vcCpnLater(id){
+  const c=vcCpnGet(id);if(!c||c.status!=='offered')return;
+  vcCpnSet(id,{laterAt:new Date().toISOString()});vcxPush();
+  if(document.querySelector('#vc-cpn-modal.open'))vcCpnPrompt();
+  try{vcCpnDash();}catch(e){}_vcCpnRefreshPage();
+}
+// v14.73.0: a coupon marked Don't give (Skipped) gets a code after all. Works with new coupons Off.
+async function vcCpnReactivateSkipped(id){
+  if(_vcCpnBusy)return;_vcCpnBusy=true;
+  try{if(!(await vcCpnFreshOrAsk()))return;}finally{_vcCpnBusy=false;}
+  const c=vcCpnGet(id);if(!c||c.status!=='skipped'||c.code){toast('This coupon was already changed on the other phone',6000);_vcCpnRefreshPage();return;}
+  if(!(CPN_AMOUNTS.indexOf(parseInt(c.amount))>=0)){toast('⚠️ This bill no longer earns a coupon');return;}
+  const code=cpnMakeCode(c.amount,vcCpnRand,vcCpnList().map(x=>x.code).filter(Boolean));
+  const n=vcCpnSet(id,{status:'active',code,expDate:'',activeAt:new Date().toISOString(),reactivatedAt:new Date().toISOString(),by:_payWho()});vcxPush();
+  vcCpnPrompt();_vcCpnMadeBox(n);_vcCpnRefreshPage();
+}
+// v14.73.0: the first time an active coupon is sent or copied, its 30 days start.
+function _vcCpnStartClock(id){
+  const c=vcCpnGet(id);if(!c||c.sentAt||cpnState(c,today())!=='active')return c;
+  return vcCpnSet(id,{expDate:cpnAddDays(today(),CPN_DAYS)});
+}
 function vcCpnSkip(id){
-  const c=vcCpnGet(id);if(!c||c.status!=='offered'){vcCpnPrompt();return;}
+  const open=!!document.querySelector('#vc-cpn-modal.open'); // v14.73.0: from the Coupons page no list pops up
+  const c=vcCpnGet(id);if(!c||c.status!=='offered'){if(open)vcCpnPrompt();return;}
   vcCpnSet(id,{status:'skipped',skippedAt:new Date().toISOString(),by:_payWho()});vcxPush();
-  vcCpnPrompt();_vcCpnRefreshPage();
+  if(open)vcCpnPrompt();try{vcCpnDash();}catch(e){}_vcCpnRefreshPage();
 }
 function vcCpnMsgOf(c){return cpnMsgEarn(c,c.name);}
 function vcCpnSend(id){
-  const c=vcCpnGet(id);if(!c||!c.code)return;
+  const c=_vcCpnStartClock(id);if(!c||!c.code)return;
   const ph=String(c.phones||'').split(',')[0];
   if(!ph){vcCpnCopyMsg(id);return;}
   const url=payWaLink(ph,vcCpnMsgOf(c));
@@ -21406,7 +21621,7 @@ function vcCpnSend(id){
   vcCpnSet(id,{sentAt:new Date().toISOString()});vcxPush();_vcCpnRefreshPage();
 }
 function vcCpnCopyMsg(id){
-  const c=vcCpnGet(id);if(!c||!c.code)return;
+  const c=_vcCpnStartClock(id);if(!c||!c.code)return;
   const t=vcCpnMsgOf(c);
   try{navigator.clipboard.writeText(t).then(()=>toast('Message copied. Paste it in her WhatsApp chat.'),()=>toast('⚠️ Could not copy. Long-press to select instead.'));}catch(e){toast('⚠️ Could not copy on this browser');}
   vcCpnSet(id,{sentAt:c.sentAt||new Date().toISOString()});vcxPush();_vcCpnRefreshPage();
@@ -21460,10 +21675,11 @@ function vcCpnRenderPage(){
 function toggleCpnSettingsHint(){try{closeSubPage();}catch(e){}const c=document.getElementById('settings-card');if(c&&c.style.display==='none')toggleSettings();setTimeout(()=>{const b=document.getElementById('vc-cpn-settings');if(b)b.scrollIntoView({behavior:'smooth',block:'center'});},300);}
 function _vcCpnRow(c,t){
   const st=cpnState(c,t),id=_vcIdArg(c.id);
-  const lab={active:'Active till '+vcCpnDmy(c.expDate),expired:'Expired '+vcCpnDmy(c.expDate),reserved:'Held for a payment QR',used:'Used'+(c.usedInvNo?' on '+c.usedInvNo:''),skipped:'Skipped'}[st]||st;
+  const lab={active:c.sentAt?'Active till '+vcCpnDmy(c.expDate):'Active · 30 days start when shared',expired:'Expired '+vcCpnDmy(c.expDate),reserved:'Held for a payment QR',used:'Used'+(c.usedInvNo?' on '+c.usedInvNo:''),skipped:'Skipped'}[st]||st;
   const btns=[];
   if(st==='active'){btns.push('<button class="btn btn-o btn-sm" onclick="vcCpnSend(\''+id+'\')">'+(c.sentAt?'Resend':'💬 Send')+'</button>');}
   if(st==='expired')btns.push('<button class="btn btn-o btn-sm" onclick="vcCpnReactivate(\''+id+'\')">Reactivate</button>');
+  if(st==='skipped'&&!c.code)btns.push('<button class="btn btn-o btn-sm" onclick="vcCpnReactivateSkipped(\''+id+'\')">Reactivate</button>'); // v14.73.0
   if(st==='reserved')btns.push('<button class="btn btn-o btn-sm" onclick="vcCpnRelease(\''+id+'\')">Release</button>');
   if(st==='active'||st==='expired')btns.push('<button class="btn btn-o btn-sm" onclick="vcCpnCopyMsg(\''+id+'\')">Copy</button>');
   return'<div class="list-row" style="align-items:flex-start;gap:10px;"><div style="min-width:0;"><div class="list-main">'+esc(c.code||'(no code)')+' · '+esc(cpnInr(c.amount))+'</div>'
