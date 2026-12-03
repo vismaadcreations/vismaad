@@ -3,10 +3,26 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.74.1
+APP: Vismaad Creations v14.76.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 02-Dec-2026 - v14.74.1: SECURITY: DATE FIELDS CAN NEVER CARRY CODE, BAD VARIANT DATA NEVER STOPS A SCREEN. Includes v14.74.0 and v14.73.0. No Code.gs or print.html change. Upload index.html only.
+LAST_CHANGE: 03-Dec-2026 - v14.76.0: NIGHT PRINTING, PLUS TWO LOW SECURITY FIXES. No Code.gs change. New NightPrint.gs (a second file in the Apps Script project) for the morning email. Upload index.html only.
+(N1) NIGHT PRINTING. Windows Task Scheduler wakes the laptop at 11:30 pm and opens index.html?autoprint=1 in a separate Edge profile (C:\VismaadPrint) started with --kiosk-printing, so nothing asks. The app syncs first (no print on a failed sync, so nothing prints twice), then prints in this order: labels with details for new online orders (India Post, DTDC, Blue Dart or other courier, with an address, not fully dropship), the TRIPLICATE FOR SUPPLIER copy of every new active Tax Invoice, and new Sales Book entries (added to the book at once under the run). New = after INV/2026-27/056 (AP_START). Then it closes. Only a browser marked as the night printer (vc_ap_device) starts by itself; elsewhere the link shows a note and prints nothing.
+(N2) PRINT LOG. New PrintLog sheet (VCX kind pr), one row per print: night run, "Print waiting items now", or a print by hand. An item counts as printed when a row lists it and that row has not sent it back. Prints by hand count: Triplicate or All three copies (vcPrintBills), labels from the parcel window, bulk labels (both kinds), the Labels page (when the bill number matches). Original or Duplicate alone leaves the file copy waiting. Rows hold bill ids and numbers only, no customer details.
+(N3) MORNING CHECK. Home shows "Did last night's printing come out properly?" Yes closes it. No lists every label, invoice and Sales Book page of that run; ticked ones print again in the next run (Sales Book pages keep their numbers and print marked Reprint, once). The run window can be missed (laptop off): the task runs when the laptop is next switched on, at any time.
+(N4) More, Tools, Night printing: counts waiting, last night run, Print waiting items now (computer or Android; normal print screens), Use this window as the night printer, 8 setup steps, Download task file (Task Scheduler XML: daily 23:30, wake to run, runs on battery, runs a missed start, stops after 30 min; Edge path checked).
+(N5) NightPrint.gs: one email around 8 am to the script owner when something printed last night or something is waiting ("did not run" when no run was recorded). Reads Invoices and PrintLog only. Same rules as the app (keep NP_START and AP_START in step). Run setupNightPrintEmail once.
+(N6) SECURITY (Low), approved: Bulk Edit put each bill id and number on the page as raw text, so text planted in the sheet could run as code there. Now escaped. The same was found and fixed in the Dashboard order list (open bill) and the Suppliers page (pay, edit, delete bill, delete payment, delete transaction): ids travel as data, never as code.
+(N7) SECURITY (Low), approved: expandItems threw on a blank, broken or non-list suit entry from the sheet, which stopped the Dashboard and Sales screens. Such entries are now skipped.
+TESTS: test_v760.py (42), sec_v760.py (5), test_nightprint.js (15), plus v14.75.0 test_v750.py (32) and sec_v750.py (5).
+PREV_CHANGE: 02-Dec-2026 - v14.75.0: COST OF EACH SUIT ON A BILL CAN BE ENTERED, A TYPED BILL COST STAYS, BULK EDIT CHANGES NOW SYNC. No Code.gs or print.html change. Upload index.html only.
+(K1) PER-SUIT COST. Bulk Invoice Editor and Edit Invoice show every suit line (#number, name, colour, price, qty) with its own Cost box (per piece, incl. GST). Empty boxes are orange. Typing a suit cost sets the whole-bill Cost Paid to the sum of the suits; a different whole-bill total can still be typed and then counts as the real cost (as before in P&L). Helpers vcBillCostInfo, vcSetLineCosts (keeps every other line field; compact "c" key and text itemsArr handled; negative or non-numbers = 0).
+(K2) Bulk Edit row heading shows "N suit(s) without cost" when some suits have none; the count at the top includes such bills.
+(K3) BUG FIX. The v14.12 cost repair ran at every start and put the sum of the suit lines back over a whole-bill cost typed by hand, so a typed total never stayed. Retired (every device has run it since June 2026).
+(K4) BUG FIX. Bulk Edit Save All did not stamp invUpdatedAt, so sync did not treat the bills as changed and other phones never got them; it also sent every bill in the Sales list instead of the changed ones, which could put an older copy over a newer one. Now only changed bills are stamped and sent. Values from the sheet stored as text ("50") or missing no longer make an unchanged bill look changed.
+(K5) P&L: each bill in the "no cost price" list is tappable and opens it in Bulk Edit with the cursor on the first empty suit cost; the button opens the first one. Bill id travels as data, never as code.
+TESTS: test_v750.py (32: unit, Bulk Edit, Edit Invoice, P&L link, 390 px and 1280 px), sec_v750.py (pen test).
+PREV_CHANGE: 02-Dec-2026 - v14.74.1: SECURITY: DATE FIELDS CAN NEVER CARRY CODE, BAD VARIANT DATA NEVER STOPS A SCREEN. Includes v14.74.0 and v14.73.0. No Code.gs or print.html change. Upload index.html only.
 (S1) MEDIUM. fmtDate returned a value that was not a date exactly as saved, and several older screens (Dashboard, Aging, linked-product suggestions) put it on the page as is. Text planted in a date column of the sheet could run as code there. A non-date now comes back without < > " ' & ` characters. Real dates unchanged.
 (S2) LOW. A product whose variants were not a list (or held empty items, or photos that were not a list) could stop the Inventory, catalogue or variant screens. vcNormVariants cleans them when the app loads and when products come from the sheet.
 TESTS: test_v741.py (unit and screens at 390 px and 1280 px), test_v73.py (144), sec_v74.py (42).
@@ -1415,6 +1431,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
   <div class="card" id="vc-pay-card" style="display:none;"></div>
   <div class="card" id="dash-await" style="display:none;"></div>
   <div class="card" id="dash-cpn" style="display:none;"></div>
+  <div class="card" id="dash-print" style="display:none;"></div>
   <div class="card">
     <div class="card-title">📦 Pending Orders</div>
     <div id="dash-orders"><div style="color:#aaa;font-size:13px;text-align:center;padding:20px;">Loading…</div></div>
@@ -1880,6 +1897,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
   <div class="ui-group-h">Tools</div>
   <div class="ui-group">
       <button type="button" class="ui-row" onclick="showSubPage('bulkedit')"><span class="ui-ico" style="background:#5856D6;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></span><span class="ui-lbl">Bulk Invoice Editor</span><span class="ui-chev" aria-hidden="true">›</span></button>
+      <button type="button" class="ui-row" onclick="showSubPage('nightprint')"><span class="ui-ico" style="background:#0A84FF;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V3.5h10V9M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v6.5H7z"/></svg></span><span class="ui-lbl">Night printing</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="toggleSettings()"><span class="ui-ico" style="background:#8E8E93;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg></span><span class="ui-lbl">Settings</span><span class="ui-chev" aria-hidden="true">›</span></button>
   </div>
 
@@ -2152,7 +2170,8 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
       <button type="button" id="vc-tariff-edit" class="btn btn-o btn-sm" style="margin-top:8px;width:auto;" onclick="vcTariffOpen('edit-ship-cost','edit-tracking')">🧮 Calculate from base tariff</button></div>
 
     <div class="fg"><label>Total Paid to Supplier for Suits (₹ incl. 5% GST)</label>
-      <input type="number" id="edit-cost" placeholder="Your purchase cost" oninput="recalcEditTotal()"/></div>
+      <input type="number" id="edit-cost" placeholder="Your purchase cost" oninput="recalcEditTotal()"/>
+      <div id="edit-line-costs" style="margin-top:8px;"></div></div>
 
     <div class="fg"><label>Dispatch Method</label>
       <select id="edit-dispatch">
@@ -4188,7 +4207,9 @@ function nextDispatch(d){
 }
 function tryParse(v){try{return typeof v==='string'?JSON.parse(v):v;}catch{return v;}}
 function expandItems(arr){
-  const a=tryParse(arr)||[];
+  // v14.76.0 SECURITY (Low): a blank or broken suit entry from the sheet (null, a number, text that is not a list)
+  // used to throw here and stop the Dashboard and Sales screens from loading. Such entries are now skipped.
+  const _r=tryParse(arr),a=Array.isArray(_r)?_r.filter(i=>i&&typeof i==='object'):[];
   return a.map(i=>({
     desc:i.desc||i.d||'Unstitched Suit',
     unitPrice:parseFloat(i.unitPrice??i.p)||0,
@@ -4210,6 +4231,56 @@ function expandItems(arr){
     disc:Math.max(0,_discNum(i.disc)),
     countKept:i.countKept===true||i.countKept==='true', // v14.46.0: this line's piece is settled by a stock count; its stock is never moved again
   }));
+}
+// v14.75.0: PER-SUIT COST. A bill's cost is the sum of its suit lines unless a different
+// whole-bill total was typed by hand (same rule as _plCostOfSold). Lines with no price are skipped,
+// exactly as P&L skips them. ix = position in the stored itemsArr.
+function vcBillCostInfo(inv){
+  let raw=tryParse(inv&&inv.itemsArr);if(!Array.isArray(raw))raw=[];
+  const lines=[];
+  raw.forEach((r,ix)=>{
+    if(!r||typeof r!=='object')return;
+    const e=expandItems([r])[0];
+    if(!(e.unitPrice>0))return;
+    lines.push({ix,prodNo:e.prodNo,desc:e.desc,variant:e.variantLabel,qty:e.qty,price:e.unitPrice,cost:Math.max(0,e.costPrice||0)});
+  });
+  const lineSum=parseFloat(lines.reduce((t,l)=>t+l.cost*l.qty,0).toFixed(2));
+  const total=Math.max(0,parseFloat(inv&&inv.costPrice)||0);
+  const handTotal=total>0&&(!lines.length||Math.abs(total-lineSum)>0.01);
+  const missing=handTotal?[]:lines.filter(l=>!(l.cost>0));
+  return{lines,lineSum,total,handTotal,missing};
+}
+// Sets costs (per piece, incl. GST) on the given itemsArr positions; keeps every other field.
+// Returns the new sum of the suit lines.
+function vcSetLineCosts(inv,map){
+  let raw=tryParse(inv.itemsArr);if(!Array.isArray(raw))raw=[];
+  raw=raw.map(r=>(r&&typeof r==='object')?{...r}:r);
+  Object.keys(map||{}).forEach(k=>{
+    const ix=parseInt(k,10);const r=raw[ix];
+    if(!(ix>=0)||!r||typeof r!=='object')return;
+    let v=parseFloat(map[k]);v=isFinite(v)&&v>0?Math.round(v*100)/100:0;
+    r.costPrice=v;if('c' in r)r.c=v;
+  });
+  inv.itemsArr=raw;
+  return vcBillCostInfo({itemsArr:raw,costPrice:0}).lineSum;
+}
+// One suit line with its cost box. pfx = id prefix; oninputFn = handler name (static).
+function vcLineCostRow(l,id,oninputFn){
+  const miss=!(l.cost>0);
+  const lbl=(l.prodNo?'#'+esc(l.prodNo)+' · ':'')+esc(l.desc||'Suit')+(l.variant?' ('+esc(l.variant)+')':'')
+    +' · ₹'+esc(String(l.price))+(l.qty>1?' × '+esc(String(l.qty)):'');
+  return'<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;">'
+    +'<div style="flex:1;min-width:0;font-size:13px;line-height:1.35;word-break:break-word;">'+lbl+'</div>'
+    +'<input id="'+id+'" type="number" inputmode="decimal" min="0" step="0.01" data-ix="'+l.ix+'" data-q="'+l.qty+'" data-missing="'+(miss?1:0)+'"'
+    +' value="'+(l.cost>0?esc(String(l.cost)):'')+'" placeholder="Cost" oninput="'+oninputFn+'(this)"'
+    +' style="width:110px;flex:0 0 110px;'+(miss?'background:#fff3e0;border-color:#f0a050;':'')+'"/></div>';
+}
+function _vcSumLineBoxes(boxes){
+  return parseFloat(boxes.reduce((t,b)=>{const v=parseFloat(b.value);return t+(isFinite(v)&&v>0?v:0)*(parseInt(b.dataset.q)||1);},0).toFixed(2));
+}
+function _vcMarkLineBox(el){
+  const v=parseFloat(el.value);const miss=!(isFinite(v)&&v>0);
+  el.dataset.missing=miss?'1':'0';el.style.background=miss?'#fff3e0':'';el.style.borderColor=miss?'#f0a050':'';
 }
 function numberToWords(n){
   if(!n||n===0)return'Zero';
@@ -5183,7 +5254,8 @@ function showSubPage(id){
     stockcount:'📦 Stock Reconciliation',
     salesbook:'📒 Sales Book',
     payments:'💳 Payments',
-    coupons:'🎟 Coupons' // v14.67.0
+    coupons:'🎟 Coupons', // v14.67.0
+    nightprint:'🖨 Night printing' // v14.76.0
   };
   if(titleEl)titleEl.textContent=titles[id]||id;
   content.innerHTML=buildSubPage(id);
@@ -5267,17 +5339,9 @@ function init(){
     backfillUpdatedAtOnce();
     // MIGRATION v14.12: recompute invoice costPrice from itemsArr (costPrice × qty per item).
     // Prior versions saved costPrice without multiplying by qty. Idempotent — safe to run every init.
-    let _costFixed = 0;
-    invoices.forEach(inv => {
-      const arr = expandItems(inv.itemsArr);
-      if (!arr || !arr.length) return;
-      const correct = parseFloat(arr.reduce((s,i)=>s+(parseFloat(i.costPrice)||0)*(parseInt(i.qty)||1),0).toFixed(2));
-      if (correct > 0 && correct !== parseFloat(inv.costPrice||0)) {
-        inv.costPrice = correct;
-        _costFixed++;
-      }
-    });
-    if (_costFixed > 0) { save(); console.log('v14.12 costPrice recomputed for', _costFixed, 'invoice(s)'); }
+    // v14.75.0: RETIRED. It ran on every start and put the sum of the suit lines back over any
+    // whole-bill cost typed by hand (Bulk Edit / Edit Invoice), so a typed total never stayed.
+    // Every device has run it since v14.12 (June 2026); suit costs now have their own boxes.
     // Cleanup: remove any wrongly set Hindu override for Sikh names (Singh/Kaur)
     const _ov=lsGet('vc_religion_overrides',{});
     let _fixed=false;
@@ -7640,6 +7704,10 @@ function editInvoiceByIdx(idx){
   document.getElementById('edit-discount').value=inv.discount||0;
   document.getElementById('edit-ship-cost').value=inv.shippingCost||'';
   document.getElementById('edit-cost').value=inv.costPrice||'';
+  {const _lc=document.getElementById('edit-line-costs');if(_lc){const _ci=vcBillCostInfo(inv); // v14.75.0
+    _lc.innerHTML=_ci.lines.length?'<div style="font-size:12px;font-weight:600;color:#666;margin-bottom:6px;">Cost of each suit (₹ per piece, incl. GST)</div>'
+      +_ci.lines.map((l,j)=>vcLineCostRow(l,'edit-lc-'+j,'vcEditLineCost')).join('')
+      +'<div style="font-size:11px;color:#888;">Typing a suit\'s cost updates the total above.</div>':'';}}
   // Dispatch
   const dm=document.getElementById('edit-dispatch');
   if(dm)dm.value=inv.dispatchMethod||'';
@@ -8684,6 +8752,13 @@ function vcOrderPL(o){
   const goods=Math.max(0,grand-ship),goodsEx=tax?goods/1.05:goods,costEx=tax?cost/1.05:cost;
   return{shipPL,orderPL:r2(goodsEx-costEx+shipEx-shipCost)};
 }
+// v14.75.0
+function vcEditLineCost(el){
+  _vcMarkLineBox(el);
+  const boxes=[...document.querySelectorAll('#edit-line-costs input')];
+  const t=document.getElementById('edit-cost');if(t)t.value=String(_vcSumLineBoxes(boxes));
+  recalcEditTotal();
+}
 function recalcEditTotal(){
   const sc=parseFloat(document.getElementById('edit-ship-charged')?.value)||0;
   const di=parseFloat(document.getElementById('edit-discount')?.value)||0;
@@ -8753,6 +8828,10 @@ async function saveInvoiceEdit(){
   inv.shipping=sc;
   inv.shippingCost=parseFloat(document.getElementById('edit-ship-cost').value)||0;
   inv.discount=di;
+  {const _cur=vcBillCostInfo(inv).lines,_m={};let _ch=false; // v14.75.0: suit costs
+   document.querySelectorAll('#edit-line-costs input').forEach(b=>{const ix=parseInt(b.dataset.ix,10),v=Math.max(0,parseFloat(b.value)||0);
+     const was=_cur.find(l=>l.ix===ix);if(was&&Math.abs((was.cost||0)-v)>0.001){_m[ix]=v;_ch=true;}});
+   if(_ch)vcSetLineCosts(inv,_m);}
   inv.costPrice=parseFloat(document.getElementById('edit-cost').value)||0;
   if(!_locked){inv.grandTotal=grandIncl;inv.gstAmt=gstAmt;inv.taxableExcl=taxableExcl;} // v14.48.0
   {const _pm=document.getElementById('edit-paymode')?.value==='COD'?'COD':'Prepaid';if(inv.payMode||_pm==='COD')inv.payMode=_pm;}
@@ -9349,7 +9428,7 @@ function renderDashboard(){
     const _dashDSBadge=_dashDSCount===0?'':_dashDSCount===_dashItems.length
       ?'<span style="font-size:10px;font-weight:700;color:#fff;background:#e67e22;padding:1px 6px;border-radius:6px;margin-left:4px;">📦 DS</span>'
       :'<span style="font-size:10px;font-weight:700;color:#e67e22;background:#fff3e0;border:1px solid #e67e22;padding:1px 6px;border-radius:6px;margin-left:4px;">📦 Partial DS</span>';
-    return`<div class="list-row" style="cursor:pointer;" onclick="openInvoiceFromDash('${inv.id}')">
+    return`<div class="list-row" style="cursor:pointer;" data-id="${esc(String(inv.id))}" onclick="openInvoiceFromDash(this.dataset.id)">
       <div><div class="list-main">${esc(inv.custName)}${_dashDSBadge}</div>
       <div class="list-sub">${inv.invNo||'—'} · ${fmtDate(inv.invDate)}</div></div>
       <div class="list-right">
@@ -10101,14 +10180,17 @@ function buildSubPage(id){
   if(id==='stockcount')return buildStockCountPage(); // v14.46.0
   if(id==='salesbook')return buildSalesBookPage(); // v14.48.0
   if(id==='payments')return buildPaymentsPage(); // v14.50.0
+  if(id==='nightprint')return buildNightPrintPage(); // v14.76.0
   return '<p>Coming soon</p>';
 }
 // ═══════════════════════════════════════════
 // BULK INVOICE EDITOR
 // ═══════════════════════════════════════════
+// v14.75.0: one sort order for the page, Save All and the P&L link (rows are found by position)
+function _beSorted(){return[...invoices].sort((a,b)=>(b.invDate||'')>(a.invDate||'')?1:-1);}
 function buildBulkEditPage(){
-  const sorted=[...invoices].sort((a,b)=>(b.invDate||'')>(a.invDate||'')?1:-1);
-  const missingCost=sorted.filter(i=>!parseFloat(i.costPrice||0)).length;
+  const sorted=_beSorted();
+  const missingCost=sorted.filter(i=>{const c=vcBillCostInfo(i);return !(c.total>0)||c.missing.length>0;}).length;
   const stateOptions=`<option value="">Select state</option>
     <option value="Punjab">Punjab</option>
     <option>Andhra Pradesh</option><option>Arunachal Pradesh</option><option>Assam</option>
@@ -10125,22 +10207,24 @@ function buildBulkEditPage(){
     <option>Dadra & Nagar Haveli and Daman & Diu</option><option>Lakshadweep</option>`;
 
   const rows=sorted.map((inv,i)=>{
-    const hasCost=parseFloat(inv.costPrice||0)>0;
+    const _ci=vcBillCostInfo(inv);
+    const hasCost=_ci.total>0&&!_ci.missing.length;
+    const _missTxt=_ci.total>0&&_ci.missing.length?' · <span style="color:#e67e22;">'+_ci.missing.length+(_ci.missing.length===1?' suit':' suits')+' without cost</span>':'';
     return`<div class="card" style="margin-bottom:8px;padding:0;overflow:hidden;">
       <!-- Row header — tap to expand -->
       <div onclick="toggleBulkRow(${i})"
         style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px;cursor:pointer;background:${hasCost?'var(--warm)':'#fff8ee'};">
         <div>
-          <div style="font-weight:700;font-size:14px;">${inv.invNo||'—'} · ${esc(inv.custName||'—')}</div>
+          <div style="font-weight:700;font-size:14px;">${esc(inv.invNo||'—')} · ${esc(inv.custName||'—')}</div>
           <div style="font-size:12px;color:#888;">${fmtDate(inv.invDate)} · ₹${parseFloat(inv.grandTotal||0).toLocaleString('en-IN')}
-            ${hasCost?'· <span style="color:#27ae60;">Cost ₹'+parseFloat(inv.costPrice).toLocaleString('en-IN')+'</span>':'· <span style="color:#e67e22;">Cost missing</span>'}
+            ${_ci.total>0?'· <span style="color:#27ae60;">Cost ₹'+_ci.total.toLocaleString('en-IN')+'</span>'+_missTxt:'· <span style="color:#e67e22;">Cost missing</span>'}
           </div>
         </div>
         <span id="bulk-chevron-${i}" style="font-size:18px;color:#888;transition:transform .2s;">▼</span>
       </div>
       <!-- Expandable edit fields -->
       <div id="bulk-row-${i}" style="display:none;padding:14px;border-top:1px solid var(--border);">
-        <input type="hidden" id="be-id-${i}" value="${inv.id}"/>
+        <input type="hidden" id="be-id-${i}" value="${esc(String(inv.id))}"/>
         <div class="row2">
           <div class="fg"><label>Customer Name</label>
             <input id="be-name-${i}" value="${(inv.custName||'').replace(/"/g,'&quot;')}"/></div>
@@ -10162,11 +10246,14 @@ function buildBulkEditPage(){
             <input id="be-disc-${i}" type="number" value="${inv.discount||0}" ${isBillLocked(inv)?'disabled':''}/></div>
         </div>
         <div class="row2">
-          <div class="fg"><label>Cost Paid (₹)</label>
+          <div class="fg"><label>Cost Paid (₹, whole bill)</label>
             <input id="be-cost-${i}" type="number" value="${inv.costPrice||''}" placeholder="Total paid incl. GST"/></div>
           <div class="fg"><label>Actual Shipping Paid (₹)</label>
             <input id="be-shipcost-${i}" type="number" value="${inv.shippingCost||''}"/></div>
         </div>
+        ${_ci.lines.length?'<div class="fg" id="be-lines-'+i+'"><label>Cost of each suit (₹ per piece, incl. GST)</label>'
+          +_ci.lines.map((l,j)=>vcLineCostRow(l,'be-lc-'+i+'-'+j,'vcBeLineCost')).join('')
+          +'<div style="font-size:11px;color:#888;">Typing a suit\'s cost updates the whole-bill total above.</div></div>':''}
         <div class="row2">
           <div class="fg"><label>Dispatch Method</label>
             <select id="be-dispatch-${i}">
@@ -10223,8 +10310,17 @@ function toggleBulkRow(i){
   if(chev)chev.style.transform=open?'':'rotate(180deg)';
 }
 
+// v14.75.0: from the P&L estimate list: open that bill in Bulk Edit, cursor on the first empty suit cost
+function vcOpenBulkCost(id){
+  showSubPage('bulkedit');
+  const i=_beSorted().findIndex(x=>String(x.id)===String(id));if(i<0)return;
+  const row=document.getElementById('bulk-row-'+i);
+  if(row&&row.style.display==='none')toggleBulkRow(i);
+  const t=document.querySelector('#bulk-row-'+i+' input[data-missing="1"]')||document.getElementById('be-cost-'+i);
+  if(t){try{t.scrollIntoView({block:'center'});}catch(e){}try{t.focus({preventScroll:true});}catch(e){}}
+}
 function expandAllBulkRows(){
-  const sorted=[...invoices].sort((a,b)=>(b.invDate||'')>(a.invDate||'')?1:-1);
+  const sorted=_beSorted();
   sorted.forEach((_,i)=>{
     const row=document.getElementById('bulk-row-'+i);
     const chev=document.getElementById('bulk-chevron-'+i);
@@ -10233,9 +10329,16 @@ function expandAllBulkRows(){
   });
 }
 
+// v14.75.0: a suit cost box changed: total = sum of the suits
+function vcBeLineCost(el){
+  _vcMarkLineBox(el);
+  const m=/^be-lc-(\d+)-/.exec(el.id||'');if(!m)return;
+  const boxes=[...document.querySelectorAll('#be-lines-'+m[1]+' input[id^="be-lc-"]')];
+  const t=document.getElementById('be-cost-'+m[1]);if(t)t.value=String(_vcSumLineBoxes(boxes));
+}
 function saveBulkEdits(){
-  const sorted=[...invoices].sort((a,b)=>(b.invDate||'')>(a.invDate||'')?1:-1);
-  let changed=0;
+  const sorted=_beSorted();
+  let changed=0;const _changedIds=[]; // v14.75.0
   sorted.forEach((inv,i)=>{
     const idEl=document.getElementById('be-id-'+i);
     if(!idEl)return;
@@ -10257,17 +10360,29 @@ function saveBulkEdits(){
     const channel=document.getElementById('be-channel-'+i)?.value||'';
     const notes=document.getElementById('be-notes-'+i)?.value||'';
 
-    // Check if anything actually changed
-    const dirty=
-      name!==stored.custName||state!==stored.custState||
-      phone!==stored.custPhone||whatsapp!==(stored.custWhatsapp||'')||
-      address!==stored.custAddress||ship!==stored.shipping||
-      disc!==(stored.discount||0)||cost!==stored.costPrice||
-      shipcost!==(stored.shippingCost||0)||dispatch!==(stored.dispatchMethod||'')||
-      tracking!==(stored.tracking||'')||channel!==(stored.channel||'')||
-      notes!==(stored.notes||'');
+    // v14.75.0: suit cost boxes
+    const _lineMap={};let _lineChanged=false;
+    {const _cur=vcBillCostInfo(stored).lines;
+     document.querySelectorAll('#be-lines-'+i+' input[id^="be-lc-"]').forEach(b=>{
+       const ix=parseInt(b.dataset.ix,10);const v=Math.max(0,parseFloat(b.value)||0);
+       const was=_cur.find(l=>l.ix===ix);
+       if(was&&Math.abs((was.cost||0)-v)>0.001){_lineMap[ix]=v;_lineChanged=true;}
+     });}
+    // Check if anything actually changed. v14.75.0: values from the sheet can be text ("50") or
+    // missing, so numbers are compared as numbers and text as text; otherwise every bill looked
+    // changed and Save All re-stamped and re-sent all of them.
+    const _n=v=>parseFloat(v)||0,_t=v=>String(v==null?'':v);
+    const dirty=_lineChanged||
+      (name&&name!==_t(stored.custName))||_t(state)!==_t(stored.custState)||
+      phone!==_t(stored.custPhone)||whatsapp!==_t(stored.custWhatsapp)||
+      address!==_t(stored.custAddress)||_n(ship)!==_n(stored.shipping)||
+      _n(disc)!==_n(stored.discount)||cost!==_n(stored.costPrice)||
+      shipcost!==_n(stored.shippingCost)||dispatch!==_t(stored.dispatchMethod)||
+      tracking!==_t(stored.tracking)||channel!==_t(stored.channel)||
+      notes!==_t(stored.notes);
 
     if(!dirty)return;
+    if(_lineChanged)vcSetLineCosts(stored,_lineMap);
 
     // Apply changes
     if(name)stored.custName=name;
@@ -10284,15 +10399,18 @@ function saveBulkEdits(){
 
     // Recalculate grand total if shipping or discount changed
     vcLogEdit(_b4,stored); // v14.48.0
-    if(!_lk&&(ship!==stored.shipping||disc!==stored.discount)){
+    if(!_lk&&(ship!==_n(stored.shipping)||disc!==_n(stored.discount))){
       const items=expandItems(stored.itemsArr);
       const{grandIncl,gstAmt,taxableExcl}=calcTotals(items,ship,disc);
       stored.shipping=ship;stored.discount=disc;
       stored.grandTotal=grandIncl;stored.gstAmt=gstAmt;stored.taxableExcl=taxableExcl;
     }
 
+    // v14.75.0 BUG FIX: Bulk Edit never stamped the change time, so sync did not see these bills as
+    // changed and other phones never got them (or an older copy won later).
+    stored.invUpdatedAt=new Date().toISOString();
     delete stored.html;
-    changed++;
+    changed++;_changedIds.push(String(stored.id));
   });
 
   save();
@@ -10304,8 +10422,10 @@ function saveBulkEdits(){
   toast('✅ Saved '+changed+' invoice'+(changed!==1?'s':''));
   // Batch-write all changed invoices to sheet with confirmation
   if(changed>0){
-    const changedInvs=salesFiltered.filter(inv=>inv&&inv.invUpdatedAt&&inv.id).map(inv=>{
-      const stored=invoices.find(i=>String(i.id)===String(inv.id));
+    // v14.75.0 BUG FIX: sent every bill in the Sales list (changed or not, and missed changed bills
+    // outside it). Now only the bills changed here.
+    const changedInvs=_changedIds.map(id=>{
+      const stored=invoices.find(i=>String(i.id)===id);
       return stored?flattenInvoice(stored):null;
     }).filter(Boolean);
     gsWriteBatch(SHEETS.invoices,changedInvs,(done,failed,total)=>{
@@ -10723,9 +10843,9 @@ function renderPLContent(filtInv,filtPur,plOpts){
   // v14.68.0: bills whose cost had to be estimated
   const _estShow=_cos.estBills.slice().sort((a,b)=>String(b.invDate).localeCompare(String(a.invDate)));
   const estFlagHTML=_estShow.length?`<div style="background:#fff8ee;border:1px solid #f0c27a;border-radius:8px;padding:10px 12px;margin:8px 0;font-size:12px;color:#7a5a20;line-height:1.5;">
-      <strong>⚠️ ${_estShow.length} bill(s) have no cost price.</strong> Their cost is estimated at selling price ÷ 1.20 (20% markup), so this profit is approximate. Is the real cost price available? Enter it in Bulk Edit and the estimate is replaced.
-      <div style="margin:8px 0;">${_estShow.slice(0,10).map(b=>'<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:.5px solid #f3e2c2;"><span>'+esc(b.invNo||'(no number)')+' · '+esc(fmtDate(b.invDate))+' · '+esc(b.custName)+'</span><span style="white-space:nowrap;">est. ₹'+b.est.toLocaleString('en-IN',{minimumFractionDigits:2})+'</span></div>').join('')}${_estShow.length>10?'<div style="padding-top:4px;">…and '+(_estShow.length-10)+' more</div>':''}</div>
-      <button type="button" class="btn btn-o btn-sm" onclick="showSubPage('bulkedit')">✏️ Enter real cost in Bulk Edit</button>
+      <strong>⚠️ ${_estShow.length} bill(s) have no cost price.</strong> Their cost is estimated at selling price ÷ 1.20 (20% markup), so this profit is approximate. Is the real cost price available? Tap a bill to enter its suit costs and the estimate is replaced.
+      <div style="margin:8px 0;">${_estShow.slice(0,10).map(b=>'<div data-vc-cost="'+esc(String(b.id))+'" onclick="vcOpenBulkCost(this.dataset.vcCost)" style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:.5px solid #f3e2c2;cursor:pointer;"><span>'+esc(b.invNo||'(no number)')+' · '+esc(fmtDate(b.invDate))+' · '+esc(b.custName)+' <span style="color:#1F5F8B;">✏️</span></span><span style="white-space:nowrap;">est. ₹'+b.est.toLocaleString('en-IN',{minimumFractionDigits:2})+'</span></div>').join('')}${_estShow.length>10?'<div style="padding-top:4px;">…and '+(_estShow.length-10)+' more</div>':''}</div>
+      <button type="button" class="btn btn-o btn-sm" data-vc-cost="${esc(String(_estShow[0].id))}" onclick="vcOpenBulkCost(this.dataset.vcCost)">✏️ Enter real cost in Bulk Edit</button>
     </div>`:'';
   const el=document.getElementById('pl-content');if(!el)return;
   el.innerHTML=`
@@ -15967,15 +16087,15 @@ function _buildSuppliersPageHTML() {
             b.payments.forEach(p => {
               html += '<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid var(--border);font-size:12px;">'
                 + '<div><span style="font-weight:600;color:#27ae60;">'+f(p.amount)+'</span> · '+fmtDate(p.date)+' · '+esc(p.mode||'')+(p.ref?' · <span style="color:#888;font-style:italic;">'+esc(p.ref)+'</span>':'')+(p.notes?'<br/><span style="color:#aaa;font-size:11px;">'+esc(p.notes)+'</span>':'')+'</div>'
-                + '<button onclick="deletePayment(\''+b.id+'\',\''+p.id+'\')" style="border:none;background:none;color:#c0392b;font-size:12px;cursor:pointer;padding:2px 6px;">🗑</button>'
+                + '<button data-b="'+esc(String(b.id))+'" data-p="'+esc(String(p.id))+'" onclick="deletePayment(this.dataset.b,this.dataset.p)" style="border:none;background:none;color:#c0392b;font-size:12px;cursor:pointer;padding:2px 6px;">🗑</button>'
               + '</div>';
             });
             html += '</div>';
           }
           html += '<div style="display:flex;gap:8px;flex-wrap:wrap;">';
-          if (!isPaid) html += '<button class="btn btn-g btn-sm" style="min-height:38px;" onclick="openPayModal(\''+b.id+'\')">💸 Pay Bill</button>';
-          html += '<button class="btn btn-o btn-sm" style="min-height:38px;" onclick="openEditBill(\''+b.id+'\')">✏️ Edit</button>';
-          html += '<button class="btn btn-o btn-sm" style="min-height:38px;color:#c0392b;" onclick="deleteBill(\''+b.id+'\')">🗑</button>';
+          if (!isPaid) html += '<button class="btn btn-g btn-sm" style="min-height:38px;" data-b="'+esc(String(b.id))+'" onclick="openPayModal(this.dataset.b)">💸 Pay Bill</button>';
+          html += '<button class="btn btn-o btn-sm" style="min-height:38px;" data-b="'+esc(String(b.id))+'" onclick="openEditBill(this.dataset.b)">✏️ Edit</button>';
+          html += '<button class="btn btn-o btn-sm" style="min-height:38px;color:#c0392b;" data-b="'+esc(String(b.id))+'" onclick="deleteBill(this.dataset.b)">🗑</button>';
           html += '</div></div>';
         });
       }
@@ -16000,7 +16120,7 @@ function _buildSuppliersPageHTML() {
             + '</div>'
             + '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">'
               + '<div style="font-size:14px;font-weight:700;color:'+( t.type==='payment'?'#27ae60':'#2980b9' )+';">'+f(t.amount)+'</div>'
-              + '<button onclick="deleteStxn(\''+t.id+'\')" style="border:none;background:none;color:#c0392b;font-size:12px;cursor:pointer;padding:2px 6px;">🗑</button>'
+              + '<button data-t="'+esc(String(t.id))+'" onclick="deleteStxn(this.dataset.t)" style="border:none;background:none;color:#c0392b;font-size:12px;cursor:pointer;padding:2px 6px;">🗑</button>'
             + '</div>'
           + '</div>';
           html += '</div>';
@@ -22041,6 +22161,285 @@ function vcTabBilled(){
   if(document.getElementById('page-invoice')?.classList.contains('active'))vcTabsEnsure();
 })();
 
+</script>
+<script>
+// ═══════════════════════════════════════════════════════════════════════
+// v14.76.0: NIGHT PRINTING
+// The laptop's Task Scheduler wakes it at 11:30 pm and opens this app as index.html?autoprint=1 in a separate Edge
+// profile started with --kiosk-printing (no print screen). That window prints whatever is waiting:
+//   1. the label with details for each new online order (post or courier, with an address, not all dropship)
+//   2. the TRIPLICATE FOR SUPPLIER copy of each new active Tax Invoice
+//   3. new Sales Book entries (added to the book at once, under this run)
+// "New" = after INV/2026-27/056. NightPrint.gs (next to Code.gs) emails a summary every morning from the PrintLog sheet. Every print, night or by hand, is kept in the PrintLog sheet; an item counts as
+// printed when any record lists it and that record has not sent it back ("print again" in the morning check).
+// Only a browser marked as the night printer (Night printing page) starts by itself; anywhere else the link does nothing.
+// ═══════════════════════════════════════════════════════════════════════
+const AP_START={fy:'2026-27',n:56}; // INV/2026-27/056 and earlier were printed before this version
+const AP_LBL_DISPATCH=['indiapost','dtdc','bluedart','courier'];
+let printLog=_vcList('vc_print_log');
+VCX.pr={sheet:'PrintLog',ls:'vc_print_log',get:()=>printLog,set:v=>{printLog=v;}};
+_VC_NUM.pr=[];_VC_DATE.pr=[];
+function _apArr(v){const a=tryParse(v);return Array.isArray(a)?a:[];}
+function _apIds(v){return _apArr(v).map(x=>String(x));}
+function vcApAfterStart(inv){
+  const m=/^INV\/(\d{4}-\d{2})\/(\d{1,6})$/.exec(String((inv&&inv.invNo)||'').trim());
+  if(!m)return false;
+  if(m[1]!==AP_START.fy)return m[1]>AP_START.fy;
+  return parseInt(m[2],10)>AP_START.n;
+}
+function _apInvOk(inv){return !!inv&&isBillLocked(inv)&&invStatusOf(inv)==='Active'&&vcApAfterStart(inv);}
+function _apLblOk(inv){
+  if(!_apInvOk(inv)||AP_LBL_DISPATCH.indexOf(String(inv.dispatchMethod||''))<0||!String(inv.custAddress||'').trim())return false;
+  const its=expandItems(inv.itemsArr).filter(i=>i.unitPrice>0);
+  return !(its.length&&its.every(i=>i.dsSupId)); // a full dropship order is sent by the supplier
+}
+function _apPrinted(kind){ // kind 'inv' | 'lbl'
+  const s=new Set(),redo=kind==='inv'?'redoInv':'redoLbl';
+  printLog.forEach(r=>{const back=new Set(_apIds(r[redo]));_apIds(r[kind]).forEach(id=>{if(!back.has(id))s.add(id);});});
+  return s;
+}
+function _apNoKey(inv){const m=/\/(\d+)$/.exec(String(inv.invNo||''));return(String(inv.invNo||'').split('/')[1]||'')+'|'+('000000'+(m?m[1]:'')).slice(-6);}
+function vcApPending(){
+  const pi=_apPrinted('inv'),pl=_apPrinted('lbl');
+  const sort=a=>a.sort((x,y)=>_apNoKey(x)<_apNoKey(y)?-1:1);
+  return{inv:sort(invoices.filter(i=>_apInvOk(i)&&!pi.has(String(i.id)))),lbl:sort(invoices.filter(i=>_apLblOk(i)&&!pl.has(String(i.id))))};
+}
+function _apSbPending(){
+  if(!gstEraStart()||!(S.legalName||'').trim())return[];
+  if(sbNumberIssues(invoices,gstEraStart()).dups.length)return[];
+  return sbPending(vcSbEntries(),sbRows);
+}
+function _apSbRedo(){ // Sales Book pages sent back in a morning check and not reprinted yet
+  const out=[];
+  printLog.forEach(r=>{if(r.sbRedoDone===true||r.sbRedoDone==='true')return;_apArr(r.redoSb).forEach(p=>{if(p&&p.fy&&parseInt(p.page))out.push({rec:r,fy:String(p.fy),page:parseInt(p.page)});});});
+  return out;
+}
+// Records a print. Night runs wait for the morning check; prints by hand do not.
+function vcApLog(kind,list,mode){
+  const ids=(list||[]).filter(i=>kind==='inv'?_apInvOk(i):_apLblOk(i)).map(i=>String(i.id));
+  if(!ids.length)return null;
+  const now=new Date().toISOString();
+  const rec={id:'PR'+uid(),createdAt:now,mode:mode||'manual',device:vcAuthDeviceName(),inv:kind==='inv'?ids:[],lbl:kind==='lbl'?ids:[],sb:[],status:'checked',confirmedAt:now,redoInv:[],redoLbl:[],redoSb:[],
+    invNos:kind==='inv'?list.filter(_apInvOk).map(i=>i.invNo).join(', '):'',lblNos:kind==='lbl'?list.filter(_apLblOk).map(i=>i.invNo).join(', '):''};
+  vcxStore('pr',rec);vcxPush();
+  return rec;
+}
+// ── one print job, waiting until the browser says it is done ──
+function _apWaitPrint(start){
+  return new Promise(res=>{
+    let done=false;const fin=ok=>{if(done)return;done=true;window.removeEventListener('afterprint',on);clearTimeout(t);setTimeout(()=>res(ok),400);};
+    const on=()=>fin(true);window.addEventListener('afterprint',on);
+    const t=setTimeout(()=>fin(false),120000);
+    try{if(start()===false)fin(false);}catch(e){console.warn('night print',e);fin(false);}
+  });
+}
+async function _apSync(){
+  const before=lsGet('vc_last_sync_time',0);
+  for(let i=0;i<60&&syncing;i++)await new Promise(r=>setTimeout(r,1000));
+  await window.syncAll(true);
+  for(let i=0;i<60&&syncing;i++)await new Promise(r=>setTimeout(r,1000));
+  if(!(lsGet('vc_last_sync_time',0)>before))return false;
+  await vcxPush();
+  return await vcxPull(true);
+}
+function _apSay(t,done){
+  let o=document.getElementById('vc-ap-overlay');
+  if(!o){o=document.createElement('div');o.id='vc-ap-overlay';o.setAttribute('role','status');
+    o.style.cssText='position:fixed;inset:0;z-index:100000;background:#F2F2F7;display:flex;align-items:center;justify-content:center;padding:24px;font-family:-apple-system,Segoe UI,Arial,sans-serif;';
+    o.innerHTML='<div style="background:#fff;border-radius:16px;padding:24px;max-width:460px;width:100%;box-shadow:0 4px 24px rgba(0,0,0,.08);"><div style="font-size:20px;font-weight:700;margin-bottom:10px;">🖨 Night printing</div><div id="vc-ap-msg" style="font-size:15px;line-height:1.6;color:#1c1c1e;"></div><button type="button" id="vc-ap-close" class="btn btn-o" style="margin-top:16px;display:none;" onclick="document.getElementById(\'vc-ap-overlay\').remove()">Close</button></div>';
+    document.body.appendChild(o);}
+  const m=document.getElementById('vc-ap-msg');if(m)m.textContent=t;
+  const c=document.getElementById('vc-ap-close');if(c)c.style.display=done?'inline-flex':'none';
+}
+let _apBusy=false;
+// opts.night: the scheduled run (needs this browser to be the night printer). Without it: "Print waiting items now".
+async function vcApRun(opts){
+  const o=opts||{};
+  if(_apBusy)return{skipped:'busy'};
+  if(o.night&&lsGet('vc_ap_device',false)!==true)return{skipped:'not-printer'};
+  _apBusy=true;
+  try{
+    if(o.night)_apSay('Getting the latest bills from your sheet…');
+    if(!await _apSync()){
+      if(o.night)_apSay('Could not sync with your sheet, so nothing was printed (printing old data could print things twice). The morning email lists what is waiting.',true);
+      else toast('⚠️ Could not sync, so nothing was printed. Try again when online.',6000);
+      return{skipped:'sync'};
+    }
+    const pend=vcApPending(),sbNew=_apSbPending(),sbRe=_apSbRedo();
+    const id='PR'+uid(),now=new Date().toISOString();
+    const rec={id,createdAt:now,mode:o.night?'night':'now',device:vcAuthDeviceName(),inv:[],lbl:[],sb:[],status:'printed',confirmedAt:'',redoInv:[],redoLbl:[],redoSb:[],invNos:'',lblNos:'',sbText:''};
+    let jobs=0;
+    if(pend.lbl.length){
+      if(o.night)_apSay('Printing '+pend.lbl.length+' label(s)…');
+      if(await _apWaitPrint(()=>_vlOpen(pend.lbl.map(i=>_vlInvBoxes(i)).join('')))){rec.lbl=pend.lbl.map(i=>String(i.id));rec.lblNos=pend.lbl.map(i=>i.invNo).join(', ');jobs++;}
+    }
+    if(pend.inv.length){
+      if(o.night)_apSay('Printing '+pend.inv.length+' invoice(s), Triplicate copy…');
+      if(await _apWaitPrint(()=>{_vcPdocClear();document.getElementById('print-area').innerHTML=vcBillPages(pend.inv,'triplicate');vcPrint('Invoices-'+today());})){rec.inv=pend.inv.map(i=>String(i.id));rec.invNos=pend.inv.map(i=>i.invNo).join(', ');jobs++;}
+    }
+    let sbPages=[],sbHtml='';
+    if(sbNew.length){sbPages=sbPaginate(sbNew,sbRows,_vcFirstFy());sbHtml+=sbPages.map(p=>sbPageHtml(p,{legal:S.legalName||''})).join('');}
+    sbRe.forEach(x=>{const rows=sbRows.filter(r=>r.fy===x.fy&&parseInt(r.page)===x.page);if(rows.length)sbHtml+=sbPageHtml(sbPageFromRows(rows,sbRows,x.fy,x.page),{legal:S.legalName||'',reprint:true});});
+    if(sbHtml){
+      if(o.night)_apSay('Printing the Sales Book…');
+      if(await _apWaitPrint(()=>vcOpenPrintDoc('Sales Book',_SB_CSS,sbHtml))){
+        jobs++;
+        sbPages.forEach(p=>p.rows.forEach(r=>{
+          vcxStore('sb',{id:r.key,key:r.key,type:r.type,rank:r.rank,date:r.date,fy:p.fy,vol:p.vol,page:p.page,serial:r.serial,docNo:r.docNo,cust:r.cust,pos:r.pos,items:r.items,qty:r.qty,tax5:r.tax5,tax18:r.tax18,cgst:r.cgst,sgst:r.sgst,igst:r.igst,total:r.total,remarks:r.remarks,printedAt:now,batch:id});
+        }));
+        rec.sb=sbPages.map(p=>({fy:p.fy,page:p.page}));
+        const re=sbRe.map(x=>({fy:x.fy,page:x.page}));
+        rec.sbText=rec.sb.concat(re).map(p=>'FY '+p.fy+' page '+p.page).join(', ')+(re.length?' ('+re.length+' reprinted)':'');
+        const seen=new Set();sbRe.forEach(x=>{if(seen.has(x.rec.id))return;seen.add(x.rec.id);x.rec.sbRedoDone=true;vcxStore('pr',x.rec);});
+      }
+    }
+    if(!jobs)rec.status='checked'; // nothing printed: nothing to check
+    if(jobs||o.night)vcxStore('pr',rec);
+    await vcxPush();
+    const msg=jobs?'Done: '+[rec.lbl.length?rec.lbl.length+' label(s)':'',rec.inv.length?rec.inv.length+' invoice(s)':'',rec.sbText?'Sales Book '+rec.sbText:''].filter(Boolean).join(', ')+'.':'Nothing was waiting to print.';
+    if(o.night){_apSay(msg+' Check the pages in the morning.',true);setTimeout(()=>{try{window.close();}catch(e){}},15000);}
+    else toast((jobs?'✅ ':'')+msg,6000);
+    try{renderDashboard();}catch(e){}
+    try{if(document.getElementById('vc-ap-page'))vcApRender();}catch(e){}
+    return{printed:jobs,id};
+  }finally{_apBusy=false;}
+}
+// ── morning check ──
+function _apWhen(iso){const d=new Date(iso);if(isNaN(d))return'';const h=d.getHours(),m=('0'+d.getMinutes()).slice(-2);return fmtDate(toISODate(d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)))+' '+((h%12)||12)+':'+m+(h<12?' am':' pm');}
+function _apSummary(r){
+  const n=_apArr(r.inv).length,l=_apArr(r.lbl).length;
+  return[l?l+' label'+(l>1?'s':''):'',n?n+' invoice'+(n>1?'s':''):'',r.sbText?'Sales Book '+r.sbText:''].filter(Boolean).join(', ');
+}
+function vcApDash(){
+  const c=document.getElementById('dash-print');if(!c)return;
+  const open=printLog.filter(r=>r.status==='printed').sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
+  if(!open.length){c.style.display='none';c.innerHTML='';return;}
+  c.innerHTML=open.map(r=>'<div class="list-row" style="flex-wrap:wrap;gap:10px;"><div style="min-width:0;flex:1 1 200px;"><div class="list-main">🖨 Did '+(r.mode==='night'?'last night\'s':'the')+' printing come out properly?</div>'
+    +'<div class="list-sub" style="word-break:break-word;">'+esc(_apWhen(r.createdAt))+' · '+esc(_apSummary(r))+'</div></div>'
+    +'<div style="display:flex;gap:8px;flex-shrink:0;"><button type="button" class="btn btn-p btn-sm" data-ap="'+esc(String(r.id))+'" onclick="vcApYes(this.dataset.ap)">Yes, all fine</button>'
+    +'<button type="button" class="btn btn-o btn-sm" data-ap="'+esc(String(r.id))+'" onclick="vcApNo(this.dataset.ap)">No</button></div></div>').join('');
+  c.style.display='block';
+}
+function _apRec(id){return printLog.find(r=>String(r.id)===String(id));}
+function vcApYes(id){
+  const r=_apRec(id);if(!r)return;
+  r.status='checked';r.confirmedAt=new Date().toISOString();vcxStore('pr',r);vcxPush();
+  vcApDash();toast('✅ Thanks, noted');
+}
+let _apNoId=null;
+function vcApNo(id){
+  const r=_apRec(id);if(!r)return;_apNoId=String(r.id);
+  const byId=x=>invoices.find(i=>String(i.id)===x);
+  const row=(val,label)=>'<label style="display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:.5px solid var(--sep);font-size:14px;"><input type="checkbox" value="'+esc(val)+'" style="width:22px;height:22px;flex-shrink:0;"/><span style="min-width:0;word-break:break-word;">'+label+'</span></label>';
+  let h='';
+  _apIds(r.lbl).forEach(x=>{const i=byId(x);h+=row('lbl:'+x,'🏷 Label · '+esc(i?i.invNo+' · '+(i.custName||''):x));});
+  _apIds(r.inv).forEach(x=>{const i=byId(x);h+=row('inv:'+x,'🧾 Invoice · '+esc(i?i.invNo+' · '+(i.custName||''):x));});
+  _apArr(r.sb).forEach(p=>{if(p&&p.fy)h+=row('sb:'+p.fy+':'+parseInt(p.page),'📒 Sales Book · FY '+esc(String(p.fy))+' page '+esc(String(parseInt(p.page))));});
+  _vcEnsureModal('vc-ap-modal','<div class="modal"><button class="modal-close" onclick="document.getElementById(\'vc-ap-modal\').classList.remove(\'open\')">✕</button>'
+    +'<div class="modal-title">🖨 What needs printing again?</div><div style="font-size:13px;color:#636366;margin-bottom:10px;line-height:1.5;">Tick what did not come out properly. It prints again in the next night run, or tap Print waiting items now on the Night printing page. Sales Book pages keep their numbers and print marked Reprint.</div>'
+    +(h||'<div style="font-size:14px;">Nothing was printed in this run.</div>')
+    +'<div class="btn-row" style="margin-top:14px;"><button class="btn btn-p" onclick="vcApNoSave()">Save</button><button class="btn btn-o" onclick="document.getElementById(\'vc-ap-modal\').classList.remove(\'open\')" style="width:auto;">Cancel</button></div></div>').classList.add('open');
+}
+function vcApNoSave(){
+  const r=_apRec(_apNoId);if(!r)return;
+  const v=[...document.querySelectorAll('#vc-ap-modal input[type=checkbox]:checked')].map(b=>b.value);
+  const okInv=new Set(_apIds(r.inv)),okLbl=new Set(_apIds(r.lbl)),okSb=new Set(_apArr(r.sb).map(p=>p&&String(p.fy)+':'+parseInt(p.page)));
+  r.redoInv=v.filter(x=>x.startsWith('inv:')).map(x=>x.slice(4)).filter(x=>okInv.has(x));
+  r.redoLbl=v.filter(x=>x.startsWith('lbl:')).map(x=>x.slice(4)).filter(x=>okLbl.has(x));
+  r.redoSb=v.filter(x=>x.startsWith('sb:')).map(x=>x.slice(3)).filter(x=>okSb.has(x)).map(x=>{const k=x.lastIndexOf(':');return{fy:x.slice(0,k),page:parseInt(x.slice(k+1))};});
+  r.sbRedoDone=false;r.status='checked';r.confirmedAt=new Date().toISOString();
+  vcxStore('pr',r);vcxPush();
+  document.getElementById('vc-ap-modal').classList.remove('open');
+  vcApDash();
+  const n=r.redoInv.length+r.redoLbl.length+r.redoSb.length;
+  toast(n?'✅ '+n+' item(s) will print again':'✅ Noted',5000);
+}
+// ── Night printing page (More → Tools) ──
+function _apXml(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');}
+function _apAppUrl(){const u=location.href.split('#')[0].split('?')[0];return /^https:\/\//.test(u)?u:'https://vismaadcreations.github.io/vismaad/';}
+function _apArgs(url){return '--user-data-dir="C:\\VismaadPrint" --kiosk-printing --no-first-run --new-window "'+url+'?autoprint=1"';}
+function vcApTaskXml(edge,url,day){
+  const d=/^\d{4}-\d{2}-\d{2}$/.test(day||'')?day:today();
+  return'<?xml version="1.0" encoding="UTF-16"?>\r\n<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">\r\n'
+    +'  <RegistrationInfo><Description>Vismaad Creations: prints new labels, invoices and Sales Book pages at 11:30 pm</Description></RegistrationInfo>\r\n'
+    +'  <Triggers><CalendarTrigger><StartBoundary>'+d+'T23:30:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\r\n'
+    +'  <Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\r\n'
+    +'  <Settings>\r\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\r\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\r\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\r\n'
+    +'    <AllowHardTerminate>true</AllowHardTerminate>\r\n    <StartWhenAvailable>true</StartWhenAvailable>\r\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\r\n'
+    +'    <IdleSettings><StopOnIdleEnd>false</StopOnIdleEnd><RestartOnIdle>false</RestartOnIdle></IdleSettings>\r\n    <AllowStartOnDemand>true</AllowStartOnDemand>\r\n    <Enabled>true</Enabled>\r\n'
+    +'    <Hidden>false</Hidden>\r\n    <RunOnlyIfIdle>false</RunOnlyIfIdle>\r\n    <WakeToRun>true</WakeToRun>\r\n    <ExecutionTimeLimit>PT30M</ExecutionTimeLimit>\r\n    <Priority>7</Priority>\r\n  </Settings>\r\n'
+    +'  <Actions Context="Author"><Exec><Command>'+_apXml(edge)+'</Command><Arguments>'+_apXml(_apArgs(url))+'</Arguments></Exec></Actions>\r\n</Task>\r\n';
+}
+function vcApDownloadTask(){
+  const edge=(document.getElementById('vc-ap-edge')?.value||'').trim();
+  if(!/^[A-Za-z]:\\[^"<>|?*]+\\msedge\.exe$/i.test(edge)){toast('⚠️ Enter the full path to msedge.exe');return;}
+  const x=vcApTaskXml(edge,_apAppUrl(),today()),buf=new Uint16Array(x.length+1);
+  buf[0]=0xFEFF;for(let i=0;i<x.length;i++)buf[i+1]=x.charCodeAt(i);
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/xml'}));a.download='Vismaad-night-printing.xml';
+  document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},2000);
+}
+function vcApCopy(id){
+  const el=document.getElementById(id);if(!el)return;
+  const t=el.textContent||'';
+  (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('✅ Copied'),()=>{try{const r=document.createRange();r.selectNodeContents(el);const s=getSelection();s.removeAllRanges();s.addRange(r);document.execCommand('copy');toast('✅ Copied');}catch(e){toast('⚠️ Select the text and copy it');}});
+}
+function vcApSetPrinter(on){lsSet('vc_ap_device',!!on);toast(on?'✅ This window is the night printer':'Night printing turned off for this window');vcApRender();}
+function buildNightPrintPage(){return'<div id="vc-ap-page"></div>';}
+function vcApRender(){
+  const el=document.getElementById('vc-ap-page');if(!el)return;
+  const p=vcApPending(),sb=_apSbPending().length,re=_apSbRedo().length,me=lsGet('vc_ap_device',false)===true;
+  const last=printLog.filter(r=>r.mode==='night').sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)))[0];
+  const url=_apAppUrl(),code=(id,t)=>'<div id="'+id+'" style="font-family:ui-monospace,Consolas,monospace;font-size:12px;background:#F2F2F7;border-radius:8px;padding:8px 10px;word-break:break-all;margin:6px 0;">'+esc(t)+'</div>';
+  const step=(n,t)=>'<div style="display:flex;gap:10px;margin:12px 0;"><div style="flex:0 0 24px;height:24px;border-radius:12px;background:#0071E3;color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;">'+n+'</div><div style="min-width:0;flex:1;font-size:14px;line-height:1.55;">'+t+'</div></div>';
+  el.innerHTML='<div class="card"><div class="card-title">Waiting to print</div>'
+    +'<div style="font-size:15px;line-height:1.8;">🏷 Labels: <strong>'+p.lbl.length+'</strong><br/>🧾 Invoices (Triplicate): <strong>'+p.inv.length+'</strong><br/>📒 Sales Book entries: <strong>'+sb+'</strong>'+(re?' · pages to reprint: <strong>'+re+'</strong>':'')+'</div>'
+    +'<div style="font-size:12px;color:#636366;margin:8px 0 12px;">Counts are from the last sync. Starts after INV/2026-27/056. Labels: post or courier orders with an address, not fully dropship.</div>'
+    +'<div style="font-size:13px;margin-bottom:12px;">Last night run: '+(last?esc(_apWhen(last.createdAt))+' · '+esc(_apSummary(last)||'nothing to print'):'none yet')+'</div>'
+    +'<button type="button" class="btn btn-p" onclick="vcApNow()">🖨 Print waiting items now</button>'
+    +'<div style="font-size:12px;color:#636366;margin-top:6px;">On a computer or Android. Each part opens the normal print screen.</div></div>'
+    +'<div class="card"><div class="card-title">This window</div><div style="font-size:14px;margin-bottom:10px;">'+(me?'✅ This window is the night printer.':'This window is not the night printer.')+'</div>'
+    +(me?'<button type="button" class="btn btn-o btn-sm" onclick="vcApSetPrinter(false)">Turn off</button>':'<button type="button" class="btn btn-o btn-sm" onclick="vcApSetPrinter(true)">Use this window as the night printer</button><div style="font-size:12px;color:#636366;margin-top:6px;">Only in the special Edge window from step 2 below.</div>')+'</div>'
+    +'<div class="card"><div class="card-title">Laptop setup (once)</div>'
+    +step(1,'Make the Canon your default printer: Windows Settings → Bluetooth &amp; devices → Printers &amp; scanners. Turn off "Let Windows manage my default printer", click the Canon, then Set as default.')
+    +step(2,'Press <strong>Windows key + R</strong>, paste this and press Enter. It opens a separate Edge window just for night printing:'+code('vc-ap-run','msedge --user-data-dir="C:\\VismaadPrint" --no-first-run '+url)+'<button type="button" class="btn btn-o btn-sm" onclick="vcApCopy(\'vc-ap-run\')">Copy</button>')
+    +step(3,'In that window, sign in with your email code. Open More → Night printing and tap <strong>Use this window as the night printer</strong>. Then print any invoice once, choose the Canon, and close the window.')
+    +step(4,'Check where Edge is on this laptop and change the path if needed:<input id="vc-ap-edge" value="C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe" style="margin-top:6px;font-size:13px;"/><button type="button" class="btn btn-o btn-sm" style="margin-top:8px;" onclick="vcApDownloadTask()">⬇️ Download task file</button>')
+    +step(5,'Open <strong>Task Scheduler</strong> (search the Start menu), click <strong>Import Task…</strong> on the right and pick the downloaded file. Check that "When running the task, use the following user account" shows your name, then OK.')
+    +step(6,'Control Panel → Power Options → Change plan settings → Change advanced power settings → Sleep → <strong>Allow wake timers: Enable</strong> (both on battery and plugged in).')
+    +step(7,'Test: put the laptop to sleep and see whether it wakes and prints at 11:30 pm. To test now, right-click the task in Task Scheduler and choose Run.')
+    +step(8,'Morning email: add the file NightPrint.gs to your Apps Script project and run setupNightPrintEmail once (the steps are at the top of that file).')
+    +'<div style="font-size:12px;color:#636366;line-height:1.5;">The task opens:'+code('vc-ap-task',_apArgs(url))+'Leave the laptop asleep (not shut down) at night. If it was off, the task runs as soon as you switch it on. The Canon must be on, with A4 paper in the tray.</div></div>';
+}
+function vcApNow(){
+  if(_vcUsePdf()){toast('⚠️ Use the laptop or the Android phone for this. iPhone needs a tap for every page.',6000);return;}
+  vcApRun({});
+}
+// ── hooks: prints made by hand count as printed ──
+(function vcApInit(){
+  const wrap=(name,after)=>{const f=window[name];if(typeof f!=='function')return;window[name]=function(){const args=arguments,r=f.apply(this,args);try{after.apply(this,args);}catch(e){console.warn('night print mark '+name,e);}return r;};};
+  wrap('vcPrintBills',(list,which)=>{if(which==='triplicate'||which==='all')vcApLog('inv',list||[],'manual');});
+  wrap('vcParcelPrint',()=>{if(_vcParcelInv)vcApLog('lbl',[_vcParcelInv],'manual');});
+  wrap('vcTrialBulk',()=>vcApLog('lbl',getSelectedInvoices().filter(i=>invStatusOf(i)==='Active'),'manual'));
+  wrap('bulkPrintLabels',()=>vcApLog('lbl',getSelectedInvoices(),'manual'));
+  const byNo=()=>{const n=(document.getElementById('lbl-inv-no')?.value||'').trim();const i=n?invoices.find(x=>String(x.invNo).trim()===n):null;return i?[i]:[];};
+  wrap('vcTrialFromLabelPage',()=>vcApLog('lbl',byNo(),'manual'));
+  wrap('printLabel',()=>vcApLog('lbl',byNo(),'manual'));
+  wrap('renderDashboard',()=>vcApDash());
+  const pull=window.vcxPull;
+  window.vcxPull=async function(){const r=await pull.apply(this,arguments);try{vcApDash();if(document.getElementById('vc-ap-page'))vcApRender();}catch(e){}return r;};
+  const ssp=window.showSubPage;
+  window.showSubPage=function(id){const r=ssp.apply(this,arguments);if(id==='nightprint'){try{vcApRender();}catch(e){console.warn(e);}}return r;};
+  try{vcApDash();}catch(e){}
+  // the scheduled start: index.html?autoprint=1
+  if(/[?&]autoprint=1(&|$)/.test(location.search)){
+    const go=()=>{
+      if(lsGet('vc_ap_device',false)!==true){_apSay('This browser is not the night printer, so nothing was printed. Set it up on the laptop: More → Night printing.',true);return;}
+      if(!vcAuthToken()){_apSay('Not signed in. Open this window from step 2 of More → Night printing and sign in once.',true);return;}
+      setTimeout(()=>vcApRun({night:true}),2500); // let the start-up sync begin first; vcApRun waits for it
+    };
+    if(document.readyState==='complete')setTimeout(go,300);else window.addEventListener('load',()=>setTimeout(go,300));
+  }
+})();
 </script>
 <!-- v14.63.2: barcode reader for the iPhone scanner, built in so nothing is downloaded. Run only when the scanner opens (see _ensureBarcodeDetector). -->
 <!-- ZXing for JS (@zxing/library) 0.21.3, MIT licence, https://github.com/zxing-js/library -->
