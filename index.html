@@ -3,10 +3,18 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.79.0
+APP: Vismaad Creations v14.80.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 08-Dec-2026 - v14.79.0: BUG FIX: CANCEL DID NOTHING ON A PART-PAID SALE (WAITING FOR BANK). No Code.gs change. Upload index.html only.
+LAST_CHANGE: 08-Dec-2026 - v14.80.0: BUG FIX: COUPONS (MADE OR NOT, AND WHEN) NOT SYNCING ACROSS PHONES AND LAPTOP. No Code.gs change. Upload index.html only.
+Cause: every device works out for itself which delivered bills earn a coupon (vcCpnScan, on Dashboard open) from its own copy. A device that had not yet downloaded a coupon made on another phone made a new "Waiting" record for the same bill stamped "now", uploaded it, and the sheet's real coupon (code, made date) was overwritten; the other phone then downloaded it and its coupon went back to Waiting. The automatic postage recheck did the same with a stale copy. Coupons also downloaded only if every tab before them loaded.
+(AB1) A bill found by the scan gets an old time (CPN_SCAN_TS, 2000-01-01); an automatic recheck (postage, held/used) moves the record's own time on by 1 ms. A real decision on any device is always newer.
+(AB2) Before uploading coupons the app reads the Coupons tab (_vcxGuard): a coupon the sheet has the same or newer is not sent and the sheet copy is taken. Tab not readable = nothing sent, retried next time.
+(AB3) vcxPull reads each tab on its own; one failing tab no longer stops the rest.
+(AB4) Opening the Coupons page fetches the latest coupons. Don't give and Later check the sheet first, like Create.
+(AB5) Each coupon shows "Made <date>" (activeAt).
+TESTS: test_cpn_sync_v780.js (17: integration in a real browser with a fake sheet, phone and computer sizes). test_sync_v778.js (19) and test_cancel_v779.js (13) still pass.
+PREV_CHANGE: 08-Dec-2026 - v14.79.0: BUG FIX: CANCEL DID NOTHING ON A PART-PAID SALE (WAITING FOR BANK). No Code.gs change. Upload index.html only.
 Cause: a sale with money already linked is never moved to Cancelled (so received money cannot vanish), and Cancel did not unlink it, so the sale stayed under Waiting for bank. Not caused by v14.78.x.
 (AA1) Cancel on a sale with part of the money in shows "₹x already received" and asks: "Cancel sale, keep ₹x (to bill)" (payments unlinked, shown under Received not billed), "Cancel sale and ₹x (refunded)" (payments to Not a sale, reason Refund), or Back. Parts added by hand keep their amount and mode. A sale with nothing received keeps the old Yes/No popup. Works for a sale already saved as cancelled (the stuck one). vcPayCancelDo, _payCancelPays.
 TESTS: test_cancel_v779.js (13: integration in a real browser with a fake sheet, phone and computer sizes, plus unit). test_sync_v778.js unchanged.
@@ -5473,7 +5481,7 @@ function showSubPage(id){
   if(id==='dsreport')renderDSReport();
   if(id==='courierspend')setCourierSpendPeriod('thismonth');
   if(id==='stockcount')scInitPage(); // v14.46.0
-  if(id==='coupons')vcCpnRenderPage(); // v14.67.0
+  if(id==='coupons'){vcCpnRenderPage();vcCpnFresh().then(ok=>{if(ok)vcCpnRenderPage();}).catch(()=>{});} // v14.67.0; v14.80.0: then the latest from the sheet
 }
 function closeSubPage(){
   const c=document.getElementById('sub-page-container');
@@ -20064,8 +20072,8 @@ function _vcxSave(kind,arr){
   lsSet(VCX.sb.ls,keep);
 }
 function _vcxDirty(){const d=lsGet('vc_x_dirty',{});return d&&typeof d==='object'?d:{};}
-function vcxStore(kind,rec){
-  rec.updatedAt=new Date().toISOString();
+function vcxStore(kind,rec,ts){
+  rec.updatedAt=ts||new Date().toISOString(); // v14.80.0: ts = a time chosen by the caller (automatic coupon changes)
   const c=VCX[kind],arr=c.get(),i=arr.findIndex(x=>String(x.id)===String(rec.id));
   if(i>=0)arr[i]=rec;else arr.push(rec);
   const d=_vcxDirty();d[kind]=d[kind]||[];if(!d[kind].includes(String(rec.id)))d[kind].push(String(rec.id));lsSet('vc_x_dirty',d);
@@ -20078,7 +20086,12 @@ function vcxPush(){
     let allOk=true;
     for(const kind of Object.keys(VCX)){
       const d=_vcxDirty(),ids=d[kind]||[];if(!ids.length)continue;
-      const recs=VCX[kind].get().filter(x=>ids.includes(String(x.id)));
+      let recs=VCX[kind].get().filter(x=>ids.includes(String(x.id)));
+      if(recs.length&&VCX[kind].guard){ // v14.80.0: read the tab first; a record the sheet has newer is not sent
+        const g=await _vcxGuard(kind,recs);
+        if(!g){allOk=false;continue;}
+        recs=g;
+      }
       if(recs.length){
         const r=await gsWriteBatch(VCX[kind].sheet,recs);
         if(r.failed){allOk=false;continue;}
@@ -20089,19 +20102,34 @@ function vcxPush(){
   })().catch(()=>false).finally(()=>{_vcxPushing=null;});
   return _vcxPushing;
 }
+// v14.80.0: reads the tab, takes in any newer copies from the sheet, and returns the records still
+// worth sending (no copy on the sheet, or ours is newer). null = the tab could not be read (send nothing).
+async function _vcxGuard(kind,recs){
+  let rows;
+  try{rows=await Promise.race([gsRead(VCX[kind].sheet),new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),20000))]);}catch(e){return null;}
+  if(!Array.isArray(rows))return null;
+  const rem=new Map();
+  rows.forEach(r=>{if(r&&typeof r==='object'&&r.id!==undefined&&r.id!=='')rem.set(String(r.id),vcxNorm(kind,r));});
+  const t=v=>{const n=v?new Date(v).getTime():NaN;return isFinite(n)?n:0;};
+  const send=[],take=[];
+  recs.forEach(x=>{const r=rem.get(String(x.id));if(!r||t(x.updatedAt)>t(r.updatedAt))send.push(x);else take.push(r);});
+  if(take.length){const m=mergeById(VCX[kind].get(),take);VCX[kind].set(m);_vcxSave(kind,m);}
+  return send;
+}
 let _vcxLastPull=0;
 async function vcxPull(force){
   if(!vcAuthToken())return false; // v14.49.0
   if(!force&&Date.now()-_vcxLastPull<300000)return true;
-  try{
-    for(const kind of Object.keys(VCX)){
+  let allOk=true; // v14.80.0: each tab on its own, so one that fails cannot stop the rest (coupons are near the end)
+  for(const kind of Object.keys(VCX)){
+    try{
       const rows=await gsRead(VCX[kind].sheet);
       const m=mergeById(VCX[kind].get(),rows.map(r=>vcxNorm(kind,r)));
       VCX[kind].set(m);_vcxSave(kind,m);
-    }
-    _vcxLastPull=Date.now();_vcxFullLoaded=true;
-    return true;
-  }catch(e){console.warn('Extra sheets sync failed:',e.message);return false;}
+    }catch(e){allOk=false;console.warn('Extra sheets sync failed ('+VCX[kind].sheet+'):',e.message);}
+  }
+  if(allOk){_vcxLastPull=Date.now();_vcxFullLoaded=true;}
+  return allOk;
 }
 // ── Invoice log (Rule 56(8): a log of every edited entry) ──
 function vcLogField(inv,field,oldV,newV){
@@ -21936,7 +21964,11 @@ function _updNow(){
 // ═══ v14.67.0 REPEAT-CUSTOMER COUPONS ═══ Calculations live in COUPON CORE. Records sync through the Coupons sheet tab
 // (made by Code.gs on first save). The scheme switch (record id "cfg") syncs the same way, so both phones agree.
 let coupons=_vcList('vc_coupons');
-VCX.cpn={sheet:'Coupons',ls:'vc_coupons',get:()=>coupons,set:v=>{coupons=v;}};
+VCX.cpn={sheet:'Coupons',ls:'vc_coupons',get:()=>coupons,set:v=>{coupons=v;},guard:true}; // v14.80.0: guard = read before upload
+// v14.80.0: what this phone works out by itself never beats a decision made on another phone. A bill the scan finds
+// gets this old time; an automatic recheck moves the record's own time on by 1 ms (so it only wins over the copy it started from).
+var CPN_SCAN_TS='2000-01-01T00:00:00.000Z';
+function _vcCpnAutoTs(c){const n=c&&c.updatedAt?new Date(c.updatedAt).getTime():NaN;return new Date((isFinite(n)?n:Date.parse(CPN_SCAN_TS))+1).toISOString();}
 _VC_NUM.cpn=['amount','extra','profit','grand','avg','base'];_VC_DATE.cpn=['expDate','invDate','start'];
 let _vcCpnForm=null,_vcCpnFormOff='',_vcTakeCpn=null,_vcTakeCpnOff='',_vcCpnPromptShown=0,_vcCpnTimer=null,_vcCpnTakeTimer=null,_vcCpnFilter='active';
 function vcCpnList(){return coupons.filter(c=>c&&typeof c==='object'&&c.id!=='cfg');}
@@ -21961,12 +21993,12 @@ function vcCpnScan(){
     const now=new Date().toISOString();
     const n=vcCpnNums();
     if(vcCpnOn()){
-      cpnScan(invoices,vcCpnList(),vcCpnCfg(),vcCpnDelivered,n.avg,n.ap).forEach(r=>{r.createdAt=now;vcxStore('cpn',r);changed=true;});
+      cpnScan(invoices,vcCpnList(),vcCpnCfg(),vcCpnDelivered,n.avg,n.ap).forEach(r=>{r.createdAt=now;vcxStore('cpn',r,CPN_SCAN_TS);changed=true;}); // v14.80.0
     }
-    cpnRefresh(vcCpnList(),invoices,n.avg,n.ap).forEach(r=>{vcxStore('cpn',r);changed=true;}); // v14.73.0
+    cpnRefresh(vcCpnList(),invoices,n.avg,n.ap).forEach(r=>{vcxStore('cpn',r,_vcCpnAutoTs(r));changed=true;}); // v14.73.0; v14.80.0 time
     cpnReconcile(vcCpnList(),payClaims,invoices,vcCpnClaimPaid).forEach(r=>{
       if(r.status==='used'&&!r.usedAt)r.usedAt=now;
-      vcxStore('cpn',r);changed=true;
+      vcxStore('cpn',r,_vcCpnAutoTs(r));changed=true; // v14.80.0
     });
   }catch(e){console.warn('coupon scan',e);}
   if(changed)vcxPush();
@@ -22083,8 +22115,10 @@ function _vcCpnMadeBox(n){
     +'<div class="list-sub" style="margin-top:6px;">Valid '+CPN_DAYS+' days from the day you send it.</div></div>';
 }
 // v14.73.0: Later = decide another time. Stays in "Waiting for your decision", off the Dashboard banner.
-function vcCpnLater(id){
-  const c=vcCpnGet(id);if(!c||c.status!=='offered')return;
+async function vcCpnLater(id){
+  if(_vcCpnBusy)return;_vcCpnBusy=true; // v14.80.0: the other phone may have decided already
+  try{if(!(await vcCpnFreshOrAsk()))return;}finally{_vcCpnBusy=false;}
+  const c=vcCpnGet(id);if(!c||c.status!=='offered'){toast('This coupon was already decided on the other phone'+(c&&c.code?': '+c.code:''),6000);if(document.querySelector('#vc-cpn-modal.open'))vcCpnPrompt();try{vcCpnDash();}catch(e){}_vcCpnRefreshPage();return;}
   vcCpnSet(id,{laterAt:new Date().toISOString()});vcxPush();
   if(document.querySelector('#vc-cpn-modal.open'))vcCpnPrompt();
   try{vcCpnDash();}catch(e){}_vcCpnRefreshPage();
@@ -22104,9 +22138,11 @@ function _vcCpnStartClock(id){
   const c=vcCpnGet(id);if(!c||c.sentAt||cpnState(c,today())!=='active')return c;
   return vcCpnSet(id,{expDate:cpnAddDays(today(),CPN_DAYS)});
 }
-function vcCpnSkip(id){
+async function vcCpnSkip(id){
+  if(_vcCpnBusy)return;_vcCpnBusy=true; // v14.80.0: the other phone may have decided already
+  try{if(!(await vcCpnFreshOrAsk()))return;}finally{_vcCpnBusy=false;}
   const open=!!document.querySelector('#vc-cpn-modal.open'); // v14.73.0: from the Coupons page no list pops up
-  const c=vcCpnGet(id);if(!c||c.status!=='offered'){if(open)vcCpnPrompt();return;}
+  const c=vcCpnGet(id);if(!c||c.status!=='offered'){toast('This coupon was already decided on the other phone'+(c&&c.code?': '+c.code:''),6000);if(open)vcCpnPrompt();try{vcCpnDash();}catch(e){}_vcCpnRefreshPage();return;}
   vcCpnSet(id,{status:'skipped',skippedAt:new Date().toISOString(),by:_payWho()});vcxPush();
   if(open)vcCpnPrompt();try{vcCpnDash();}catch(e){}_vcCpnRefreshPage();
 }
@@ -22183,6 +22219,7 @@ function _vcCpnRow(c,t){
   if(st==='active'||st==='expired')btns.push('<button class="btn btn-o btn-sm" onclick="vcCpnCopyMsg(\''+id+'\')">Copy</button>');
   return'<div class="list-row" style="align-items:flex-start;gap:10px;"><div style="min-width:0;"><div class="list-main">'+esc(c.code||'(no code)')+' · '+esc(cpnInr(c.amount))+'</div>'
     +'<div class="list-sub">'+esc(c.name||'')+(c.phones?' · '+esc(vcCpnMask(c.phones)):'')+' · from '+esc(c.invNo||'')+'</div>'
+    +(c.activeAt&&_cpnIso(c.activeAt)?'<div class="list-sub">Made '+esc(vcCpnDmy(_cpnIso(c.activeAt)))+'</div>':'') // v14.80.0
     +'<div class="list-sub">'+esc(lab)+(c.sentAt?' · sent '+esc(vcCpnDmy(_cpnIso(c.sentAt))):(st==='active'?' · <span style="color:#C0392B;">not sent yet</span>':''))+(_cpnB(c.estPost)?' · postage estimated':'')+'</div></div>'
     +'<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex-shrink:0;">'+btns.join('')+'</div></div>';
 }
