@@ -3,10 +3,17 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.76.0
+APP: Vismaad Creations v14.77.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 03-Dec-2026 - v14.76.0: NIGHT PRINTING, PLUS TWO LOW SECURITY FIXES. No Code.gs change. New NightPrint.gs (a second file in the Apps Script project) for the morning email. Upload index.html only.
+LAST_CHANGE: 08-Dec-2026 - v14.77.0: PRINTING FROM THE PHONE (LAPTOP NIGHT PRINTING REMOVED), SALES BOOK ONE DATE PER PAGE WITHOUT "REPRINT", PAYMENTS IN PARTS, BILL PDF OFFERED AFTER SAVING, INSTAGRAM REELS. No Code.gs change. New Reels.gs (second file in the Apps Script project). NightPrint.gs is no longer used. Upload index.html only.
+(W1) WAITING TO PRINT. Home card and More → Waiting to print: labels with details (post or courier orders with an address, not fully dropship), Triplicate copy of new active Tax Invoices, new Sales Book entries, Sales Book pages to print again. One button per batch; printing starts inside the tap (iPhone needs that). New = after INV/2026-27/063. Prints by hand elsewhere still count. "Did it print properly?" Yes / No (No sends ticked items back). index.html#print opens the list (iPhone Shortcut, steps on the page). Laptop parts removed: night-printer window, task file, ?autoprint link.
+(W2) SALES BOOK. No "Reprint" mark: a page printed again is identical. One date per page (a long day continues on the next page; the next date starts a new page); the page date sits at the top; footer keeps the signature line only. "Print the whole book again" prints every entry from page 1 in this layout; on Yes the old page records are first copied to the SalesBookV1 sheet (nothing deleted), and if that copy fails nothing changes.
+(W3) PAYMENTS IN PARTS. A sale stays in Waiting with "₹x received in n payments" until the parts reach the price (₹10 leeway). "+ Payment" adds a part by hand (UPI from another account, Google Pay Business, cash, bank transfer, other; date; optional reference) with key M<digits>; "Bill now" bills with a part paid. A bank payment can be linked to a bill already made (Link menu), which adds its UPI reference to the bill. Part-paid bills card with "+ Payment" and "+ Payment for a bill". Only real UPI references go on bills and in the Sales Book. Hand-added parts can be removed from the row menu.
+(W4) BILL PDF. The text "Send Invoice on WhatsApp" option is gone. Saving a NEW bill with a WhatsApp or phone number (online or walk-in) asks "Send the bill PDF?"; Send PDF uses the existing PDF sharing (Original). Edits never ask.
+(W5) INSTAGRAM REELS. Reels.gs reads posts daily (official API, read-only) into the Reels sheet. Sure numbers ("Article 342", "Articles 342, 343 and 344", "Art. 7 & 12", "Product Name: 342") fill a blank reel date (India date of the post) and the reel link; existing dates are never changed. Other product numbers in a caption (phone, prices, hashtags, measures ignored) and reels with no number wait in Reels to check (Home row): tick or type numbers, or Not a product reel. Decisions in the ReelChecks sheet. Product details show ▶ Reel. Only instagram.com links are kept.
+TESTS: test_v770.py (48), sec_v770.py (7), test_reels_gs.js (15), test_v750.py (32), sec_v750.py (5). test_v760.py, sec_v760.py and test_nightprint.js retired with the laptop printing.
+PREV_CHANGE: 03-Dec-2026 - v14.76.0: NIGHT PRINTING, PLUS TWO LOW SECURITY FIXES. No Code.gs change. New NightPrint.gs (a second file in the Apps Script project) for the morning email. Upload index.html only.
 (N1) NIGHT PRINTING. Windows Task Scheduler wakes the laptop at 11:30 pm and opens index.html?autoprint=1 in a separate Edge profile (C:\VismaadPrint) started with --kiosk-printing, so nothing asks. The app syncs first (no print on a failed sync, so nothing prints twice), then prints in this order: labels with details for new online orders (India Post, DTDC, Blue Dart or other courier, with an address, not fully dropship), the TRIPLICATE FOR SUPPLIER copy of every new active Tax Invoice, and new Sales Book entries (added to the book at once under the run). New = after INV/2026-27/056 (AP_START). Then it closes. Only a browser marked as the night printer (vc_ap_device) starts by itself; elsewhere the link shows a note and prints nothing.
 (N2) PRINT LOG. New PrintLog sheet (VCX kind pr), one row per print: night run, "Print waiting items now", or a print by hand. An item counts as printed when a row lists it and that row has not sent it back. Prints by hand count: Triplicate or All three copies (vcPrintBills), labels from the parcel window, bulk labels (both kinds), the Labels page (when the bill number matches). Original or Duplicate alone leaves the file copy waiting. Rows hold bill ids and numbers only, no customer details.
 (N3) MORNING CHECK. Home shows "Did last night's printing come out properly?" Yes closes it. No lists every label, invoice and Sales Book page of that run; ticked ones print again in the next run (Sales Book pages keep their numbers and print marked Reprint, once). The run window can be missed (laptop off): the task runs when the laptop is next switched on, at any time.
@@ -1432,6 +1439,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
   <div class="card" id="dash-await" style="display:none;"></div>
   <div class="card" id="dash-cpn" style="display:none;"></div>
   <div class="card" id="dash-print" style="display:none;"></div>
+  <div class="card" id="dash-reels" style="display:none;"></div>
   <div class="card">
     <div class="card-title">📦 Pending Orders</div>
     <div id="dash-orders"><div style="color:#aaa;font-size:13px;text-align:center;padding:20px;">Loading…</div></div>
@@ -1897,7 +1905,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
   <div class="ui-group-h">Tools</div>
   <div class="ui-group">
       <button type="button" class="ui-row" onclick="showSubPage('bulkedit')"><span class="ui-ico" style="background:#5856D6;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></span><span class="ui-lbl">Bulk Invoice Editor</span><span class="ui-chev" aria-hidden="true">›</span></button>
-      <button type="button" class="ui-row" onclick="showSubPage('nightprint')"><span class="ui-ico" style="background:#0A84FF;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V3.5h10V9M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v6.5H7z"/></svg></span><span class="ui-lbl">Night printing</span><span class="ui-chev" aria-hidden="true">›</span></button>
+      <button type="button" class="ui-row" onclick="showSubPage('printwait')"><span class="ui-ico" style="background:#0A84FF;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V3.5h10V9M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v6.5H7z"/></svg></span><span class="ui-lbl">Waiting to print</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="toggleSettings()"><span class="ui-ico" style="background:#8E8E93;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg></span><span class="ui-lbl">Settings</span><span class="ui-chev" aria-hidden="true">›</span></button>
   </div>
 
@@ -2589,7 +2597,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
     </div>
 
     <div style="display:flex;flex-direction:column;gap:10px;">
-      <button id="share-inv-wa-btn" class="btn btn-g" style="text-align:left;justify-content:flex-start;gap:12px;" onclick="shareInvoiceWhatsApp()">
+      <button id="share-inv-wa-btn" class="btn btn-g" style="display:none;text-align:left;justify-content:flex-start;gap:12px;" onclick="shareInvoiceWhatsApp()"><!-- v14.77.0: removed (text summary); the PDF is sent instead -->
         <span style="font-size:20px;">💬</span>
         <div><div class="share-inv-title" style="font-weight:700;">Send Bill of Supply on WhatsApp</div>
         <div class="share-inv-sub" style="font-size:12px;opacity:.8;font-weight:400;">Bill summary as text message</div></div>
@@ -2901,8 +2909,8 @@ function sbPaginate(entries,printed,firstFy){
     const close=()=>{if(!cur)return;cur.cf=_sbAdd({...cur.bf},cur.pageTotal);bf=cur.cf;pages.push(cur);cur=null;used=0;};
     entries.filter(e=>e.fy===fy).forEach(e=>{
       const need=sbRowLines(e);
-      if(cur&&used+need>SB_LINES)close();
-      if(!cur){page++;cur={fy,vol:sbVolume(fy,firstFy||fys[0]),page,rows:[],bf:{...bf},pageTotal:_sbZero(),cf:null};}
+      if(cur&&(used+need>SB_LINES||cur.date!==e.date))close(); // v14.77.0: one date per page
+      if(!cur){page++;cur={fy,vol:sbVolume(fy,firstFy||fys[0]),page,date:e.date,rows:[],bf:{...bf},pageTotal:_sbZero(),cf:null};}
       serial++;
       cur.rows.push({...e,serial,page,vol:cur.vol,fy});_sbAdd(cur.pageTotal,e);used+=need;
     });
@@ -3055,6 +3063,9 @@ function payParseSms(text,acctLast){
   return{ok:true,amount,acct,utr,payer,date,txnAt};
 }
 function payCleanUtr(v){const s=String(v==null?'':v).replace(/[\s-]/g,'');return /^\d{12}$/.test(s)?s:'';}
+// v14.77.0: a payment added by hand (cash, Google Pay Business, another account) has the key M<digits>, never a UPI reference
+function payRecKey(v){const s=String(v==null?'':v);return payCleanUtr(s)||(/^M\d{8,20}$/.test(s)?s:'');}
+const PAY_MODES={upi:'UPI (other account)',gpay:'Google Pay Business',cash:'Cash',bank:'Bank transfer',other:'Other'};
 // Unique amount just below the price, never above. rand() lets tests fix the choice.
 function payPickAmount(price,used,rand){
   const p=_payCents(price);
@@ -3414,7 +3425,7 @@ function payFreshLists(read,claims,alerts,norm,ms){
   const late=new Promise(r=>setTimeout(()=>r({ok:false,late:true}),ms||8000));
   return Promise.race([work,late]).catch(()=>({ok:false}));
 }
-function _payRecMap(recs){const m={};(recs||[]).forEach(r=>{const u=r&&payCleanUtr(r.utr);if(u)m[u]=Object.assign(m[u]||{},r);});return m;}
+function _payRecMap(recs){const m={};(recs||[]).forEach(r=>{const u=r&&payRecKey(r.utr);if(u)m[u]=Object.assign(m[u]||{},r);});return m;} // v14.77.0: hand-added parts too
 // Bank credits that should be tied to a waiting sale: exact amount, exactly one waiting sale, sale made before the credit.
 // v14.52.0: a split sale takes one payment per part (or the whole total, or its single QR amount).
 function payMatch(alerts,recs,claims){
@@ -3437,7 +3448,7 @@ function _payDay(v){const s=String(v||'');return /^\d{4}-\d{2}-\d{2}/.test(s)?s.
 function payView(alerts,recs,claims,nowMs){
   const rm=_payRecMap(recs),pays={};
   (alerts||[]).forEach(a=>{const u=a&&payCleanUtr(a.utr);if(!u)return;pays[u]={utr:u,amount:parseFloat(a.amount)||0,txnAt:a.txnAt||a.recAt||'',payer:a.payer||'',src:a.src||'sms',verified:true};});
-  Object.keys(rm).forEach(u=>{const r=rm[u];if(!pays[u]){if(!(parseFloat(r.amount)>0))return;pays[u]={utr:u,amount:parseFloat(r.amount)||0,txnAt:r.at||'',payer:'',src:'manual',verified:false};}});
+  Object.keys(rm).forEach(u=>{const r=rm[u];if(!pays[u]){if(!(parseFloat(r.amount)>0))return;pays[u]={utr:u,amount:parseFloat(r.amount)||0,txnAt:r.at||'',payer:'',src:'manual',verified:false,mode:PAY_MODES[r.mode]?r.mode:'',ref:String(r.ref==null?'':r.ref).slice(0,40)};}});
   Object.values(pays).forEach(p=>{const r=rm[p.utr]||{};p.claimId=r.claimId?String(r.claimId):'';p.notSale=r.notSale===true||r.notSale==='true';p.nsReason=r.nsReason||'';p.nsNote=r.nsNote||'';p.invId=r.invId||'';p.invNo=r.invNo||'';p.confirmedAt=r.confirmedAt||'';p.date=_payDay(p.txnAt);});
   const list=Object.values(pays).sort((a,b)=>String(a.txnAt).localeCompare(String(b.txnAt)));
   const cl=(claims||[]).filter(c=>c&&c.id&&String(c.id)!=='');
@@ -3449,7 +3460,7 @@ function payView(alerts,recs,claims,nowMs){
     const verified=ps.length>0&&ps.every(p=>p.verified);
     const _sp=c&&payParts(c).length&&!_payCovered(c,ps.map(p=>_payCents(p.amount))); // v14.52.0: split sale marked paid by hand = full price
     const paidAll=_sp&&c.paidMark?Math.round((parseFloat(c.price)||0)*100)/100:ps.length?paid:(c&&c.paidMark?Math.round((parseFloat(c.amount)||0)*100)/100:0);
-    return{key,claim:c||null,pays:ps,utrs:ps.map(p=>p.utr),paid:paidAll,verified,
+    return{key,claim:c||null,pays:ps,utrs:ps.map(p=>p.utr).filter(u=>payCleanUtr(u)),paid:paidAll,verified, // v14.77.0: only real UPI references
       check:verified?'bank':(c&&c.paidMark==='bank'?'you':'none'),
       confirmed:!!((c&&c.confirmedAt)||ps.some(p=>p.confirmedAt)),date:_payDay(first)||(c?_payDay(c.paidAt||c.createdAt):''),
       invId:(c&&c.invId)||(ps.find(p=>p.invId)||{}).invId||'',invNo:(c&&c.invNo)||(ps.find(p=>p.invNo)||{}).invNo||''};
@@ -3460,6 +3471,10 @@ function payView(alerts,recs,claims,nowMs){
     const _parts=payParts(c);
     if(_parts.length&&!c.paidMark&&!_payCovered(c,ps.map(p=>_payCents(p.amount)))){waiting.push(Object.assign({},c,{_got:_payPartsGot(c,ps.map(p=>_payCents(p.amount))),_of:_parts.length,_pays:ps}));return;} // v14.52.0
     if(!ps.length&&!c.paidMark){waiting.push(c);return;}
+    if(!_parts.length&&ps.length&&!c.paidMark&&!(c.partsDone===true||c.partsDone==='true')&&!c.invId){ // v14.77.0: paid in parts, not all in yet
+      const got=Math.round(ps.reduce((s,p)=>s+p.amount*100,0)),want=_payCents(c.amount);
+      if(isFinite(want)&&got<want-PAY_ADJ_MAX*100){waiting.push(Object.assign({},c,{_paid:got/100,_pays:ps}));return;}
+    }
     const r=row('C:'+c.id,ps,c);(r.invId?done:toBill).push(r);
   });
   const known=new Set(cl.map(c=>String(c.id)));
@@ -3472,6 +3487,11 @@ function payView(alerts,recs,claims,nowMs){
     unclaimed.push(p);toBill.push(r);
   });
   return{waiting,toBill,done,unclaimed,notSale,cancelled,payments:list,now:nowMs||Date.now()};
+}
+// v14.77.0: everything received for a bill (payments linked to it, and to the sale it was made from)
+function payInvPaid(inv,view){
+  if(!inv||!view)return 0;const id=String(inv.id);
+  return Math.round((view.done||[]).concat(view.toBill||[]).filter(r=>String(r.invId)===id).reduce((s,r)=>s+(parseFloat(r.paid)||0)*100,0))/100;
 }
 function payUnbilledOld(view,todayStr){
   const t=Date.parse(todayStr+'T00:00:00Z');
@@ -4815,7 +4835,7 @@ async function syncAll(manual){
         if(remTime>locTime){
           // Remote is newer — remote wins; preserve local-only posting dates and dateAdded if remote lacks them
           const keep={dateReel:local.dateReel,dateStory1:local.dateStory1,dateStory2:local.dateStory2,
-            dateAdded:parsed.dateAdded||local.dateAdded};
+            dateAdded:parsed.dateAdded||local.dateAdded,reelUrl:parsed.reelUrl||local.reelUrl||''}; // v14.77.0: reel link
           sm[key]={...parsed,...keep};
           invConflicts.push(parsed.prodNo);
         }
@@ -5255,7 +5275,8 @@ function showSubPage(id){
     salesbook:'📒 Sales Book',
     payments:'💳 Payments',
     coupons:'🎟 Coupons', // v14.67.0
-    nightprint:'🖨 Night printing' // v14.76.0
+    printwait:'🖨 Waiting to print', // v14.77.0 (was Night printing)
+    reelcheck:'🎬 Reels to check' // v14.77.0
   };
   if(titleEl)titleEl.textContent=titles[id]||id;
   content.innerHTML=buildSubPage(id);
@@ -6558,6 +6579,7 @@ async function generateInvoice(){
   try{vcTabBilled();}catch(e){console.warn('v14.70.0 tabs:',e);} // this customer is billed: her tab closes
 
   toast('✅ Invoice '+invNo+' saved!');
+  try{vcPdfPrompt(saved);}catch(e){console.warn('pdf prompt',e);} // v14.77.0
   // Scroll to "+ New Invoice" button so it's easy to start another
   setTimeout(()=>{const nb=document.getElementById('new-invoice-btn');if(nb)nb.scrollIntoView({behavior:'smooth',block:'center'});},600);
 }
@@ -8030,6 +8052,24 @@ function _vcCopyNow(t){
   return ok;
 }
 let _vcPdfWaBusy=false;
+// v14.77.0: after a NEW bill with a WhatsApp or phone number: offer to send the bill PDF (Original) at once
+let _vcPdfPromptId='';
+function vcPdfPrompt(inv){
+  if(!inv||!(String(inv.custWhatsapp||'').trim()||String(inv.custPhone||'').trim()))return;
+  _vcPdfPromptId=String(inv.id);
+  const close="document.getElementById('vc-pdfp-modal').classList.remove('open')";
+  const m=_vcEnsureModal('vc-pdfp-modal','<div class="modal"><button class="modal-close" onclick="'+close+'">✕</button><div class="modal-title">📎 Send the bill PDF?</div>'
+    +'<div id="vc-pdfp-txt" style="font-size:14px;line-height:1.5;margin-bottom:14px;word-break:break-word;"></div>'
+    +'<div class="btn-row"><button class="btn btn-p" onclick="vcPdfPromptSend()">📤 Send PDF</button><button class="btn btn-o" style="width:auto;" onclick="'+close+'">Not now</button></div></div>');
+  m.querySelector('#vc-pdfp-txt').textContent='Send '+(inv.invNo||'the bill')+' to '+(inv.custName||'the customer')+' on WhatsApp?';
+  m.classList.add('open');
+}
+function vcPdfPromptSend(){
+  const m=document.getElementById('vc-pdfp-modal');if(m)m.classList.remove('open');
+  const inv=invoices.find(i=>String(i.id)===_vcPdfPromptId);if(!inv)return;
+  sharingInv=inv;_sharingInvId=String(inv.id);
+  shareInvoicePdfWhatsApp();
+}
 async function shareInvoicePdfWhatsApp(){
   if(_sharingInvId)sharingInv=invoices.find(i=>String(i.id)===_sharingInvId)||sharingInv;
   const inv=sharingInv;if(!inv||_vcPdfWaBusy)return;
@@ -9734,6 +9774,7 @@ function renderInventory(){
         +'<div>'+(p.cost?'Cost ₹'+esc(String(p.cost)):'<span style="color:#c47b00;">No cost price</span>')+(mp!==null?' · <span style="color:'+mc+';font-weight:600;">'+(mp>=0?'+':'')+mp+'% margin</span>':'')+'</div>'
         +'<div>HSN '+esc(String(p.hsn||DEFAULT_HSN))+(p.dateAdded?' · Received '+esc(fmtDate(p.dateAdded)):'')+'</div>'
         +(p.dateReel?'<div>Reel posted '+esc(fmtDate(p.dateReel))+' ('+esc(String(getDaysFromReel(p)))+' days ago)'+(stage?' · '+esc(stage):'')+'</div>':'')
+        +(typeof _reelUrl==='function'&&_reelUrl(p.reelUrl)?'<div><a href="'+esc(_reelUrl(p.reelUrl))+'" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">▶ Reel</a></div>':'') // v14.77.0
         +(varCount?'<div>📷 '+varCount+' variant'+(varCount>1?'s':'')+', '+photoCount+' photo'+(photoCount!==1?'s':'')+'</div>':'')
         +(p.notes?'<div>📝 '+esc(p.notes)+'</div>':'')
         +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">'
@@ -10180,7 +10221,8 @@ function buildSubPage(id){
   if(id==='stockcount')return buildStockCountPage(); // v14.46.0
   if(id==='salesbook')return buildSalesBookPage(); // v14.48.0
   if(id==='payments')return buildPaymentsPage(); // v14.50.0
-  if(id==='nightprint')return buildNightPrintPage(); // v14.76.0
+  if(id==='printwait')return buildPrintWaitPage(); // v14.77.0
+  if(id==='reelcheck')return buildReelCheckPage(); // v14.77.0
   return '<p>Coming soon</p>';
 }
 // ═══════════════════════════════════════════
@@ -19933,9 +19975,47 @@ function vcSbRender(){
     h+='<button class="btn btn-p" id="vc-sb-prepare" onclick="vcSbPrepare()">🔄 Sync and prepare pages</button>';
   }
   h+='</div>';
-  h+='<div class="card"><div class="card-title">Reprint a lost page</div><div class="row2"><div class="fg"><label>Financial year</label><input id="vc-sb-rp-fy" value="'+esc(_vcFirstFy()&&getFY(today()))+'" placeholder="2026-27"/></div><div class="fg"><label>Page no.</label><input id="vc-sb-rp-page" type="number" min="1" inputmode="numeric"/></div></div><button class="btn btn-o" id="vc-sb-reprint" onclick="vcSbReprint()">🖨️ Reprint page</button></div>';
+  h+='<div class="card"><div class="card-title">Print a page again</div><div class="row2"><div class="fg"><label>Financial year</label><input id="vc-sb-rp-fy" value="'+esc(_vcFirstFy()&&getFY(today()))+'" placeholder="2026-27"/></div><div class="fg"><label>Page no.</label><input id="vc-sb-rp-page" type="number" min="1" inputmode="numeric"/></div></div><button class="btn btn-o" id="vc-sb-reprint" onclick="vcSbReprint()">🖨️ Print page</button></div>';
+  h+=_sbRelayoutCard(); // v14.77.0
   h+='<div class="card"><div class="card-title">Month summary</div><div class="fg"><label>Month</label><input id="vc-sb-month" type="month" value="'+today().slice(0,7)+'"/></div><button class="btn btn-o" onclick="vcSbMonthPrint()">🖨️ Print summary</button><div style="font-size:12px;color:#888;margin-top:8px;">Not a numbered page. It totals every entry of that month, printed or not, for your CA to compare with the return.</div></div>';
   el.innerHTML=h;
+}
+// v14.77.0: WHOLE BOOK IN THE NEW LAYOUT (one date per page). The old page records are first copied to the
+// SalesBookV1 sheet (nothing is deleted); only then does the book in the app take the new page numbers.
+let _sbRelayout=null;
+function _sbRelayoutCard(){
+  if(_sbRelayout)return'<div class="card"><div class="card-title">Whole book in the new layout</div><div style="font-size:14px;line-height:1.5;margin-bottom:10px;"><strong>Did all '+_sbRelayout.pages.length+' page(s) print properly?</strong><br/>Yes keeps a copy of the old page records in the SalesBookV1 sheet, then uses the new pages from now on.</div>'
+    +'<div class="btn-row"><button class="btn btn-p" onclick="vcSbRelayoutConfirm(true)">Yes, use the new pages</button><button class="btn btn-o" onclick="vcSbRelayoutConfirm(false)">No, not printed</button></div></div>';
+  if(!sbRows.length)return'';
+  return'<div class="card"><div class="card-title">Whole book in the new layout</div><div style="font-size:13px;color:#636366;line-height:1.5;margin-bottom:10px;">Prints every entry again from page 1, one date per page. The old page records stay in the SalesBookV1 sheet. Keep the old printed pages in the file until your CA agrees they can be replaced.</div>'
+    +'<button class="btn btn-o" onclick="vcSbRelayoutStart()">🖨️ Print the whole book again</button></div>';
+}
+function vcSbRelayoutStart(){
+  const legal=(S.legalName||'').trim();if(!legal){toast('⚠️ Enter the legal name first');return;}
+  if(sbNumberIssues(invoices,gstEraStart()).dups.length){toast('⚠️ Two bills share one number. Sort this out first.',6000);return;}
+  const entries=vcSbEntries().slice().sort(_sbCompare);
+  if(!entries.length){toast('Nothing in the book yet');return;}
+  const pages=sbPaginate(entries,[],_vcFirstFy());
+  if(vcOpenPrintDoc('Sales Book',_SB_CSS,pages.map(p=>sbPageHtml(p,{legal})).join(''))===false)return;
+  _sbRelayout={pages,id:'RL'+uid()};
+  vcSbRender();
+}
+async function vcSbRelayoutConfirm(yes){
+  const b=_sbRelayout;_sbRelayout=null;
+  if(!yes||!b){vcSbRender();return;}
+  showLoading('Saving the old page records…');
+  let ok=true;
+  try{
+    const old=sbRows.map(r=>Object.assign({},r,{id:'V1:'+r.key}));
+    if(old.length){const res=await gsWriteBatch('SalesBookV1',old);ok=!!res&&!(res.failed>0);}
+  }catch(e){ok=false;}
+  if(!ok){hideLoading();toast('⚠️ The old page records could not be saved to the sheet, so nothing was changed. Try again when online.',7000);vcSbRender();return;}
+  const at=new Date().toISOString();
+  b.pages.forEach(p=>p.rows.forEach(r=>vcxStore('sb',_apSbRow(r,p,at,b.id))));
+  const pushed=await vcxPush();
+  hideLoading();
+  toast(pushed?'✅ The book now uses the new pages. File them and sign each page.':'⚠️ Saved here; the sheet upload will retry on the next sync.',6000);
+  vcSbRender();
 }
 function _sbPageSummary(){
   const by={};sbRows.forEach(r=>{by[r.fy]=Math.max(by[r.fy]||0,parseInt(r.page)||0);});
@@ -19978,14 +20058,15 @@ function _sbTotalRow(label,t){
 function sbPageHtml(p,opt){
   const o=opt||{};
   const used=p.rows.reduce((s,r)=>s+sbRowLines(r),0);
+  const _ds=[...new Set(p.rows.map(r=>String(r.date||'')))],_pd=_ds.length===1?_ds[0]:''; // v14.77.0: the page's one date
   const rows=p.rows.map(r=>'<tr><td>'+esc(r.serial)+'</td><td>'+esc(fmtDate(r.date))+'</td><td>'+esc(r.docNo)+'</td><td>'+esc(r.cust)+'</td><td>'+esc(r.pos)+'</td><td>'+esc(r.items)+'</td><td class="n">'+(parseInt(r.qty)||'')+'</td>'
     +['tax5','tax18','cgst','sgst','igst','total'].map(k=>'<td class="n">'+_sbMoney(r[k])+'</td>').join('')+'<td>'+esc(r.remarks)+'</td></tr>').join('');
   const cross=used<SB_LINES-1?'<div class="fill"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="1" y1="99" x2="99" y2="1" stroke="#888" stroke-width="1" vector-effect="non-scaling-stroke"/></svg></div>':'<div class="fill"></div>';
   return'<div class="sb-page"><div class="h"><div><div class="h1">Vismaad Creations</div><div class="lg">Legal name: '+esc(o.legal)+'</div><div>GSTIN: '+esc(S.gstin||'')+'</div><div>'+esc(S.address||'')+'</div></div>'
-    +'<div class="rt"><div class="ttl">Sales Book</div>'+(o.reprint?'<div class="rp">Reprint</div>':'')+'<div>FY '+esc(p.fy)+' · Volume '+esc(p.vol)+' · Page '+esc(p.page)+'</div></div></div>'
+    +'<div class="rt"><div class="ttl">Sales Book</div>'+(_pd?'<div>Date: '+esc(fmtDate(_pd))+'</div>':'')+'<div>FY '+esc(p.fy)+' · Volume '+esc(p.vol)+' · Page '+esc(p.page)+'</div></div></div>' // v14.77.0: no Reprint mark
     +'<table>'+_SB_COLS+'<thead><tr><th>S.No</th><th>Date</th><th>Bill / Note No.</th><th>Customer</th><th>Place of Supply</th><th>Goods and HSN</th><th>Qty</th><th class="n">Taxable 5%</th><th class="n">Taxable 18%</th><th class="n">CGST</th><th class="n">SGST</th><th class="n">IGST</th><th class="n">Total</th><th>Remarks</th></tr></thead><tbody>'
     +_sbTotalRow('Brought forward',p.bf)+rows+_sbTotalRow('Page total',p.pageTotal)+_sbTotalRow('Carried forward',p.cf)+'</tbody></table>'
-    +cross+'<div class="f"><div>All amounts in ₹. Credit notes are shown as minus figures.</div><div>Signature: ____________________ &nbsp; Date: ______________</div></div></div>';
+    +cross+'<div class="f"><div>All amounts in ₹. Credit notes are shown as minus figures.</div><div>Signature: ____________________</div></div></div>';
 }
 function vcOpenPrintDoc(title,css,body){ // v14.54.0: printed in the app; v14.55.0: title names the PDF
   return vcPrintInApp(css,body,{name:String(title||'Sales Book').replace(/\s+/g,'-')+'-'+today()});
@@ -20023,7 +20104,7 @@ function vcSbReprint(){
   const fy=(document.getElementById('vc-sb-rp-fy')?.value||'').trim(),pg=parseInt(document.getElementById('vc-sb-rp-page')?.value);
   const rows=sbRows.filter(r=>r.fy===fy&&parseInt(r.page)===pg);
   if(!rows.length){toast('⚠️ That page has not been printed yet');return;}
-  vcOpenPrintDoc('Sales Book reprint',_SB_CSS,sbPageHtml(sbPageFromRows(rows,sbRows,fy,pg),{legal:S.legalName||'',reprint:true}));
+  vcOpenPrintDoc('Sales Book',_SB_CSS,sbPageHtml(sbPageFromRows(rows,sbRows,fy,pg),{legal:S.legalName||''})); // v14.77.0: prints exactly like the first time
 }
 function vcSbMonthPrint(){
   const ym=document.getElementById('vc-sb-month')?.value||'';
@@ -20905,7 +20986,8 @@ function vcPayLinkMenu(utr,btn){
   const u=payCleanUtr(utr);if(!u)return;
   const v=vcPayViewNow();
   const opts=v.waiting.map(c=>({label:'Waiting: '+_payInr(c.amount)+' · '+_payTimeTxt(c.createdAt),fn:()=>vcPayLinkTo(u,c.id)}))
-    .concat(v.toBill.filter(r=>r.claim).map(r=>({label:'Add to: '+_payInr(r.paid)+' received · '+_payTimeTxt(r.claim.createdAt),fn:()=>vcPayLinkTo(u,r.claim.id)})));
+    .concat(v.toBill.filter(r=>r.claim).map(r=>({label:'Add to: '+_payInr(r.paid)+' received · '+_payTimeTxt(r.claim.createdAt),fn:()=>vcPayLinkTo(u,r.claim.id)})))
+    .concat(_payOpenBills(v).map(b=>({label:'Bill '+b.inv.invNo+': '+_payInr(b.paid)+' of '+_payInr(b.grand)+' received',fn:()=>vcPayLinkBill(u,b.inv.id)}))); // v14.77.0
   if(!opts.length){toast('No open sale to link to');return;}
   uiSheet('Link this payment to which sale?',opts,btn);
 }
@@ -20913,6 +20995,67 @@ function vcPayLinkTo(utr,claimId){
   if(!_payClaim(claimId))return;
   _paySetRec(utr,{claimId:String(claimId),notSale:false});
   vcxPush();vcPayRefresh();toast('✅ Linked');
+}
+// ── v14.77.0 PAYMENTS IN PARTS: add a part by hand (any mode), link a payment to a bill already made ──
+function _payOpenBills(v){ // bills from the last 60 days that have a payment linked but are not fully paid
+  const from=new Date(Date.now()-60*86400000).toISOString().slice(0,10);
+  return invoices.filter(i=>invStatusOf(i)==='Active'&&String(i.invDate||'')>=from).map(i=>({inv:i,paid:payInvPaid(i,v),grand:parseFloat(i.grandTotal)||0}))
+    .filter(b=>b.paid>0&&b.paid<b.grand-PAY_ADJ_MAX);
+}
+function _payPartBillsCard(v){
+  const l=_payOpenBills(v);
+  return'<div class="card"><div class="card-title">Part-paid bills'+(l.length?' ('+l.length+')':'')+'</div>'
+    +(l.length?l.map(b=>'<div class="list-row" style="flex-wrap:wrap;gap:8px;"><div style="min-width:0;flex:1 1 200px;"><div class="list-main">'+esc(b.inv.invNo)+' · '+esc(b.inv.custName||'')+'</div><div class="list-sub">'+esc(_payInr(b.paid))+' of '+esc(_payInr(b.grand))+' received</div></div><button class="btn btn-o btn-sm" onclick="vcPayAddPart(\'I:'+_vcIdArg(b.inv.id)+'\')">+ Payment</button></div>').join(''):'<div class="list-sub" style="padding:6px 0;">None. A bill shows here when part of it has been paid.</div>')
+    +'<button class="btn btn-o btn-sm" style="margin-top:8px;" onclick="vcPayPickBill(this)">+ Payment for a bill</button></div>';
+}
+function vcPayPickBill(btn){
+  const from=new Date(Date.now()-30*86400000).toISOString().slice(0,10);
+  const l=invoices.filter(i=>invStatusOf(i)==='Active'&&String(i.invDate||'')>=from&&i.invNo).slice().reverse().slice(0,30);
+  if(!l.length){toast('No bills in the last 30 days');return;}
+  uiSheet('Which bill?',l.map(i=>({label:i.invNo+' · '+(i.custName||'')+' · '+_payInr(i.grandTotal),fn:()=>vcPayAddPart('I:'+i.id)})),btn);
+}
+let _payPartTarget='';
+function vcPayAddPart(target){
+  _payPartTarget=String(target||'');
+  const close="document.getElementById('vc-part-modal').classList.remove('open')";
+  const opts=Object.keys(PAY_MODES).map(k=>'<option value="'+k+'">'+esc(PAY_MODES[k])+'</option>').join('');
+  const m=_vcEnsureModal('vc-part-modal','<div class="modal"><button class="modal-close" onclick="'+close+'">✕</button><div class="modal-title">+ Payment received</div>'
+    +'<div class="fg"><label>Amount (₹)</label><input id="vc-part-amt" type="number" inputmode="decimal" min="0" step="0.01"/></div>'
+    +'<div class="fg"><label>Date</label><input id="vc-part-date" type="date"/></div>'
+    +'<div class="fg"><label>Paid by</label><select id="vc-part-mode">'+opts+'</select></div>'
+    +'<div class="fg"><label>Reference (optional)</label><input id="vc-part-ref" maxlength="40" placeholder="UTR, cheque no., note"/></div>'
+    +'<div class="btn-row"><button class="btn btn-p" onclick="vcPayAddPartSave()">Save</button><button class="btn btn-o" style="width:auto;" onclick="'+close+'">Cancel</button></div></div>');
+  m.querySelector('#vc-part-amt').value='';m.querySelector('#vc-part-ref').value='';m.querySelector('#vc-part-date').value=today();m.querySelector('#vc-part-mode').value='cash';
+  m.classList.add('open');
+}
+function vcPayAddPartSave(){
+  const t=_payPartTarget,amt=parseFloat(document.getElementById('vc-part-amt')?.value);
+  const mode=document.getElementById('vc-part-mode')?.value||'',ref=String(document.getElementById('vc-part-ref')?.value||'').replace(/[\x00-\x1f]/g,' ').trim().slice(0,40);
+  let day=document.getElementById('vc-part-date')?.value||today();if(!/^\d{4}-\d{2}-\d{2}$/.test(day))day=today();
+  if(!(amt>0)||amt>1000000||!isFinite(amt)){toast('⚠️ Enter the amount received');return;}
+  if(!Object.prototype.hasOwnProperty.call(PAY_MODES,mode)){toast('⚠️ Choose how it was paid');return;}
+  const key='M'+Date.now()+String(Math.floor(Math.random()*1000)).padStart(3,'0');
+  const rec={id:'U'+key,utr:key,amount:Math.round(amt*100)/100,at:day+'T12:00:00+05:30',mode,ref,src:'manual',notSale:false};
+  if(t.startsWith('C:')){const c=_payClaim(t.slice(2));if(!c){toast('⚠️ That sale is no longer here');return;}rec.claimId=String(c.id);}
+  else if(t.startsWith('I:')){const i=invoices.find(x=>String(x.id)===t.slice(2));if(!i){toast('⚠️ That bill is no longer here');return;}rec.invId=String(i.id);rec.invNo=String(i.invNo||'');}
+  else return;
+  vcxStore('payr',rec);vcxPush();
+  document.getElementById('vc-part-modal').classList.remove('open');
+  vcPayRefresh();toast('✅ '+_payInr(rec.amount)+' added');
+}
+function vcPayRemovePart(key){
+  const r=payRecs.find(x=>String(x.utr)===String(key));if(!r||!/^M\d/.test(String(key)))return;
+  vcxStore('payr',Object.assign({},r,{claimId:'',invId:'',invNo:'',notSale:true,nsReason:'removed'}));vcxPush();vcPayRefresh();toast('Removed');
+}
+function vcPayPartsDone(id){const c=_payClaim(id);if(!c)return;_paySetClaim(id,{partsDone:true});vcxPush();vcPayRefresh();}
+function vcPayBillNow(id){vcPayPartsDone(id);setTimeout(()=>{try{vcPayStartBill('C:'+_vcIdArg(id));}catch(e){}},50);}
+function vcPayLinkBill(utr,invId){
+  const u=payCleanUtr(utr),inv=invoices.find(x=>String(x.id)===String(invId));if(!u||!inv)return;
+  _paySetRec(u,{invId:String(inv.id),invNo:String(inv.invNo||''),claimId:'',notSale:false});
+  const refs=String(inv.payRefs||'').split(',').map(payCleanUtr).filter(Boolean);
+  if(refs.indexOf(u)<0){refs.push(u);inv.payRefs=refs.join(',');inv.invUpdatedAt=new Date().toISOString();save();
+    gsWriteConfirmed(SHEETS.invoices,flattenInvoice(inv)).then(ok=>{if(!ok)toast('⚠️ Bill saved here, sheet sync will retry');});}
+  vcxPush();vcPayRefresh();toast('✅ Linked to '+inv.invNo);
 }
 function vcPayUnlink(utr){
   const u=payCleanUtr(utr),r=_payRec(u);if(!r||r.invId)return;
@@ -21126,6 +21269,7 @@ function _payRowHtml(r){
 function vcPayRowMenu(key,btn){
   const r=_payRowByKey(key);if(!r)return;
   const opts=r.utrs.map(u=>({label:'Unlink Ref '+u,fn:()=>vcPayUnlink(u)}));
+  r.pays.filter(p=>/^M\d/.test(p.utr)).forEach(p=>opts.push({label:'Remove '+(PAY_MODES[p.mode]||'payment')+' '+_payInr(p.amount),fn:()=>vcPayRemovePart(p.utr)})); // v14.77.0
   const ph=r.claim?payWaPhone(r.claim.phone):'';if(ph)opts.unshift({label:'Open chat '+vcFormatPhone(r.claim.phone,false),fn:()=>window.open(payWaLink(r.claim.phone,''),'_blank')}); // v14.51.0 · v14.71.0
   if(r.claim&&!r.pays.length)opts.push({label:'Undo Mark paid',fn:()=>vcPayUnmark(r.claim.id)});
   if(!opts.length)return;
@@ -21134,6 +21278,7 @@ function vcPayRowMenu(key,btn){
 // v14.52.0: a waiting split sale shows its parts and how many have come in
 function _payWaitHead(c){
   const p=payParts(c);
+  if(!p.length&&c._paid)return esc(_payInr(c.amount))+' <span style="font-weight:400;color:#636366;font-size:12px;">'+esc(_payInr(c._paid))+' received in '+c._pays.length+(c._pays.length===1?' payment':' payments')+'</span>'; // v14.77.0
   if(!p.length)return esc(_payInr(c.amount));
   return esc(_payInr(c.price))+' <span style="font-weight:400;color:#636366;font-size:12px;">in '+p.length+' parts: '+p.map(x=>esc(_payInr(x))).join(' + ')+(c._got?' · '+c._got+' of '+c._of+' received':'')+'</span>';
 }
@@ -21324,9 +21469,10 @@ function vcPayRender(){
     +'<div id="vc-pay-paste-box" style="display:none;margin-top:10px;"><div class="fg" style="margin-bottom:8px;"><textarea id="vc-pay-paste" rows="4" maxlength="1000" placeholder="INR … credited A/c no. XX'+esc(vcPayAcct())+' …" aria-label="Bank SMS"></textarea></div><button class="btn btn-o btn-sm" onclick="vcPayPaste()">Add</button></div></div>';
   const dup=payDupAmounts(v); // v14.50.1 fix 10
   if(dup.length)h+='<div class="card" style="background:#fff8e1;border:1px solid #f5c26b;font-size:13px;color:#7a5200;line-height:1.5;">⚠️ Two waiting sales have the same amount: '+dup.map(x=>esc(_payInr(x))).join(', ')+'. A payment of this amount will not be linked by itself. When it is paid, link it by hand, or cancel the sale that will not be paid.</div>';
-  h+='<div class="card">'+head('⏳ Waiting for bank',v.waiting.length)+(v.waiting.length?v.waiting.slice().reverse().map(c=>'<div class="list-row" style="flex-wrap:wrap;gap:8px;"><div style="flex:1 1 200px;"><div class="list-main">'+_payWaitHead(c)+'</div><div class="list-sub">'+esc(_payTimeTxt(c.createdAt))+' · price '+esc(_payInr(c.price))+(payWaPhone(c.phone)?' · +'+esc(payWaPhone(c.phone)):'')+'</div>'+(_payAgo(c.remindedMs)?'<div class="list-sub" style="color:#B26A00;">🔔 Reminded '+esc(_payAgo(c.remindedMs))+'</div>':'')+_vcAddrLines(c)+'</div><div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-o btn-sm" onclick="vcPayRemind(\''+_vcIdArg(c.id)+'\')">🔔 Remind</button>'+(payWaPhone(c.phone)?'<button class="btn btn-o btn-sm" onclick="vcPayOpenChat(\''+_vcIdArg(c.id)+'\')">💬 Chat</button>':'')+'<button class="btn btn-o btn-sm" onclick="vcPayReopen(\''+_vcIdArg(c.id)+'\')">QR</button><button class="btn btn-o btn-sm" onclick="vcPayMarkModal(\''+_vcIdArg(c.id)+'\')">Mark paid</button>'+_vcAddrBtns(c)+'<button class="btn btn-d btn-sm" onclick="vcPayCancelClaim(\''+_vcIdArg(c.id)+'\')">Cancel</button></div></div>').join(''):'<div class="list-sub" style="padding:8px 0;">Nothing waiting.</div>')+'</div>';
+  h+='<div class="card">'+head('⏳ Waiting for bank',v.waiting.length)+(v.waiting.length?v.waiting.slice().reverse().map(c=>'<div class="list-row" style="flex-wrap:wrap;gap:8px;"><div style="flex:1 1 200px;"><div class="list-main">'+_payWaitHead(c)+'</div><div class="list-sub">'+esc(_payTimeTxt(c.createdAt))+' · price '+esc(_payInr(c.price))+(payWaPhone(c.phone)?' · +'+esc(payWaPhone(c.phone)):'')+'</div>'+(_payAgo(c.remindedMs)?'<div class="list-sub" style="color:#B26A00;">🔔 Reminded '+esc(_payAgo(c.remindedMs))+'</div>':'')+_vcAddrLines(c)+'</div><div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-o btn-sm" onclick="vcPayRemind(\''+_vcIdArg(c.id)+'\')">🔔 Remind</button>'+(payWaPhone(c.phone)?'<button class="btn btn-o btn-sm" onclick="vcPayOpenChat(\''+_vcIdArg(c.id)+'\')">💬 Chat</button>':'')+'<button class="btn btn-o btn-sm" onclick="vcPayReopen(\''+_vcIdArg(c.id)+'\')">QR</button><button class="btn btn-o btn-sm" onclick="vcPayMarkModal(\''+_vcIdArg(c.id)+'\')">Mark paid</button><button class="btn btn-o btn-sm" onclick="vcPayAddPart(\'C:'+_vcIdArg(c.id)+'\')">+ Payment</button>'+(c._paid?'<button class="btn btn-o btn-sm" onclick="vcPayBillNow(\''+_vcIdArg(c.id)+'\')">Bill now</button>':'')+_vcAddrBtns(c)+'<button class="btn btn-d btn-sm" onclick="vcPayCancelClaim(\''+_vcIdArg(c.id)+'\')">Cancel</button></div></div>').join(''):'<div class="list-sub" style="padding:8px 0;">Nothing waiting.</div>')+'</div>';
   h+='<div class="card">'+head('✅ Received, not billed',v.toBill.length)+(v.toBill.length?v.toBill.slice().reverse().map(_payRowHtml).join(''):'<div class="list-sub" style="padding:8px 0;">Everything received is billed.</div>')+'</div>';
   if(v.notSale.length)h+='<details class="card collapse-card"><summary class="collapse-summary"><span class="card-title" style="margin:0;display:inline;">Not a sale ('+v.notSale.length+')</span><span class="collapse-chevron">▾</span></summary><div style="margin-top:8px;">'+v.notSale.slice().reverse().map(p=>'<div class="list-row"><div><div class="list-main">'+esc(_payInr(p.amount))+'</div><div class="list-sub">'+esc(_payTimeTxt(p.txnAt))+' · Ref '+esc(p.utr)+' · '+esc(PAY_NS[p.nsReason]||'Other')+(p.nsNote?': '+esc(p.nsNote):'')+'</div></div><button class="btn btn-o btn-sm" onclick="vcPayNotSaleUndo(\''+p.utr+'\')">Undo</button></div>').join('')+'</div></details>';
+  h+=_payPartBillsCard(v); // v14.77.0
   const recent=v.done.filter(r=>r.date>=new Date(Date.now()-30*86400000).toISOString().slice(0,10));
   if(recent.length)h+='<details class="card collapse-card"><summary class="collapse-summary"><span class="card-title" style="margin:0;display:inline;">Billed, last 30 days ('+recent.length+')</span><span class="collapse-chevron">▾</span></summary><div style="margin-top:8px;">'+recent.slice().reverse().map(r=>'<div class="list-row"><div><div class="list-main">'+esc(_payInr(r.paid))+' · '+esc(r.invNo)+'</div><div class="list-sub">'+esc(_payTimeTxt((r.pays[0]&&r.pays[0].txnAt)||(r.claim&&r.claim.paidAt)))+(r.utrs.length?' · Ref '+esc(r.utrs.join(', ')):'')+'</div></div></div>').join('')+'</div></details>';
   el.innerHTML=h;
@@ -22164,21 +22310,22 @@ function vcTabBilled(){
 </script>
 <script>
 // ═══════════════════════════════════════════════════════════════════════
-// v14.76.0: NIGHT PRINTING
-// The laptop's Task Scheduler wakes it at 11:30 pm and opens this app as index.html?autoprint=1 in a separate Edge
-// profile started with --kiosk-printing (no print screen). That window prints whatever is waiting:
-//   1. the label with details for each new online order (post or courier, with an address, not all dropship)
-//   2. the TRIPLICATE FOR SUPPLIER copy of each new active Tax Invoice
-//   3. new Sales Book entries (added to the book at once, under this run)
-// "New" = after INV/2026-27/056. NightPrint.gs (next to Code.gs) emails a summary every morning from the PrintLog sheet. Every print, night or by hand, is kept in the PrintLog sheet; an item counts as
-// printed when any record lists it and that record has not sent it back ("print again" in the morning check).
-// Only a browser marked as the night printer (Night printing page) starts by itself; anywhere else the link does nothing.
+// v14.77.0: WAITING TO PRINT (phones). Replaces v14.76.0 night printing on the laptop.
+// Home shows what has not been printed yet, with one button per batch:
+//   labels with details for new online orders (post or courier, with an address, not fully dropship),
+//   the TRIPLICATE FOR SUPPLIER copy of every new active Tax Invoice, new Sales Book entries (added to the
+//   book under that print), and Sales Book pages sent back as "did not come out".
+// "New" = after INV/2026-27/063. Every print (here or by hand elsewhere) is kept in the PrintLog sheet; an item
+// counts as printed when a record lists it and that record has not sent it back. Printing starts inside the tap
+// (no waiting for a sync first), because iPhone opens its print page only straight after a tap.
+// An iPhone Shortcut can open index.html#print at a set time; that opens this list.
 // ═══════════════════════════════════════════════════════════════════════
-const AP_START={fy:'2026-27',n:56}; // INV/2026-27/056 and earlier were printed before this version
+const AP_START={fy:'2026-27',n:63}; // INV/2026-27/063 and earlier were printed before this version
 const AP_LBL_DISPATCH=['indiapost','dtdc','bluedart','courier'];
 let printLog=_vcList('vc_print_log');
 VCX.pr={sheet:'PrintLog',ls:'vc_print_log',get:()=>printLog,set:v=>{printLog=v;}};
 _VC_NUM.pr=[];_VC_DATE.pr=[];
+try{localStorage.removeItem('vc_ap_device');}catch(e){} // v14.76.0 laptop setting, no longer used
 function _apArr(v){const a=tryParse(v);return Array.isArray(a)?a:[];}
 function _apIds(v){return _apArr(v).map(x=>String(x));}
 function vcApAfterStart(inv){
@@ -22209,116 +22356,90 @@ function _apSbPending(){
   if(sbNumberIssues(invoices,gstEraStart()).dups.length)return[];
   return sbPending(vcSbEntries(),sbRows);
 }
-function _apSbRedo(){ // Sales Book pages sent back in a morning check and not reprinted yet
+function _apSbRedo(){ // Sales Book pages sent back in a check and not printed again yet
   const out=[];
   printLog.forEach(r=>{if(r.sbRedoDone===true||r.sbRedoDone==='true')return;_apArr(r.redoSb).forEach(p=>{if(p&&p.fy&&parseInt(p.page))out.push({rec:r,fy:String(p.fy),page:parseInt(p.page)});});});
   return out;
 }
-// Records a print. Night runs wait for the morning check; prints by hand do not.
-function vcApLog(kind,list,mode){
-  const ids=(list||[]).filter(i=>kind==='inv'?_apInvOk(i):_apLblOk(i)).map(i=>String(i.id));
-  if(!ids.length)return null;
+function _apNewRec(status){
   const now=new Date().toISOString();
-  const rec={id:'PR'+uid(),createdAt:now,mode:mode||'manual',device:vcAuthDeviceName(),inv:kind==='inv'?ids:[],lbl:kind==='lbl'?ids:[],sb:[],status:'checked',confirmedAt:now,redoInv:[],redoLbl:[],redoSb:[],
-    invNos:kind==='inv'?list.filter(_apInvOk).map(i=>i.invNo).join(', '):'',lblNos:kind==='lbl'?list.filter(_apLblOk).map(i=>i.invNo).join(', '):''};
+  return{id:'PR'+uid(),createdAt:now,mode:'phone',device:vcAuthDeviceName(),inv:[],lbl:[],sb:[],status:status||'printed',confirmedAt:status==='checked'?now:'',redoInv:[],redoLbl:[],redoSb:[],invNos:'',lblNos:'',sbText:''};
+}
+// Records a print made elsewhere in the app (by hand). It never asks the "did it print" question.
+function vcApLog(kind,list,mode){
+  const ok=(list||[]).filter(i=>kind==='inv'?_apInvOk(i):_apLblOk(i));
+  if(!ok.length)return null;
+  const rec=_apNewRec('checked');rec.mode=mode||'manual';
+  rec[kind]=ok.map(i=>String(i.id));rec[kind==='inv'?'invNos':'lblNos']=ok.map(i=>i.invNo).join(', ');
   vcxStore('pr',rec);vcxPush();
   return rec;
 }
-// ── one print job, waiting until the browser says it is done ──
-function _apWaitPrint(start){
-  return new Promise(res=>{
-    let done=false;const fin=ok=>{if(done)return;done=true;window.removeEventListener('afterprint',on);clearTimeout(t);setTimeout(()=>res(ok),400);};
-    const on=()=>fin(true);window.addEventListener('afterprint',on);
-    const t=setTimeout(()=>fin(false),120000);
-    try{if(start()===false)fin(false);}catch(e){console.warn('night print',e);fin(false);}
-  });
-}
-async function _apSync(){
-  const before=lsGet('vc_last_sync_time',0);
-  for(let i=0;i<60&&syncing;i++)await new Promise(r=>setTimeout(r,1000));
-  await window.syncAll(true);
-  for(let i=0;i<60&&syncing;i++)await new Promise(r=>setTimeout(r,1000));
-  if(!(lsGet('vc_last_sync_time',0)>before))return false;
-  await vcxPush();
-  return await vcxPull(true);
-}
-function _apSay(t,done){
-  let o=document.getElementById('vc-ap-overlay');
-  if(!o){o=document.createElement('div');o.id='vc-ap-overlay';o.setAttribute('role','status');
-    o.style.cssText='position:fixed;inset:0;z-index:100000;background:#F2F2F7;display:flex;align-items:center;justify-content:center;padding:24px;font-family:-apple-system,Segoe UI,Arial,sans-serif;';
-    o.innerHTML='<div style="background:#fff;border-radius:16px;padding:24px;max-width:460px;width:100%;box-shadow:0 4px 24px rgba(0,0,0,.08);"><div style="font-size:20px;font-weight:700;margin-bottom:10px;">🖨 Night printing</div><div id="vc-ap-msg" style="font-size:15px;line-height:1.6;color:#1c1c1e;"></div><button type="button" id="vc-ap-close" class="btn btn-o" style="margin-top:16px;display:none;" onclick="document.getElementById(\'vc-ap-overlay\').remove()">Close</button></div>';
-    document.body.appendChild(o);}
-  const m=document.getElementById('vc-ap-msg');if(m)m.textContent=t;
-  const c=document.getElementById('vc-ap-close');if(c)c.style.display=done?'inline-flex':'none';
-}
-let _apBusy=false;
-// opts.night: the scheduled run (needs this browser to be the night printer). Without it: "Print waiting items now".
-async function vcApRun(opts){
-  const o=opts||{};
-  if(_apBusy)return{skipped:'busy'};
-  if(o.night&&lsGet('vc_ap_device',false)!==true)return{skipped:'not-printer'};
-  _apBusy=true;
+// One batch, started inside the tap. kind: 'lbl' | 'inv' | 'sb' | 'sbre'
+function vcApPrint(kind){
+  const rec=_apNewRec('printed');let started=false;
   try{
-    if(o.night)_apSay('Getting the latest bills from your sheet…');
-    if(!await _apSync()){
-      if(o.night)_apSay('Could not sync with your sheet, so nothing was printed (printing old data could print things twice). The morning email lists what is waiting.',true);
-      else toast('⚠️ Could not sync, so nothing was printed. Try again when online.',6000);
-      return{skipped:'sync'};
-    }
-    const pend=vcApPending(),sbNew=_apSbPending(),sbRe=_apSbRedo();
-    const id='PR'+uid(),now=new Date().toISOString();
-    const rec={id,createdAt:now,mode:o.night?'night':'now',device:vcAuthDeviceName(),inv:[],lbl:[],sb:[],status:'printed',confirmedAt:'',redoInv:[],redoLbl:[],redoSb:[],invNos:'',lblNos:'',sbText:''};
-    let jobs=0;
-    if(pend.lbl.length){
-      if(o.night)_apSay('Printing '+pend.lbl.length+' label(s)…');
-      if(await _apWaitPrint(()=>_vlOpen(pend.lbl.map(i=>_vlInvBoxes(i)).join('')))){rec.lbl=pend.lbl.map(i=>String(i.id));rec.lblNos=pend.lbl.map(i=>i.invNo).join(', ');jobs++;}
-    }
-    if(pend.inv.length){
-      if(o.night)_apSay('Printing '+pend.inv.length+' invoice(s), Triplicate copy…');
-      if(await _apWaitPrint(()=>{_vcPdocClear();document.getElementById('print-area').innerHTML=vcBillPages(pend.inv,'triplicate');vcPrint('Invoices-'+today());})){rec.inv=pend.inv.map(i=>String(i.id));rec.invNos=pend.inv.map(i=>i.invNo).join(', ');jobs++;}
-    }
-    let sbPages=[],sbHtml='';
-    if(sbNew.length){sbPages=sbPaginate(sbNew,sbRows,_vcFirstFy());sbHtml+=sbPages.map(p=>sbPageHtml(p,{legal:S.legalName||''})).join('');}
-    sbRe.forEach(x=>{const rows=sbRows.filter(r=>r.fy===x.fy&&parseInt(r.page)===x.page);if(rows.length)sbHtml+=sbPageHtml(sbPageFromRows(rows,sbRows,x.fy,x.page),{legal:S.legalName||'',reprint:true});});
-    if(sbHtml){
-      if(o.night)_apSay('Printing the Sales Book…');
-      if(await _apWaitPrint(()=>vcOpenPrintDoc('Sales Book',_SB_CSS,sbHtml))){
-        jobs++;
-        sbPages.forEach(p=>p.rows.forEach(r=>{
-          vcxStore('sb',{id:r.key,key:r.key,type:r.type,rank:r.rank,date:r.date,fy:p.fy,vol:p.vol,page:p.page,serial:r.serial,docNo:r.docNo,cust:r.cust,pos:r.pos,items:r.items,qty:r.qty,tax5:r.tax5,tax18:r.tax18,cgst:r.cgst,sgst:r.sgst,igst:r.igst,total:r.total,remarks:r.remarks,printedAt:now,batch:id});
-        }));
-        rec.sb=sbPages.map(p=>({fy:p.fy,page:p.page}));
-        const re=sbRe.map(x=>({fy:x.fy,page:x.page}));
-        rec.sbText=rec.sb.concat(re).map(p=>'FY '+p.fy+' page '+p.page).join(', ')+(re.length?' ('+re.length+' reprinted)':'');
-        const seen=new Set();sbRe.forEach(x=>{if(seen.has(x.rec.id))return;seen.add(x.rec.id);x.rec.sbRedoDone=true;vcxStore('pr',x.rec);});
+    if(kind==='lbl'){
+      const l=vcApPending().lbl;if(!l.length){toast('Nothing waiting');return;}
+      started=_vlOpen(l.map(i=>_vlInvBoxes(i)).join(''))!==false;
+      rec.lbl=l.map(i=>String(i.id));rec.lblNos=l.map(i=>i.invNo).join(', ');
+    }else if(kind==='inv'){
+      const l=vcApPending().inv;if(!l.length){toast('Nothing waiting');return;}
+      _vcPdocClear();document.getElementById('print-area').innerHTML=vcBillPages(l,'triplicate');vcPrint('Invoices-'+today(),true);started=true;
+      rec.inv=l.map(i=>String(i.id));rec.invNos=l.map(i=>i.invNo).join(', ');
+    }else if(kind==='sb'){
+      const n=_apSbPending();if(!n.length){toast('Nothing waiting');return;}
+      const pages=sbPaginate(n,sbRows,_vcFirstFy());
+      started=vcOpenPrintDoc('Sales Book',_SB_CSS,pages.map(p=>sbPageHtml(p,{legal:S.legalName||''})).join(''))!==false;
+      if(started){
+        pages.forEach(p=>p.rows.forEach(r=>vcxStore('sb',_apSbRow(r,p,rec.createdAt,rec.id))));
+        rec.sb=pages.map(p=>({fy:p.fy,page:p.page}));rec.sbText=rec.sb.map(p=>'FY '+p.fy+' page '+p.page).join(', ');
       }
-    }
-    if(!jobs)rec.status='checked'; // nothing printed: nothing to check
-    if(jobs||o.night)vcxStore('pr',rec);
-    await vcxPush();
-    const msg=jobs?'Done: '+[rec.lbl.length?rec.lbl.length+' label(s)':'',rec.inv.length?rec.inv.length+' invoice(s)':'',rec.sbText?'Sales Book '+rec.sbText:''].filter(Boolean).join(', ')+'.':'Nothing was waiting to print.';
-    if(o.night){_apSay(msg+' Check the pages in the morning.',true);setTimeout(()=>{try{window.close();}catch(e){}},15000);}
-    else toast((jobs?'✅ ':'')+msg,6000);
-    try{renderDashboard();}catch(e){}
-    try{if(document.getElementById('vc-ap-page'))vcApRender();}catch(e){}
-    return{printed:jobs,id};
-  }finally{_apBusy=false;}
+    }else if(kind==='sbre'){
+      const re=_apSbRedo();if(!re.length){toast('Nothing waiting');return;}
+      let html='';
+      re.forEach(x=>{const rows=sbRows.filter(r=>r.fy===x.fy&&parseInt(r.page)===x.page);if(rows.length)html+=sbPageHtml(sbPageFromRows(rows,sbRows,x.fy,x.page),{legal:S.legalName||''});});
+      if(!html){toast('Those pages are not in the book');return;}
+      started=vcOpenPrintDoc('Sales Book',_SB_CSS,html)!==false;
+      if(started){
+        rec.sb=re.map(x=>({fy:x.fy,page:x.page}));rec.sbText=rec.sb.map(p=>'FY '+p.fy+' page '+p.page).join(', ')+' (again)';
+        const seen=new Set();re.forEach(x=>{if(seen.has(x.rec.id))return;seen.add(x.rec.id);x.rec.sbRedoDone=true;vcxStore('pr',x.rec);});
+      }
+    }else return;
+  }catch(e){console.warn('print',e);toast('⚠️ Could not print: '+((e&&e.message)||e),6000);return;}
+  if(!started)return;
+  vcxStore('pr',rec);vcxPush();
+  setTimeout(()=>{try{vcApDash();if(document.getElementById('vc-ap-page'))vcApRender();}catch(e){}},300);
 }
-// ── morning check ──
-function _apWhen(iso){const d=new Date(iso);if(isNaN(d))return'';const h=d.getHours(),m=('0'+d.getMinutes()).slice(-2);return fmtDate(toISODate(d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)))+' '+((h%12)||12)+':'+m+(h<12?' am':' pm');}
+function _apSbRow(r,p,at,batch){
+  return{id:r.key,key:r.key,type:r.type,rank:r.rank,date:r.date,fy:p.fy,vol:p.vol,page:p.page,serial:r.serial,docNo:r.docNo,cust:r.cust,pos:r.pos,items:r.items,qty:r.qty,tax5:r.tax5,tax18:r.tax18,cgst:r.cgst,sgst:r.sgst,igst:r.igst,total:r.total,remarks:r.remarks,printedAt:at,batch,layout:2};
+}
+// ── the check after a print ──
+function _apWhen(iso){const d=new Date(iso);if(isNaN(d))return'';const h=d.getHours(),m=('0'+d.getMinutes()).slice(-2);return fmtDate(d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2))+' '+((h%12)||12)+':'+m+(h<12?' am':' pm');}
 function _apSummary(r){
   const n=_apArr(r.inv).length,l=_apArr(r.lbl).length;
   return[l?l+' label'+(l>1?'s':''):'',n?n+' invoice'+(n>1?'s':''):'',r.sbText?'Sales Book '+r.sbText:''].filter(Boolean).join(', ');
 }
+function _apWaitHtml(){
+  const p=vcApPending(),sb=_apSbPending(),re=_apSbRedo();
+  const sbPages=sb.length?sbPaginate(sb,sbRows,_vcFirstFy()).length:0;
+  const btn=(kind,label)=>'<button type="button" class="btn btn-p btn-sm" onclick="vcApPrint(\''+kind+'\')">🖨 '+esc(label)+'</button>';
+  const parts=[];const btns=[];
+  if(p.lbl.length){parts.push(p.lbl.length+' label'+(p.lbl.length>1?'s':''));btns.push(btn('lbl','Print '+p.lbl.length+' label'+(p.lbl.length>1?'s':'')));}
+  if(p.inv.length){parts.push(p.inv.length+' invoice'+(p.inv.length>1?'s':''));btns.push(btn('inv','Print '+p.inv.length+' invoice'+(p.inv.length>1?'s':'')));}
+  if(sbPages){parts.push('Sales Book '+sbPages+' page'+(sbPages>1?'s':''));btns.push(btn('sb','Print Sales Book'));}
+  if(re.length){parts.push(re.length+' Sales Book page'+(re.length>1?'s':'')+' to print again');btns.push(btn('sbre','Print '+re.length+' page'+(re.length>1?'s':'')+' again'));}
+  if(!parts.length)return'';
+  return'<div class="list-row" style="flex-wrap:wrap;gap:10px;"><div style="min-width:0;flex:1 1 200px;"><div class="list-main">🖨 Waiting to print</div><div class="list-sub" style="word-break:break-word;">'+esc(parts.join(' · '))+'</div></div>'
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap;">'+btns.join('')+'</div></div>';
+}
 function vcApDash(){
   const c=document.getElementById('dash-print');if(!c)return;
   const open=printLog.filter(r=>r.status==='printed').sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
-  if(!open.length){c.style.display='none';c.innerHTML='';return;}
-  c.innerHTML=open.map(r=>'<div class="list-row" style="flex-wrap:wrap;gap:10px;"><div style="min-width:0;flex:1 1 200px;"><div class="list-main">🖨 Did '+(r.mode==='night'?'last night\'s':'the')+' printing come out properly?</div>'
+  const h=_apWaitHtml()+open.map(r=>'<div class="list-row" style="flex-wrap:wrap;gap:10px;"><div style="min-width:0;flex:1 1 200px;"><div class="list-main">Did it print properly?</div>'
     +'<div class="list-sub" style="word-break:break-word;">'+esc(_apWhen(r.createdAt))+' · '+esc(_apSummary(r))+'</div></div>'
-    +'<div style="display:flex;gap:8px;flex-shrink:0;"><button type="button" class="btn btn-p btn-sm" data-ap="'+esc(String(r.id))+'" onclick="vcApYes(this.dataset.ap)">Yes, all fine</button>'
+    +'<div style="display:flex;gap:8px;flex-shrink:0;"><button type="button" class="btn btn-p btn-sm" data-ap="'+esc(String(r.id))+'" onclick="vcApYes(this.dataset.ap)">Yes</button>'
     +'<button type="button" class="btn btn-o btn-sm" data-ap="'+esc(String(r.id))+'" onclick="vcApNo(this.dataset.ap)">No</button></div></div>').join('');
-  c.style.display='block';
+  c.innerHTML=h;c.style.display=h?'block':'none';
 }
 function _apRec(id){return printLog.find(r=>String(r.id)===String(id));}
 function vcApYes(id){
@@ -22336,8 +22457,8 @@ function vcApNo(id){
   _apIds(r.inv).forEach(x=>{const i=byId(x);h+=row('inv:'+x,'🧾 Invoice · '+esc(i?i.invNo+' · '+(i.custName||''):x));});
   _apArr(r.sb).forEach(p=>{if(p&&p.fy)h+=row('sb:'+p.fy+':'+parseInt(p.page),'📒 Sales Book · FY '+esc(String(p.fy))+' page '+esc(String(parseInt(p.page))));});
   _vcEnsureModal('vc-ap-modal','<div class="modal"><button class="modal-close" onclick="document.getElementById(\'vc-ap-modal\').classList.remove(\'open\')">✕</button>'
-    +'<div class="modal-title">🖨 What needs printing again?</div><div style="font-size:13px;color:#636366;margin-bottom:10px;line-height:1.5;">Tick what did not come out properly. It prints again in the next night run, or tap Print waiting items now on the Night printing page. Sales Book pages keep their numbers and print marked Reprint.</div>'
-    +(h||'<div style="font-size:14px;">Nothing was printed in this run.</div>')
+    +'<div class="modal-title">🖨 What needs printing again?</div><div style="font-size:13px;color:#636366;margin-bottom:10px;line-height:1.5;">Tick what did not come out properly. It goes back to Waiting to print on Home. Sales Book pages keep their numbers and print exactly as before.</div>'
+    +(h||'<div style="font-size:14px;">Nothing was printed in this batch.</div>')
     +'<div class="btn-row" style="margin-top:14px;"><button class="btn btn-p" onclick="vcApNoSave()">Save</button><button class="btn btn-o" onclick="document.getElementById(\'vc-ap-modal\').classList.remove(\'open\')" style="width:auto;">Cancel</button></div></div>').classList.add('open');
 }
 function vcApNoSave(){
@@ -22352,71 +22473,27 @@ function vcApNoSave(){
   document.getElementById('vc-ap-modal').classList.remove('open');
   vcApDash();
   const n=r.redoInv.length+r.redoLbl.length+r.redoSb.length;
-  toast(n?'✅ '+n+' item(s) will print again':'✅ Noted',5000);
+  toast(n?'✅ '+n+' item(s) are waiting to print again':'✅ Noted',5000);
 }
-// ── Night printing page (More → Tools) ──
-function _apXml(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');}
+// ── Waiting to print page (More → Daily) ──
+function buildPrintWaitPage(){return'<div id="vc-ap-page"></div>';}
 function _apAppUrl(){const u=location.href.split('#')[0].split('?')[0];return /^https:\/\//.test(u)?u:'https://vismaadcreations.github.io/vismaad/';}
-function _apArgs(url){return '--user-data-dir="C:\\VismaadPrint" --kiosk-printing --no-first-run --new-window "'+url+'?autoprint=1"';}
-function vcApTaskXml(edge,url,day){
-  const d=/^\d{4}-\d{2}-\d{2}$/.test(day||'')?day:today();
-  return'<?xml version="1.0" encoding="UTF-16"?>\r\n<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">\r\n'
-    +'  <RegistrationInfo><Description>Vismaad Creations: prints new labels, invoices and Sales Book pages at 11:30 pm</Description></RegistrationInfo>\r\n'
-    +'  <Triggers><CalendarTrigger><StartBoundary>'+d+'T23:30:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\r\n'
-    +'  <Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\r\n'
-    +'  <Settings>\r\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\r\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\r\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\r\n'
-    +'    <AllowHardTerminate>true</AllowHardTerminate>\r\n    <StartWhenAvailable>true</StartWhenAvailable>\r\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\r\n'
-    +'    <IdleSettings><StopOnIdleEnd>false</StopOnIdleEnd><RestartOnIdle>false</RestartOnIdle></IdleSettings>\r\n    <AllowStartOnDemand>true</AllowStartOnDemand>\r\n    <Enabled>true</Enabled>\r\n'
-    +'    <Hidden>false</Hidden>\r\n    <RunOnlyIfIdle>false</RunOnlyIfIdle>\r\n    <WakeToRun>true</WakeToRun>\r\n    <ExecutionTimeLimit>PT30M</ExecutionTimeLimit>\r\n    <Priority>7</Priority>\r\n  </Settings>\r\n'
-    +'  <Actions Context="Author"><Exec><Command>'+_apXml(edge)+'</Command><Arguments>'+_apXml(_apArgs(url))+'</Arguments></Exec></Actions>\r\n</Task>\r\n';
-}
-function vcApDownloadTask(){
-  const edge=(document.getElementById('vc-ap-edge')?.value||'').trim();
-  if(!/^[A-Za-z]:\\[^"<>|?*]+\\msedge\.exe$/i.test(edge)){toast('⚠️ Enter the full path to msedge.exe');return;}
-  const x=vcApTaskXml(edge,_apAppUrl(),today()),buf=new Uint16Array(x.length+1);
-  buf[0]=0xFEFF;for(let i=0;i<x.length;i++)buf[i+1]=x.charCodeAt(i);
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/xml'}));a.download='Vismaad-night-printing.xml';
-  document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},2000);
-}
-function vcApCopy(id){
-  const el=document.getElementById(id);if(!el)return;
-  const t=el.textContent||'';
-  (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('✅ Copied'),()=>{try{const r=document.createRange();r.selectNodeContents(el);const s=getSelection();s.removeAllRanges();s.addRange(r);document.execCommand('copy');toast('✅ Copied');}catch(e){toast('⚠️ Select the text and copy it');}});
-}
-function vcApSetPrinter(on){lsSet('vc_ap_device',!!on);toast(on?'✅ This window is the night printer':'Night printing turned off for this window');vcApRender();}
-function buildNightPrintPage(){return'<div id="vc-ap-page"></div>';}
 function vcApRender(){
   const el=document.getElementById('vc-ap-page');if(!el)return;
-  const p=vcApPending(),sb=_apSbPending().length,re=_apSbRedo().length,me=lsGet('vc_ap_device',false)===true;
-  const last=printLog.filter(r=>r.mode==='night').sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)))[0];
-  const url=_apAppUrl(),code=(id,t)=>'<div id="'+id+'" style="font-family:ui-monospace,Consolas,monospace;font-size:12px;background:#F2F2F7;border-radius:8px;padding:8px 10px;word-break:break-all;margin:6px 0;">'+esc(t)+'</div>';
-  const step=(n,t)=>'<div style="display:flex;gap:10px;margin:12px 0;"><div style="flex:0 0 24px;height:24px;border-radius:12px;background:#0071E3;color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;">'+n+'</div><div style="min-width:0;flex:1;font-size:14px;line-height:1.55;">'+t+'</div></div>';
-  el.innerHTML='<div class="card"><div class="card-title">Waiting to print</div>'
-    +'<div style="font-size:15px;line-height:1.8;">🏷 Labels: <strong>'+p.lbl.length+'</strong><br/>🧾 Invoices (Triplicate): <strong>'+p.inv.length+'</strong><br/>📒 Sales Book entries: <strong>'+sb+'</strong>'+(re?' · pages to reprint: <strong>'+re+'</strong>':'')+'</div>'
-    +'<div style="font-size:12px;color:#636366;margin:8px 0 12px;">Counts are from the last sync. Starts after INV/2026-27/056. Labels: post or courier orders with an address, not fully dropship.</div>'
-    +'<div style="font-size:13px;margin-bottom:12px;">Last night run: '+(last?esc(_apWhen(last.createdAt))+' · '+esc(_apSummary(last)||'nothing to print'):'none yet')+'</div>'
-    +'<button type="button" class="btn btn-p" onclick="vcApNow()">🖨 Print waiting items now</button>'
-    +'<div style="font-size:12px;color:#636366;margin-top:6px;">On a computer or Android. Each part opens the normal print screen.</div></div>'
-    +'<div class="card"><div class="card-title">This window</div><div style="font-size:14px;margin-bottom:10px;">'+(me?'✅ This window is the night printer.':'This window is not the night printer.')+'</div>'
-    +(me?'<button type="button" class="btn btn-o btn-sm" onclick="vcApSetPrinter(false)">Turn off</button>':'<button type="button" class="btn btn-o btn-sm" onclick="vcApSetPrinter(true)">Use this window as the night printer</button><div style="font-size:12px;color:#636366;margin-top:6px;">Only in the special Edge window from step 2 below.</div>')+'</div>'
-    +'<div class="card"><div class="card-title">Laptop setup (once)</div>'
-    +step(1,'Make the Canon your default printer: Windows Settings → Bluetooth &amp; devices → Printers &amp; scanners. Turn off "Let Windows manage my default printer", click the Canon, then Set as default.')
-    +step(2,'Press <strong>Windows key + R</strong>, paste this and press Enter. It opens a separate Edge window just for night printing:'+code('vc-ap-run','msedge --user-data-dir="C:\\VismaadPrint" --no-first-run '+url)+'<button type="button" class="btn btn-o btn-sm" onclick="vcApCopy(\'vc-ap-run\')">Copy</button>')
-    +step(3,'In that window, sign in with your email code. Open More → Night printing and tap <strong>Use this window as the night printer</strong>. Then print any invoice once, choose the Canon, and close the window.')
-    +step(4,'Check where Edge is on this laptop and change the path if needed:<input id="vc-ap-edge" value="C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe" style="margin-top:6px;font-size:13px;"/><button type="button" class="btn btn-o btn-sm" style="margin-top:8px;" onclick="vcApDownloadTask()">⬇️ Download task file</button>')
-    +step(5,'Open <strong>Task Scheduler</strong> (search the Start menu), click <strong>Import Task…</strong> on the right and pick the downloaded file. Check that "When running the task, use the following user account" shows your name, then OK.')
-    +step(6,'Control Panel → Power Options → Change plan settings → Change advanced power settings → Sleep → <strong>Allow wake timers: Enable</strong> (both on battery and plugged in).')
-    +step(7,'Test: put the laptop to sleep and see whether it wakes and prints at 11:30 pm. To test now, right-click the task in Task Scheduler and choose Run.')
-    +step(8,'Morning email: add the file NightPrint.gs to your Apps Script project and run setupNightPrintEmail once (the steps are at the top of that file).')
-    +'<div style="font-size:12px;color:#636366;line-height:1.5;">The task opens:'+code('vc-ap-task',_apArgs(url))+'Leave the laptop asleep (not shut down) at night. If it was off, the task runs as soon as you switch it on. The Canon must be on, with A4 paper in the tray.</div></div>';
+  const w=_apWaitHtml(),url=_apAppUrl()+'#print';
+  const step=(n,t)=>'<div style="display:flex;gap:10px;margin:10px 0;"><div style="flex:0 0 24px;height:24px;border-radius:12px;background:#0071E3;color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;">'+n+'</div><div style="min-width:0;flex:1;font-size:14px;line-height:1.55;">'+t+'</div></div>';
+  el.innerHTML='<div class="card"><div class="card-title">Waiting to print</div>'+(w||'<div class="list-sub" style="padding:6px 0;">Nothing is waiting. Bills after INV/2026-27/063 show here until printed.</div>')
+    +'<div style="font-size:12px;color:#636366;margin-top:8px;line-height:1.5;">Each button prints one batch: labels with details for post and courier orders, the Triplicate copy of new Tax Invoices, new Sales Book entries. Printing a bill (Triplicate or All three) or a label anywhere else in the app also counts.</div></div>'
+    +'<div class="card"><div class="card-title">Daily reminder on iPhone</div>'
+    +step(1,'Open the <strong>Shortcuts</strong> app → Automation → <strong>+</strong> → Time of Day. Pick the time and Daily. Choose <strong>Run Immediately</strong>.')
+    +step(2,'Add the action <strong>Open URLs</strong> and paste this link:<div id="vc-ap-url" style="font-family:ui-monospace,Consolas,monospace;font-size:12px;background:#F2F2F7;border-radius:8px;padding:8px 10px;word-break:break-all;margin:6px 0;">'+esc(url)+'</div><button type="button" class="btn btn-o btn-sm" onclick="vcApCopyUrl()">Copy link</button>')
+    +step(3,'Save. At that time Safari opens this list. Sign in to the app in Safari once, the first time.')
+    +'</div>';
 }
-function vcApNow(){
-  if(_vcUsePdf()){toast('⚠️ Use the laptop or the Android phone for this. iPhone needs a tap for every page.',6000);return;}
-  vcApRun({});
-}
+function vcApCopyUrl(){const t=document.getElementById('vc-ap-url')?.textContent||'';if(_vcCopyNow(t))toast('✅ Copied');else toast('⚠️ Select the link and copy it');}
 // ── hooks: prints made by hand count as printed ──
 (function vcApInit(){
-  const wrap=(name,after)=>{const f=window[name];if(typeof f!=='function')return;window[name]=function(){const args=arguments,r=f.apply(this,args);try{after.apply(this,args);}catch(e){console.warn('night print mark '+name,e);}return r;};};
+  const wrap=(name,after)=>{const f=window[name];if(typeof f!=='function')return;window[name]=function(){const args=arguments,r=f.apply(this,args);try{after.apply(this,args);}catch(e){console.warn('print mark '+name,e);}return r;};};
   wrap('vcPrintBills',(list,which)=>{if(which==='triplicate'||which==='all')vcApLog('inv',list||[],'manual');});
   wrap('vcParcelPrint',()=>{if(_vcParcelInv)vcApLog('lbl',[_vcParcelInv],'manual');});
   wrap('vcTrialBulk',()=>vcApLog('lbl',getSelectedInvoices().filter(i=>invStatusOf(i)==='Active'),'manual'));
@@ -22428,17 +22505,121 @@ function vcApNow(){
   const pull=window.vcxPull;
   window.vcxPull=async function(){const r=await pull.apply(this,arguments);try{vcApDash();if(document.getElementById('vc-ap-page'))vcApRender();}catch(e){}return r;};
   const ssp=window.showSubPage;
-  window.showSubPage=function(id){const r=ssp.apply(this,arguments);if(id==='nightprint'){try{vcApRender();}catch(e){console.warn(e);}}return r;};
+  window.showSubPage=function(id){const r=ssp.apply(this,arguments);if(id==='printwait'){try{vcApRender();}catch(e){console.warn(e);}}return r;};
   try{vcApDash();}catch(e){}
-  // the scheduled start: index.html?autoprint=1
-  if(/[?&]autoprint=1(&|$)/.test(location.search)){
-    const go=()=>{
-      if(lsGet('vc_ap_device',false)!==true){_apSay('This browser is not the night printer, so nothing was printed. Set it up on the laptop: More → Night printing.',true);return;}
-      if(!vcAuthToken()){_apSay('Not signed in. Open this window from step 2 of More → Night printing and sign in once.',true);return;}
-      setTimeout(()=>vcApRun({night:true}),2500); // let the start-up sync begin first; vcApRun waits for it
-    };
-    if(document.readyState==='complete')setTimeout(go,300);else window.addEventListener('load',()=>setTimeout(go,300));
+  const openFromLink=()=>{if(location.hash==='#print'){try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}setTimeout(()=>showSubPage('printwait'),400);}};
+  if(document.readyState==='complete')openFromLink();else window.addEventListener('load',openFromLink);
+  window.addEventListener('hashchange',openFromLink);
+})();
+</script>
+<script>
+// ═══════════════════════════════════════════════════════════════════════
+// v14.77.0: INSTAGRAM REELS. Reels.gs (a file next to Code.gs) reads your posts once a day through Instagram's
+// official API and keeps them in the Reels sheet (id, caption, link, time). The app reads that sheet and:
+//   sure numbers ("Article 342", "Articles 342, 343 and 344", "Art. 7 & 12", "Product Name: 342") fill a product's
+//   reel date when it is blank, and its reel link;
+//   other 1 to 3 digit numbers that are product numbers (not phone, price, hashtag, measure) wait in Reels to check;
+//   a reel with no number also waits there, to pick a product or skip.
+// Decisions are kept in the ReelChecks sheet so every phone agrees. Video files are never copied.
+// ═══════════════════════════════════════════════════════════════════════
+let reelPosts=_vcList('vc_reels'),reelChecks=_vcList('vc_reel_checks');
+VCX.reel={sheet:'Reels',ls:'vc_reels',get:()=>reelPosts,set:v=>{reelPosts=v;}};
+VCX.reelx={sheet:'ReelChecks',ls:'vc_reel_checks',get:()=>reelChecks,set:v=>{reelChecks=v;}};
+_VC_NUM.reel=[];_VC_DATE.reel=[];_VC_NUM.reelx=[];_VC_DATE.reelx=[];
+const REEL_UNITS='m|mtr|mtrs|meter|meters|metre|metres|cm|mm|inch|inches|pcs?|pieces?|pc|%|x|days?|hrs?|hours?|years?|yrs?|kg|gm?|ml';
+function _reelNums(s){return(String(s).match(/\d{1,3}/g)||[]).map(Number);}
+function _reelUniq(a){return a.filter((x,i)=>x>0&&a.indexOf(x)===i);}
+function _reelInStock(n){return inventory.some(p=>parseInt(p.prodNo)===n);}
+function reelParse(caption){
+  const t=String(caption==null?'':caption).slice(0,5000);
+  const sure=[];const re=/\b(?:articles?|art\.?|product\s*name)\s*[:#.\-]*\s*(\d{1,3}(?:\s*(?:,|&|\band\b|\s)\s*\d{1,3})*)(?!\d)/gi;
+  let m;while((m=re.exec(t)))sure.push(..._reelNums(m[1]));
+  let rest=t.replace(/#[\p{L}\p{N}_]+/gu,' ').replace(/(?:₹|\brs\.?|\binr)\s*[\d,]+(?:\.\d+)?/gi,' ').replace(/\+?\d[\d\s\-]{7,}\d/g,' ')
+    .replace(/\b\d{1,2}[:.]\d{2}\b/g,' ').replace(/\d+[.,]\d+/g,' ');
+  const maybe=[];const mr=new RegExp('(?<![\\d.,])\\b(\\d{1,3})\\b(?![.,]?\\d)(?!\\s*(?:'+REEL_UNITS+')\\b)','gi');
+  while((m=mr.exec(rest))){const n=parseInt(m[1],10);if(_reelInStock(n))maybe.push(n);}
+  return{sure:_reelUniq(sure),maybe:_reelUniq(maybe)};
+}
+function _reelUrl(u){const s=String(u==null?'':u).trim();return s.length<300&&/^https:\/\/(?:www\.)?instagram\.com\/[A-Za-z0-9_\-\/?=&.]+$/.test(s)?s:'';}
+function _reelDay(v){ // the India date of a post
+  let s=String(v==null?'':v).trim().replace(/([+-]\d{2})(\d{2})$/,'$1:$2');
+  const t=Date.parse(s);if(!isFinite(t))return'';
+  const d=new Date(t+19800000),z=n=>String(n).padStart(2,'0');
+  return d.getUTCFullYear()+'-'+z(d.getUTCMonth()+1)+'-'+z(d.getUTCDate());
+}
+function _reelDone(id){return reelChecks.some(x=>String(x.id)===String(id));}
+// Fills blank reel dates and links. Returns the product numbers changed.
+function _reelApply(nums,post){
+  const day=_reelDay(post.createdAt),url=_reelUrl(post.permalink),now=new Date().toISOString(),changed=[];
+  nums.forEach(n=>{
+    const p=inventory.find(x=>parseInt(x.prodNo)===n);if(!p)return;
+    let ch=false;
+    if(!p.dateReel&&day){p.dateReel=day;ch=true;}
+    if(!p.reelUrl&&url){p.reelUrl=url;ch=true;}
+    if(ch){p.updatedAt=now;changed.push(p);}
+  });
+  if(changed.length){saveStk();changed.forEach(p=>gsWriteConfirmed(SHEETS.inventory,flattenProduct(p)).then(ok=>{if(!ok)console.warn('reel date for #'+p.prodNo+' will sync later');}));}
+  return changed.map(p=>p.prodNo);
+}
+function _reelMark(id,status,nums){vcxStore('reelx',{id:String(id),status,prodNos:(nums||[]).join(','),updatedAt:new Date().toISOString()});}
+function vcReelScan(){
+  let n=0;
+  reelPosts.forEach(post=>{
+    if(!post||!post.id||_reelDone(post.id))return;
+    const sure=reelParse(post.caption).sure.filter(_reelInStock);
+    if(!sure.length)return;
+    _reelApply(sure,post);_reelMark(post.id,'auto',sure);n++;
+  });
+  if(n)vcxPush();
+  return n;
+}
+function vcReelChecks(){
+  return reelPosts.filter(p=>p&&p.id&&!_reelDone(p.id)).map(p=>({id:String(p.id),caption:String(p.caption||''),url:_reelUrl(p.permalink),date:_reelDay(p.createdAt),maybe:reelParse(p.caption).maybe}))
+    .sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+}
+function vcReelSave(id,numsText){
+  const post=reelPosts.find(p=>String(p.id)===String(id));if(!post)return;
+  let nums;
+  if(numsText!==undefined)nums=_reelNums(numsText);
+  else{
+    const box=document.querySelector('[data-reel="'+CSS.escape(String(id))+'"]');if(!box)return;
+    nums=[...box.querySelectorAll('input[type=checkbox]:checked')].map(b=>parseInt(b.value,10)).concat(_reelNums(box.querySelector('input[type=text]')?.value||''));
   }
+  nums=_reelUniq(nums).filter(_reelInStock);
+  if(!nums.length){toast('⚠️ Tick or type a product number that is in Inventory');return;}
+  _reelApply(nums,post);_reelMark(post.id,'done',nums);vcxPush();
+  toast('✅ Reel date saved for #'+nums.join(', #'));vcReelRender();
+}
+function vcReelSkip(id){if(!reelPosts.some(p=>String(p.id)===String(id)))return;_reelMark(id,'skipped',[]);vcxPush();vcReelRender();}
+function buildReelCheckPage(){return'<div id="vc-reel-page"></div>';}
+function vcReelRender(){
+  try{vcReelDash();}catch(e){}
+  const el=document.getElementById('vc-reel-page');if(!el)return;
+  const l=vcReelChecks();
+  const row=r=>'<div class="list-row" data-reel="'+esc(r.id)+'" style="flex-direction:column;align-items:stretch;gap:8px;">'
+    +'<div class="list-sub">'+esc(r.date?fmtDate(r.date):'')+(r.url?' · <a href="'+esc(r.url)+'" target="_blank" rel="noopener noreferrer">▶ Open reel</a>':'')+'</div>'
+    +'<div style="font-size:13px;line-height:1.45;white-space:pre-wrap;word-break:break-word;max-height:7.5em;overflow:hidden;">'+esc(r.caption.slice(0,400))+'</div>'
+    +'<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">'+(r.maybe.length?r.maybe.map(n=>'<label style="display:flex;gap:6px;align-items:center;font-size:14px;"><input type="checkbox" value="'+n+'" checked style="width:20px;height:20px;"/>#'+n+'</label>').join(''):'<span class="list-sub">No product number found.</span>')
+    +'<input type="text" inputmode="numeric" placeholder="Other no(s)." maxlength="40" style="width:120px;flex:0 0 120px;"/></div>'
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-p btn-sm" data-id="'+esc(r.id)+'" onclick="vcReelSave(this.dataset.id)">Save</button><button class="btn btn-o btn-sm" data-id="'+esc(r.id)+'" onclick="vcReelSkip(this.dataset.id)">Not a product reel</button></div></div>';
+  el.innerHTML='<div class="card"><div class="card-title">🎬 Reels to check'+(l.length?' ('+l.length+')':'')+'</div>'
+    +(l.length?l.map(row).join(''):'<div class="list-sub" style="padding:6px 0;">Nothing to check. Reels with "Article 342" in the caption are filled in by themselves.</div>')+'</div>'
+    +'<div class="card"><div class="card-title">For every new caption</div><div style="font-size:13px;line-height:1.5;">Add this to your ChatGPT instructions so each reel is matched by itself:</div><div style="font-size:13px;background:#F2F2F7;border-radius:8px;padding:8px 10px;margin-top:6px;">Always end the description with a separate line: Article: followed by the product number(s), separated by commas, for example Article: 342, 343.</div></div>';
+}
+function vcReelDash(){
+  const c=document.getElementById('dash-reels');if(!c)return;
+  const n=vcReelChecks().length;
+  c.innerHTML=n?'<div class="list-row" style="cursor:pointer;" onclick="showSubPage(\'reelcheck\')"><div><div class="list-main">🎬 '+n+' reel'+(n>1?'s':'')+' to check</div><div class="list-sub">Pick the product shown, or skip</div></div><span class="ui-chev" aria-hidden="true">›</span></div>':'';
+  c.style.display=n?'block':'none';
+}
+(function vcReelInit(){
+  const pull=window.vcxPull;
+  window.vcxPull=async function(){const r=await pull.apply(this,arguments);try{vcReelScan();vcReelRender();}catch(e){console.warn('reels',e);}return r;};
+  const rd=window.renderDashboard;
+  window.renderDashboard=function(){const r=rd.apply(this,arguments);try{vcReelDash();}catch(e){}return r;};
+  const ssp=window.showSubPage;
+  window.showSubPage=function(id){const r=ssp.apply(this,arguments);if(id==='reelcheck'){try{vcReelRender();}catch(e){console.warn(e);}}return r;};
+  try{vcReelScan();vcReelDash();}catch(e){console.warn('reels',e);}
 })();
 </script>
 <!-- v14.63.2: barcode reader for the iPhone scanner, built in so nothing is downloaded. Run only when the scanner opens (see _ensureBarcodeDetector). -->
