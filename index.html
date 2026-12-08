@@ -3,10 +3,17 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.77.0
+APP: Vismaad Creations v14.78.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 08-Dec-2026 - v14.77.0: PRINTING FROM THE PHONE (LAPTOP NIGHT PRINTING REMOVED), SALES BOOK ONE DATE PER PAGE WITHOUT "REPRINT", PAYMENTS IN PARTS, BILL PDF OFFERED AFTER SAVING, INSTAGRAM REELS. No Code.gs change. New Reels.gs (second file in the Apps Script project). NightPrint.gs is no longer used. Upload index.html only.
+LAST_CHANGE: 08-Dec-2026 - v14.78.0: BUG FIX: IPHONE SYNC STUCK ON YELLOW ("SYNCING…" / "PARTIAL SYNC"). No Code.gs change. Upload index.html only.
+Cause: on 07-Dec the sheet did not confirm 45 changes from the iPhone. On a partial sync the sync clock did not move, so every change since the last fully clean sync (03-Dec) was sent again on every sync, sent one batch after another with waits of up to two minutes each; the pile grew daily, iPhone cut the sync off when the app went to the background, and a tap on Sync Now did nothing while it was stuck. The batch size limit counted letters, not the length of the web address (a quote, bracket or Gurmukhi letter takes 3 to 9 characters there), so big records could be refused every time.
+(Y1) RETRY LIST. Each record the sheet does not confirm goes on a retry list (vc_sync_pending) and only those are sent again; the sync clock moves on. Confirmed records are never re-sent. A failed batch is retried one record at a time, so one bad record cannot hold back the others.
+(Y2) REAL SIZE. Batches are sized by the encoded web address (GS_URL_DATA_MAX 8000). A record too big for an address is sent by POST (gsWritePost, text/plain, sign-in token in the body, not the address); if POST does not confirm, the old way is still tried.
+(Y3) TIME LIMIT. A sync stops cleanly after 3 minutes, or when the app comes back after 5+ seconds in the background (then a fresh sync starts). What was not confirmed stays on the retry list. Sync Now on a sync past the limit restarts it; otherwise it says "Sync is already running".
+(Y4) PROGRESS. The header shows "Syncing… n/total" while uploading. More → Google Sheets Sync shows "Uploading n of total" and "Waiting to upload (n)" with the bills / products still waiting. "Last full sync" is kept in vc_last_full_sync.
+TESTS: test_sync_v778.js (16: integration in a real browser with a fake sheet, phone and laptop sizes, plus unit). Earlier test files unchanged.
+PREV_CHANGE: 08-Dec-2026 - v14.77.0: PRINTING FROM THE PHONE (LAPTOP NIGHT PRINTING REMOVED), SALES BOOK ONE DATE PER PAGE WITHOUT "REPRINT", PAYMENTS IN PARTS, BILL PDF OFFERED AFTER SAVING, INSTAGRAM REELS. No Code.gs change. New Reels.gs (second file in the Apps Script project). NightPrint.gs is no longer used. Upload index.html only.
 (W1) WAITING TO PRINT. Home card and More → Waiting to print: labels with details (post or courier orders with an address, not fully dropship), Triplicate copy of new active Tax Invoices, new Sales Book entries, Sales Book pages to print again. One button per batch; printing starts inside the tap (iPhone needs that). New = after INV/2026-27/063. Prints by hand elsewhere still count. "Did it print properly?" Yes / No (No sends ticked items back). index.html#print opens the list (iPhone Shortcut, steps on the page). Laptop parts removed: night-printer window, task file, ?autoprint link.
 (W2) SALES BOOK. No "Reprint" mark: a page printed again is identical. One date per page (a long day continues on the next page; the next date starts a new page); the page date sits at the top; footer keeps the signature line only. "Print the whole book again" prints every entry from page 1 in this layout; on Yes the old page records are first copied to the SalesBookV1 sheet (nothing deleted), and if that copy fails nothing changes.
 (W3) PAYMENTS IN PARTS. A sale stays in Waiting with "₹x received in n payments" until the parts reach the price (₹10 leeway). "+ Payment" adds a part by hand (UPI from another account, Google Pay Business, cash, bank transfer, other; date; optional reference) with key M<digits>; "Bill now" bills with a part paid. A bank payment can be linked to a bill already made (Link menu), which adds its UPI reference to the bill. Part-paid bills card with "+ Payment" and "+ Payment for a bill". Only real UPI references go on bills and in the Sales Book. Hand-added parts can be removed from the row menu.
@@ -4386,6 +4393,14 @@ function gsWrite(sheet,data){
 // Confirmed write via JSONP — waits for acknowledgement, returns promise
 function gsWriteConfirmed(sheet,data,_retry){
   // Tries once; on timeout retries once more before resolving false
+  // v14.78.0: a record too long for a web address goes by POST first (no length limit); if POST
+  // does not confirm, the old way is still tried, so nothing that worked before can stop working.
+  if(!_retry&&encodeURIComponent(makePayload(flattenForSheet(data))).length>GS_URL_DATA_MAX){
+    return gsWritePost(sheet,data).then(ok=>ok?true:_gsWriteConfirmedGet(sheet,data,false));
+  }
+  return _gsWriteConfirmedGet(sheet,data,_retry);
+}
+function _gsWriteConfirmedGet(sheet,data,_retry){
   return new Promise(function(resolve){
     const flat=flattenForSheet(data);
     const payload=makePayload(flat);
@@ -4397,7 +4412,7 @@ function gsWriteConfirmed(sheet,data,_retry){
       if(!_retry){
         // First timeout — wait 2s then try once more
         setTimeout(function(){
-          gsWriteConfirmed(sheet,data,true).then(resolve);
+          _gsWriteConfirmedGet(sheet,data,true).then(resolve);
         },2000);
       }else{
         resolve(false); // second attempt also timed out
@@ -4412,13 +4427,118 @@ function gsWriteConfirmed(sheet,data,_retry){
     s.onerror=function(){
       clearTimeout(timer);delete window[cb];
       if(!_retry){
-        setTimeout(function(){gsWriteConfirmed(sheet,data,true).then(resolve);},2000);
+        setTimeout(function(){_gsWriteConfirmedGet(sheet,data,true).then(resolve);},2000);
       }else{resolve(false);}
     };
     s.src=url;
     document.head.appendChild(s);
   });
 }
+
+// ── v14.78.0 SYNC HELPERS ────────────────────────────────────────────────────
+// Longest encoded data part of a GET write. Bigger records go by POST (gsWritePost).
+const GS_URL_DATA_MAX=8000;
+// POST write: the record travels in the body, so its size does not matter. text/plain keeps it a
+// "simple" request (no CORS preflight, which Apps Script cannot answer). The sign-in token goes in
+// the body, never in the address. Resolves true only when the sheet confirms.
+function gsWritePost(sheet,data){
+  let body;
+  try{body=JSON.stringify({action:'write',sheet:sheet,data:JSON.parse(makePayload(flattenForSheet(data))),t:vcAuthToken()});}
+  catch(e){return Promise.resolve(false);}
+  const ctl=typeof AbortController!=='undefined'?new AbortController():null;
+  const timer=setTimeout(()=>{try{ctl&&ctl.abort();}catch(_){}},30000);
+  return fetch(SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:body,redirect:'follow',signal:ctl?ctl.signal:undefined})
+    .then(r=>r.ok?r.json():null)
+    .then(res=>{clearTimeout(timer);if(!res||vcAuthCheck(res))return false;return !res.error&&res.ok!==false;})
+    .catch(()=>{clearTimeout(timer);return false;});
+}
+// The running sync. aborted is set when it runs past the time limit or the app was in the background;
+// every network wait inside the sync gives up at once, and the records not yet confirmed are retried.
+let _syncRun=null,_syncProgress=null,_syncHiddenAt=0;
+function _syncMaxMs(){const v=Number(window.VC_SYNC_MAX_MS);return v>0?v:180000;}
+function _syncBgMs(){const v=Number(window.VC_SYNC_BG_MS);return v>0?v:5000;}
+function _syncAbortNow(reason){
+  const r=_syncRun;if(!r||r.aborted)return;
+  r.aborted=true;r.reason=reason||'it was stopped';
+  console.warn('Sync stopped:',r.reason);
+  const w=r.waiters;r.waiters=[];w.forEach(f=>{try{f();}catch(_){}});
+}
+function _syncCheck(){if(_syncRun&&_syncRun.aborted)throw new Error('Sync stopped because '+_syncRun.reason);}
+// Races a network promise against the sync being stopped (rejects then).
+function _syncAbortable(p){
+  const r=_syncRun;if(!r)return p;
+  if(r.aborted)return Promise.reject(new Error('Sync stopped because '+r.reason));
+  return new Promise((res,rej)=>{
+    let done=false;
+    r.waiters.push(()=>{if(!done){done=true;rej(new Error('Sync stopped because '+r.reason));}});
+    p.then(v=>{if(!done){done=true;res(v);}},e=>{if(!done){done=true;rej(e);}});
+  });
+}
+function _syncProgressSet(done,total){
+  _syncProgress={done:done,total:total};
+  if(!syncing)return;
+  const txt='Syncing… '+done+'/'+total;
+  ['sync-label','sub-sync-label'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=txt;});
+  try{renderSyncInfo();}catch(_){}
+}
+// Retry list: [{s:sheet,k:key,l:label}] of records the sheet did not confirm.
+const _SYNC_PENDING_MAP={Invoices:'inv',Inventory:'stk',Purchases:'pur',Suppliers:'sup',Bills:'bil',SupplierTxns:'stx',CreditNotes:'cn',Tracking:'trk',Settings:'set'};
+function _syncPendingGet(){
+  let a;try{a=JSON.parse(localStorage.getItem('vc_sync_pending')||'[]');}catch(e){a=[];}
+  if(!Array.isArray(a))return [];
+  const seen=new Set(),out=[];
+  for(const x of a){
+    if(!x||typeof x!=='object'||typeof x.s!=='string'||!_SYNC_PENDING_MAP[x.s])continue;
+    if(typeof x.k!=='string'&&typeof x.k!=='number')continue;
+    const k=String(x.k);const id=x.s+'\u0000'+k;
+    if(seen.has(id))continue;seen.add(id);
+    out.push({s:x.s,k:k,l:typeof x.l==='string'?x.l.slice(0,120):''});
+    if(out.length>=5000)break;
+  }
+  return out;
+}
+function _syncPendingLabel(sheet,d){
+  d=d||{};
+  if(sheet==='Invoices')return 'Bill '+(d.invNo||d.id||'');
+  if(sheet==='Inventory')return 'Product '+(d.prodNo||'')+(d.name?' · '+d.name:'');
+  if(sheet==='Bills')return 'Supplier bill '+(d.billNo||d.id||'');
+  if(sheet==='Tracking')return 'Tracking '+(d.id||'');
+  if(sheet==='Settings')return 'Business settings';
+  if(sheet==='CreditNotes')return 'Credit note '+(d.cnNo||d.id||'');
+  return sheet+' '+(d.id||'');
+}
+function _syncPendingSet(failedJobs){
+  const out=[];
+  (failedJobs||[]).forEach(([sheet,d])=>{
+    if(!_SYNC_PENDING_MAP[sheet]||!d)return;
+    const k=sheet==='Inventory'?d.prodNo:d.id;
+    if(k===undefined||k===null||k==='')return;
+    out.push({s:sheet,k:String(k),l:String(_syncPendingLabel(sheet,d)).slice(0,120)});
+  });
+  lsSet('vc_sync_pending',out);
+}
+function _syncPendingIntoDirty(dirty){
+  const pend=_syncPendingGet();if(!pend.length)return;
+  const trkUp=new Set();
+  pend.forEach(x=>{
+    const set=_SYNC_PENDING_MAP[x.s];
+    if(set==='set'){dirty.set=true;return;}
+    if(set==='trk'){trkUp.add(x.k.trim().toUpperCase());return;}
+    dirty[set].add(x.k);
+  });
+  if(trkUp.size)Object.keys(trackingData).forEach(k=>{if(trkUp.has(String(k).trim().toUpperCase()))dirty.trk.add(String(k));});
+}
+// App back from the background while a sync was running: on iPhone its requests were cut off, so
+// stop it and start a fresh one. (A short look away keeps it running.)
+document.addEventListener('visibilitychange',function(){
+  if(document.visibilityState==='hidden'){_syncHiddenAt=Date.now();return;}
+  const away=_syncHiddenAt?Date.now()-_syncHiddenAt:0;_syncHiddenAt=0;
+  if(syncing&&_syncRun&&!_syncRun.aborted&&away>=_syncBgMs()){
+    _syncRun.restart=true;_syncAbortNow('the app was in the background');
+  }else if(!syncing&&away>=_syncBgMs()&&_syncPendingGet().length&&navigator.onLine!==false){
+    setTimeout(()=>{if(!syncing)syncAll();},1500);
+  }
+});
 
 // Batch confirmed writes with progress callback
 // v14.42.0: sends many records per request (Code.gs v5 action=writeBatch) instead of one request per
@@ -4441,12 +4561,18 @@ async function gsWriteBatch(sheet,records,onProgress){
 // one request, one lock, one sheet read, many rows. Packed to the same size cap a single write already
 // uses (makePayload, 7500 chars), so the request URL is no longer than before.
 let _batchUnsupported=false;
+// v14.78.0: measured as it travels (encoded in the web address). The limit used to count letters,
+// but a quote, bracket or Gurmukhi letter takes 3 to 9 characters in the address, so a batch "under
+// the limit" could be far too long and be refused. A record too big on its own travels alone and
+// gsWriteConfirmed sends it by POST.
 function _packBatchChunks(records){
-  const chunks=[];let cur=[],len=2;
+  const chunks=[];let cur=[],len=6;
   records.forEach(rec=>{
     const js=makePayload(flattenForSheet(rec));
-    if(cur.length&&(len+js.length+1>7500||cur.length>=40)){chunks.push(cur);cur=[];len=2;}
-    cur.push({rec,js});len+=js.length+1;
+    const el=encodeURIComponent(js).length;
+    if(cur.length&&(len+el+3>GS_URL_DATA_MAX||cur.length>=40)){chunks.push(cur);cur=[];len=6;}
+    cur.push({rec,js});len+=el+3;
+    if(el+6>GS_URL_DATA_MAX){chunks.push(cur);cur=[];len=6;}
   });
   if(cur.length)chunks.push(cur);
   return chunks;
@@ -4475,7 +4601,10 @@ function _gsWriteChunk(sheet,chunk){
       }
       if(res&&res.ok&&Array.isArray(res.results))return chunk.map((c,i)=>!!(res.results[i]&&res.results[i].ok));
       if(attempt<2)return new Promise(r=>setTimeout(r,2500)).then(()=>send(attempt+1));
-      return chunk.map(()=>false);
+      // v14.78.0: the batch failed twice — send its records one at a time, so one bad record
+      // cannot hold back the rest (unless the sync has been stopped)
+      if(_syncRun&&_syncRun.aborted)return chunk.map(()=>false);
+      return (async()=>{const out=[];for(const c of chunk){if(_syncRun&&_syncRun.aborted){out.push(false);continue;}out.push(await gsWriteConfirmed(sheet,c.rec));}return out;})();
     });
   };
   return send(1);
@@ -4631,22 +4760,34 @@ function parseInvoiceRow(r){
 
 async function syncAll(manual){
   if(!vcAuthToken()){vcAuthShow();return;} // v14.49.0
-  if(syncing)return;syncing=true;setSyncStatus('busy');
+  if(syncing){
+    // v14.78.0: a tap on a sync that has run past the time limit stops it and starts a fresh one
+    // (a tap used to do nothing at all while an old sync was stuck)
+    if(manual===true&&_syncRun&&Date.now()-_syncRun.startedAt>_syncMaxMs()){
+      _syncAbortNow('it was restarted');
+      for(let i=0;i<40&&syncing;i++)await new Promise(r=>setTimeout(r,125));
+    }
+    if(syncing){if(manual===true)toast('⏳ Sync is already running…',2500);return;}
+  }
+  syncing=true;setSyncStatus('busy');
   const _syncStart=Date.now(); // v14.25.0 C1: edits made DURING sync stay newer than lastSyncTime and push next cycle
   if(_autoSyncTimer){clearTimeout(_autoSyncTimer);_autoSyncTimer=null;}
+  const _run=_syncRun={startedAt:_syncStart,aborted:false,reason:'',waiters:[]}; // v14.78.0
+  _run.timer=setTimeout(()=>_syncAbortNow('it took too long (over '+Math.round(_syncMaxMs()/60000)+' min)'),_syncMaxMs());
+  _syncProgress=null;
   let _stage='starting';
   try{
     const cleared=lsGet('vc_inv_cleared',null)==='1';
     // v14.26.0: single readAll round-trip for all sheets; per-sheet fallback keeps old Apps Script working
     let _bulk=null;
     _stage='reading sheets'; // v14.37.0: recorded with any failure so the error says WHERE it broke
-    try{_bulk=await gsReadAll();}catch(e){
+    try{_bulk=await _syncAbortable(gsReadAll());}catch(e){
       // v14.37.0: one retry before falling back — a single slow response on a weak connection used to
       // drop straight into 12 sequential per-sheet reads, each able to time out and fail the whole sync
       console.warn('readAll failed, retrying once:',e.message);
       await new Promise(r=>setTimeout(r,1500));
       if(!vcAuthToken())throw new Error('Sign-in required'); // v14.49.0
-      try{_bulk=await gsReadAll();}catch(e2){console.warn('readAll unavailable — per-sheet fallback:',e2.message);}
+      _syncCheck();try{_bulk=await _syncAbortable(gsReadAll());}catch(e2){_syncCheck();console.warn('readAll unavailable — per-sheet fallback:',e2.message);}
     }
     if(!vcAuthToken())throw new Error('Sign-in required'); // v14.49.0
     // v14.37.0: snapshot what THIS device changed since the last confirmed sync, BEFORE the merge.
@@ -4665,8 +4806,9 @@ async function syncAll(manual){
       trk:new Set(Object.entries(trackingData).filter(([,td])=>_isDirty(td.updatedAt)).map(([k])=>String(k))),
       set:_isDirty(S.updatedAt)
     };
+    _syncPendingIntoDirty(_dirty); // v14.78.0: changes the sheet did not confirm last time are sent again
     let _pushFailed=0;
-    const rd=(sheet)=>_bulk?Promise.resolve(_bulk[sheet]||[]):gsRead(sheet);
+    const rd=(sheet)=>_bulk?Promise.resolve(_bulk[sheet]||[]):_syncAbortable(gsRead(sheet)); // v14.78.0: abortable
     // v14.25.0 H1: cross-device deletion propagation via DeletedIds sheet.
     // Tombstones were localStorage-only — an invoice deleted on one device stayed
     // visible on every other device forever. Now tombstones sync both ways.
@@ -5143,7 +5285,7 @@ async function syncAll(manual){
         // v14.65.1: split into rows under the write limit (max 20); rows used before are rewritten (emptied) so nothing stale stays
         const _psRows=psPackRows(lsGet('vc_review_popup_seen',[]),lsGet('vc_review_skipped',{}),lsGet('vc_followup_shown_date','')||'',nowIso,lsGet('vc_popup_state_rows',1));
         let _psOk=true;
-        for(const r of _psRows){if(!(await gsWriteConfirmed('PopupState',r)))_psOk=false;}
+        for(const r of _psRows){if(!(await _syncAbortable(gsWriteConfirmed('PopupState',r))))_psOk=false;}
         if(_psRows.length>lsGet('vc_popup_state_rows',1))lsSet('vc_popup_state_rows',_psRows.length);
         if(_psOk){ // a failed row is sent again on the next sync
           lsSet('vc_popup_state_pushed',_psSnap);
@@ -5178,16 +5320,22 @@ async function syncAll(manual){
     // v14.39.1: prompts may fire only once this session has seen the sheet's settings and message
     // history. Set before the uploads so a long first upload does not hold the prompts back.
     if(_msgReadOk&&_psReadOk)_sessionSheetRead=true;
-    _pushFailed+=await _pushConfirmedPool(_jobs,3);
+    // v14.78.0: each record that did not confirm goes on a retry list (vc_sync_pending) and the sync
+    // clock moves on. It used to stay put, so every change since the last fully clean sync was sent
+    // again on every sync; the pile grew daily until a sync could no longer finish on the phone.
+    const _failedJobs=[];
+    _pushFailed+=await _pushConfirmedPool(_jobs,3,_failedJobs,true);
+    _syncPendingSet(_failedJobs);
+    lsSet('vc_last_sync_time',_syncStart);
 
     try{localStorage.removeItem('vc_inv_cleared');}catch(e){};
     if(_pushFailed===0){
-      lsSet('vc_last_sync_time',_syncStart);
+      lsSet('vc_last_full_sync',_syncStart);
       lsSet('vc_last_sync_error',null);
       setSyncStatus('ok');
     }else{
-      // Sync clock deliberately NOT advanced — the unconfirmed records stay "dirty" and are retried next cycle
-      lsSet('vc_last_sync_error',{at:new Date().toISOString(),stage:'uploading changes',msg:_pushFailed+' record(s) not confirmed by the sheet — will retry'});
+      const _why=_run.aborted?'sync stopped because '+_run.reason+'. ':'';
+      lsSet('vc_last_sync_error',{at:new Date().toISOString(),stage:'uploading changes',msg:_why+_pushFailed+' record(s) not confirmed by the sheet — will retry'});
       setSyncStatus('warn');
       toast('⚠️ Partial sync — '+_pushFailed+' change(s) not uploaded yet, will retry automatically',5000);
       setTimeout(scheduleAutoSync,200); // after finally{} clears `syncing`, or scheduleAutoSync would no-op
@@ -5223,7 +5371,12 @@ async function syncAll(manual){
     lsSet('vc_last_sync_error',{at:new Date().toISOString(),stage:_stage,msg:msg});
     try{renderSyncInfo();}catch(_){}
     toast('⚠️ Sync failed while '+_stage+': '+msg,6000);
-  }finally{syncing=false;}
+  }finally{
+    clearTimeout(_run.timer);_syncProgress=null;
+    if(_syncRun===_run)_syncRun=null;
+    syncing=false;
+    if(_run.restart){_run.restart=false;setTimeout(()=>{if(!syncing)syncAll();},300);} // v14.78.0: came back from background
+  }
 }
 
 // ═══════════════════════════════════════════
@@ -9971,8 +10124,16 @@ function renderSyncInfo(){
     <div class="settings-row"><span class="settings-lbl">Purchases</span><span class="settings-val">${purchases.length}</span></div>
     <div class="settings-row"><span class="settings-lbl">Sheet ID</span><span class="settings-val" style="font-size:10px;">1-D3qG3DR1H2Gj0wnnXgUl8xPvZYu6JqVBfNqGIsderY</span></div>`
     +(()=>{ // v14.37.0: last sync problem, so a device that keeps failing can say exactly where and why
-      const ls=lsGet('vc_last_sync_time',0);
-      const last=ls?'<div class="settings-row"><span class="settings-lbl">Last full sync</span><span class="settings-val">'+esc(_fmtDT(ls))+'</span></div>':'';
+      const ls=lsGet('vc_last_full_sync',0)||lsGet('vc_last_sync_time',0); // v14.78.0: the sync clock now moves on a partial sync too
+      let last=ls?'<div class="settings-row"><span class="settings-lbl">Last full sync</span><span class="settings-val">'+esc(_fmtDT(ls))+'</span></div>':'';
+      if(syncing&&_syncProgress)last+='<div class="settings-row"><span class="settings-lbl">Uploading</span><span class="settings-val">'+_syncProgress.done+' of '+_syncProgress.total+'</span></div>';
+      const pend=_syncPendingGet();
+      if(pend.length){
+        last+='<div style="margin-top:8px;padding:10px 12px;background:var(--fill,#f2f2f7);border-radius:8px;font-size:12px;line-height:1.5;word-break:break-word;">'
+          +'<strong>Waiting to upload ('+pend.length+')</strong> · sent again on the next sync<br/>'
+          +pend.slice(0,10).map(x=>esc(x.l||(x.s+' '+x.k))).join('<br/>')
+          +(pend.length>10?'<br/>…and '+(pend.length-10)+' more':'')+'</div>';
+      }
       const er=lsGet('vc_last_sync_error',null);
       if(!er)return last;
       return last+'<div style="margin-top:8px;padding:10px 12px;background:#fdecea;border-radius:8px;font-size:12px;line-height:1.5;color:#7b241c;word-break:break-word;">'
@@ -16440,15 +16601,25 @@ function updateVariantQty(variantId, val) {
 // v14.42.0: jobs are grouped by sheet and sent as batches, one request at a time (the sheet only ever
 // writes one at a time, so parallel requests just waited in its queue and timed out). `limit` is kept
 // for the existing callers and no longer used.
-async function _pushConfirmedPool(jobs,limit){
+// v14.78.0: failedOut (optional array) receives [sheet,record] for each record not confirmed;
+// showProgress updates "Syncing… n/total". Records left when the sync is stopped count as not confirmed.
+async function _pushConfirmedPool(jobs,limit,failedOut,showProgress){
   if(!jobs.length)return 0;
-  let failed=0;
+  let failed=0,done=0;
+  const total=jobs.length;
   const bySheet=new Map();
   jobs.forEach(([sheet,data])=>{if(!bySheet.has(sheet))bySheet.set(sheet,[]);bySheet.get(sheet).push(data);});
+  if(showProgress)_syncProgressSet(0,total);
   for(const [sheet,recs] of bySheet){
     for(const ch of _packBatchChunks(recs)){
-      const res=await _gsWriteChunk(sheet,ch);
-      res.forEach((ok,i)=>{if(!ok){failed++;const d=ch[i].rec;console.warn('Upload not confirmed:',sheet,d&&(d.id||d.prodNo));}});
+      let res;
+      if(_syncRun&&_syncRun.aborted)res=ch.map(()=>false);
+      else res=await _syncAbortable(_gsWriteChunk(sheet,ch)).catch(()=>ch.map(()=>false));
+      res.forEach((ok,i)=>{
+        done++;
+        if(!ok){failed++;const d=ch[i].rec;if(failedOut)failedOut.push([sheet,d]);console.warn('Upload not confirmed:',sheet,d&&(d.id||d.prodNo));}
+      });
+      if(showProgress)_syncProgressSet(done,total);
     }
   }
   return failed;
