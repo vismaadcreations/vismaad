@@ -3,10 +3,16 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.78.0
+APP: Vismaad Creations v14.78.1
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 08-Dec-2026 - v14.78.0: BUG FIX: IPHONE SYNC STUCK ON YELLOW ("SYNCING…" / "PARTIAL SYNC"). No Code.gs change. Upload index.html only.
+LAST_CHANGE: 08-Dec-2026 - v14.78.1: SYNC FIX 2: FAST CATCH-UP AFTER v14.78.0. No Code.gs change. Upload index.html only.
+Cause: the iPhone had ~484 bills dated after its old stuck sync clock (03-Dec), almost all already on the sheet. v14.78.0 stopped the sync when the app came back from another app, which put every record not yet sent on the retry list, and then sent all 484 again, one or two per request.
+(Z1) SKIP WHAT THE SHEET HAS. Before uploading, each changed or waiting record is checked against the sheet's copy read in the same sync (_syncSheetHas): same or newer time on the sheet (under one second counts as the same) = not sent. A time that cannot be read = sent.
+(Z2) A switch to another app no longer stops a running sync; the 3-minute limit still ends one that iPhone cut off. Back in the app with records waiting and no sync running, one starts.
+(Z3) "Last full sync" shows only a sync that fully finished ("Not yet" until then); before v14.78.0 the old clock still counts.
+TESTS: test_sync_v778.js now 19 (3 new, the background test changed to the new behaviour).
+PREV_CHANGE: 08-Dec-2026 - v14.78.0: BUG FIX: IPHONE SYNC STUCK ON YELLOW ("SYNCING…" / "PARTIAL SYNC"). No Code.gs change. Upload index.html only.
 Cause: on 07-Dec the sheet did not confirm 45 changes from the iPhone. On a partial sync the sync clock did not move, so every change since the last fully clean sync (03-Dec) was sent again on every sync, sent one batch after another with waits of up to two minutes each; the pile grew daily, iPhone cut the sync off when the app went to the background, and a tap on Sync Now did nothing while it was stuck. The batch size limit counted letters, not the length of the web address (a quote, bracket or Gurmukhi letter takes 3 to 9 characters there), so big records could be refused every time.
 (Y1) RETRY LIST. Each record the sheet does not confirm goes on a retry list (vc_sync_pending) and only those are sent again; the sync clock moves on. Confirmed records are never re-sent. A failed batch is retried one record at a time, so one bad record cannot hold back the others.
 (Y2) REAL SIZE. Batches are sized by the encoded web address (GS_URL_DATA_MAX 8000). A record too big for an address is sent by POST (gsWritePost, text/plain, sign-in token in the body, not the address); if POST does not confirm, the old way is still tried.
@@ -4528,17 +4534,35 @@ function _syncPendingIntoDirty(dirty){
   });
   if(trkUp.size)Object.keys(trackingData).forEach(k=>{if(trkUp.has(String(k).trim().toUpperCase()))dirty.trk.add(String(k));});
 }
-// App back from the background while a sync was running: on iPhone its requests were cut off, so
-// stop it and start a fresh one. (A short look away keeps it running.)
+// v14.78.1: switching to another app no longer stops a running sync (v14.78.0 did, which put every
+// record not yet sent on the retry list). A sync cut off by iPhone is still ended by the time limit.
+// Back in the app with records waiting and no sync running: start one.
 document.addEventListener('visibilitychange',function(){
   if(document.visibilityState==='hidden'){_syncHiddenAt=Date.now();return;}
   const away=_syncHiddenAt?Date.now()-_syncHiddenAt:0;_syncHiddenAt=0;
-  if(syncing&&_syncRun&&!_syncRun.aborted&&away>=_syncBgMs()){
-    _syncRun.restart=true;_syncAbortNow('the app was in the background');
-  }else if(!syncing&&away>=_syncBgMs()&&_syncPendingGet().length&&navigator.onLine!==false){
+  if(!syncing&&away>=_syncBgMs()&&_syncPendingGet().length&&navigator.onLine!==false){
     setTimeout(()=>{if(!syncing)syncAll();},1500);
   }
 });
+// v14.78.1: true when the sheet's row for this key carries the same or a newer time than ours
+// (a gap under one second counts as the same: the sheet can drop milliseconds). A time that cannot
+// be read on either side means "not sure", so the record is sent.
+function _syncSheetHas(remRows,sheet,kf,key,localTs){
+  const rows=remRows&&remRows[sheet];
+  if(!Array.isArray(rows)||key===undefined||key===null||!localTs)return false;
+  const lt=new Date(localTs).getTime();if(!isFinite(lt)||lt<=0)return false;
+  if(!remRows.__idx)remRows.__idx={};
+  let idx=remRows.__idx[sheet+'|'+kf];
+  if(!idx){
+    idx=new Map();
+    const tf=sheet===SHEETS.invoices?'invUpdatedAt':'updatedAt';
+    rows.forEach(r=>{if(!r)return;const k=String(r[kf]===undefined?'':r[kf]).trim();if(!k)return;
+      const t=new Date(r[tf]).getTime();if(!isFinite(t))return;if(!idx.has(k)||t>idx.get(k))idx.set(k,t);});
+    remRows.__idx[sheet+'|'+kf]=idx;
+  }
+  const rt=idx.get(String(key).trim());
+  return rt!==undefined&&rt>=lt-1000;
+}
 
 // Batch confirmed writes with progress callback
 // v14.42.0: sends many records per request (Code.gs v5 action=writeBatch) instead of one request per
@@ -4808,7 +4832,8 @@ async function syncAll(manual){
     };
     _syncPendingIntoDirty(_dirty); // v14.78.0: changes the sheet did not confirm last time are sent again
     let _pushFailed=0;
-    const rd=(sheet)=>_bulk?Promise.resolve(_bulk[sheet]||[]):_syncAbortable(gsRead(sheet)); // v14.78.0: abortable
+    const _remRows={}; // v14.78.1: what each sheet holds, to skip uploading what it already has
+    const rd=(sheet)=>(_bulk?Promise.resolve(_bulk[sheet]||[]):_syncAbortable(gsRead(sheet))).then(rows=>{_remRows[sheet]=rows;return rows;}); // v14.78.0: abortable
     // v14.25.0 H1: cross-device deletion propagation via DeletedIds sheet.
     // Tombstones were localStorage-only — an invoice deleted on one device stayed
     // visible on every other device forever. Now tombstones sync both ways.
@@ -5307,15 +5332,17 @@ async function syncAll(manual){
     // only moves forward when every one of them confirmed. Anything that failed is retried next cycle.
     _stage='uploading changes';
     const _jobs=[];
-    inventory.filter(p=>_dirty.stk.has(String(p.prodNo))).forEach(p=>_jobs.push([SHEETS.inventory,flattenProduct(p)]));
-    invoices.filter(i=>_dirty.inv.has(String(i.id))).forEach(i=>_jobs.push([SHEETS.invoices,flattenInvoice(i)]));
-    purchases.filter(x=>_dirty.pur.has(String(x.id))).forEach(x=>_jobs.push([SHEETS.purchases,x]));
-    suppliers.filter(x=>_dirty.sup.has(String(x.id))).forEach(x=>_jobs.push([SHEETS.suppliers,x]));
-    bills.filter(x=>_dirty.bil.has(String(x.id))).forEach(x=>_jobs.push([SHEETS.bills,{...x,payments:JSON.stringify(x.payments||[])}]));
-    supplierTxns.filter(x=>_dirty.stx.has(String(x.id))).forEach(x=>_jobs.push([SHEETS.supplierTxns,x]));
-    creditNotes.filter(x=>_dirty.cn.has(String(x.id))).forEach(x=>_jobs.push(['CreditNotes',x]));
-    Object.entries(trackingData).filter(([k])=>_dirty.trk.has(String(k))||_trkReconcile.has(String(k))).forEach(([k,td])=>_jobs.push([SHEETS.tracking,{id:String(k).trim().toUpperCase(),...td}]));
-    if(_dirty.set&&S.updatedAt)_jobs.push([SHEETS.settings,settingsForSheet()]); // v14.25.0 C2+H5: sanitized
+    // v14.78.1: a record the sheet already holds at the same or a newer time is not sent again
+    const _has=(sheet,kf,key,ts)=>_syncSheetHas(_remRows,sheet,kf,key,ts);
+    inventory.filter(p=>_dirty.stk.has(String(p.prodNo))&&!_has(SHEETS.inventory,'prodNo',p.prodNo,p.updatedAt)).forEach(p=>_jobs.push([SHEETS.inventory,flattenProduct(p)]));
+    invoices.filter(i=>_dirty.inv.has(String(i.id))&&!_has(SHEETS.invoices,'id',i.id,i.invUpdatedAt)).forEach(i=>_jobs.push([SHEETS.invoices,flattenInvoice(i)]));
+    purchases.filter(x=>_dirty.pur.has(String(x.id))&&!_has(SHEETS.purchases,'id',x.id,x.updatedAt)).forEach(x=>_jobs.push([SHEETS.purchases,x]));
+    suppliers.filter(x=>_dirty.sup.has(String(x.id))&&!_has(SHEETS.suppliers,'id',x.id,x.updatedAt)).forEach(x=>_jobs.push([SHEETS.suppliers,x]));
+    bills.filter(x=>_dirty.bil.has(String(x.id))&&!_has(SHEETS.bills,'id',x.id,x.updatedAt)).forEach(x=>_jobs.push([SHEETS.bills,{...x,payments:JSON.stringify(x.payments||[])}]));
+    supplierTxns.filter(x=>_dirty.stx.has(String(x.id))&&!_has(SHEETS.supplierTxns,'id',x.id,x.updatedAt)).forEach(x=>_jobs.push([SHEETS.supplierTxns,x]));
+    creditNotes.filter(x=>_dirty.cn.has(String(x.id))&&!_has('CreditNotes','id',x.id,x.updatedAt)).forEach(x=>_jobs.push(['CreditNotes',x]));
+    Object.entries(trackingData).filter(([k,td])=>(_dirty.trk.has(String(k))&&!_has(SHEETS.tracking,'id',String(k).trim().toUpperCase(),td&&td.updatedAt))||_trkReconcile.has(String(k))).forEach(([k,td])=>_jobs.push([SHEETS.tracking,{id:String(k).trim().toUpperCase(),...td}]));
+    if(_dirty.set&&S.updatedAt&&!_has(SHEETS.settings,'id','settings',S.updatedAt))_jobs.push([SHEETS.settings,settingsForSheet()]); // v14.25.0 C2+H5: sanitized
     _msgReconcile.forEach(j=>_jobs.push(j)); // v14.39.1
     // v14.39.1: prompts may fire only once this session has seen the sheet's settings and message
     // history. Set before the uploads so a long first upload does not hold the prompts back.
@@ -10124,8 +10151,11 @@ function renderSyncInfo(){
     <div class="settings-row"><span class="settings-lbl">Purchases</span><span class="settings-val">${purchases.length}</span></div>
     <div class="settings-row"><span class="settings-lbl">Sheet ID</span><span class="settings-val" style="font-size:10px;">1-D3qG3DR1H2Gj0wnnXgUl8xPvZYu6JqVBfNqGIsderY</span></div>`
     +(()=>{ // v14.37.0: last sync problem, so a device that keeps failing can say exactly where and why
-      const ls=lsGet('vc_last_full_sync',0)||lsGet('vc_last_sync_time',0); // v14.78.0: the sync clock now moves on a partial sync too
-      let last=ls?'<div class="settings-row"><span class="settings-lbl">Last full sync</span><span class="settings-val">'+esc(_fmtDT(ls))+'</span></div>':'';
+      // v14.78.1: only a sync that fully finished counts (the sync clock also moves on a partial sync).
+      // Before v14.78.0 there was no retry list and the clock only moved on a full sync, so it still counts there.
+      let _legacy=false;try{_legacy=localStorage.getItem('vc_sync_pending')===null;}catch(e){}
+      const ls=lsGet('vc_last_full_sync',0)||(_legacy?lsGet('vc_last_sync_time',0):0);
+      let last='<div class="settings-row"><span class="settings-lbl">Last full sync</span><span class="settings-val">'+(ls?esc(_fmtDT(ls)):'Not yet')+'</span></div>';
       if(syncing&&_syncProgress)last+='<div class="settings-row"><span class="settings-lbl">Uploading</span><span class="settings-val">'+_syncProgress.done+' of '+_syncProgress.total+'</span></div>';
       const pend=_syncPendingGet();
       if(pend.length){
