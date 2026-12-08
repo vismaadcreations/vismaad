@@ -3,10 +3,14 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.78.1
+APP: Vismaad Creations v14.79.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 08-Dec-2026 - v14.78.1: SYNC FIX 2: FAST CATCH-UP AFTER v14.78.0. No Code.gs change. Upload index.html only.
+LAST_CHANGE: 08-Dec-2026 - v14.79.0: BUG FIX: CANCEL DID NOTHING ON A PART-PAID SALE (WAITING FOR BANK). No Code.gs change. Upload index.html only.
+Cause: a sale with money already linked is never moved to Cancelled (so received money cannot vanish), and Cancel did not unlink it, so the sale stayed under Waiting for bank. Not caused by v14.78.x.
+(AA1) Cancel on a sale with part of the money in shows "₹x already received" and asks: "Cancel sale, keep ₹x (to bill)" (payments unlinked, shown under Received not billed), "Cancel sale and ₹x (refunded)" (payments to Not a sale, reason Refund), or Back. Parts added by hand keep their amount and mode. A sale with nothing received keeps the old Yes/No popup. Works for a sale already saved as cancelled (the stuck one). vcPayCancelDo, _payCancelPays.
+TESTS: test_cancel_v779.js (13: integration in a real browser with a fake sheet, phone and computer sizes, plus unit). test_sync_v778.js unchanged.
+PREV_CHANGE: 08-Dec-2026 - v14.78.1: SYNC FIX 2: FAST CATCH-UP AFTER v14.78.0. No Code.gs change. Upload index.html only.
 Cause: the iPhone had ~484 bills dated after its old stuck sync clock (03-Dec), almost all already on the sheet. v14.78.0 stopped the sync when the app came back from another app, which put every record not yet sent on the retry list, and then sent all 484 again, one or two per request.
 (Z1) SKIP WHAT THE SHEET HAS. Before uploading, each changed or waiting record is checked against the sheet's copy read in the same sync (_syncSheetHas): same or newer time on the sheet (under one second counts as the same) = not sent. A time that cannot be read = sent.
 (Z2) A switch to another app no longer stops a running sync; the 3-minute limit still ends one that iPhone cut off. Back in the app with records waiting and no sync running, one starts.
@@ -21275,7 +21279,35 @@ function vcPayOpenChat(id){
   if(!window.open('https://wa.me/'+payFullNumber(c.phone).slice(1),'_blank'))toast('⚠️ Allow pop-ups for this app and try again.',5000);
 }
 function vcPayCancelClaim(id){
-  showConfirmModal('Cancel this sale?','The customer has not paid and will not pay this amount. The QR amount stays blocked for 5 days so a late payment is not mistaken for another sale.',()=>{_paySetClaim(id,{status:'cancelled'});try{vcCpnScan();}catch(e){}vcxPush();vcPayRefresh();},null); // v14.67.0: a held coupon comes back
+  const c=_payClaim(id);if(!c)return;
+  const ps=_payCancelPays(c);
+  if(!ps.length){
+    showConfirmModal('Cancel this sale?','The customer has not paid and will not pay this amount. The QR amount stays blocked for 5 days so a late payment is not mistaken for another sale.',()=>{_paySetClaim(c.id,{status:'cancelled'});try{vcCpnScan();}catch(e){}vcxPush();vcPayRefresh();},null); // v14.67.0: a held coupon comes back
+    return;
+  }
+  // v14.79.0: part of the money already came in. Ask what happens to it.
+  const got=_payInr(Math.round(ps.reduce((s,p)=>s+p.amount*100,0))/100),k=_vcIdArg(c.id),close="document.getElementById('vc-pay-cancel-modal').classList.remove('open')";
+  _vcEnsureModal('vc-pay-cancel-modal','<div class="modal" style="max-width:420px;">'
+    +'<div class="modal-title">Cancel this sale?</div>'
+    +'<div style="font-size:15px;line-height:1.5;margin-bottom:14px;"><strong>'+esc(got)+'</strong> already received'+(ps.length>1?' in '+ps.length+' payments':'')+' for this sale. What should happen to it?</div>'
+    +'<div style="display:flex;flex-direction:column;gap:8px;">'
+    +'<button class="btn btn-o" id="vc-pay-cancel-keep" style="width:100%;" onclick="vcPayCancelDo(\''+k+'\',\'keep\')">Cancel sale, keep '+esc(got)+' (to bill)</button>'
+    +'<button class="btn btn-d" id="vc-pay-cancel-refund" style="width:100%;" onclick="vcPayCancelDo(\''+k+'\',\'refund\')">Cancel sale and '+esc(got)+' (refunded)</button>'
+    +'<button class="btn btn-plain" id="vc-pay-cancel-back" style="width:100%;" onclick="'+close+'">Back</button>'
+    +'</div></div>').classList.add('open');
+}
+// v14.79.0: the payments linked to a sale that are not billed or marked Not a sale
+function _payCancelPays(c){return vcPayViewNow().payments.filter(p=>p.claimId===String(c.id)&&!p.notSale&&!p.invId);}
+function vcPayCancelDo(id,mode){
+  const m=document.getElementById('vc-pay-cancel-modal');if(m)m.classList.remove('open');
+  const c=_payClaim(id);if(!c||(mode!=='keep'&&mode!=='refund'))return;
+  const patch=mode==='refund'?{claimId:'',notSale:true,nsReason:'refund',nsNote:''}:{claimId:''};
+  _payCancelPays(c).forEach(p=>{ // by payRecKey, so a part added by hand (M key) keeps its amount and mode
+    const r=payRecs.find(x=>x&&payRecKey(x.utr)===p.utr);
+    if(r)vcxStore('payr',Object.assign({},r,patch));else _paySetRec(p.utr,patch);
+  });
+  _paySetClaim(c.id,{status:'cancelled'});try{vcCpnScan();}catch(e){}
+  vcxPush();vcPayRefresh();toast(mode==='refund'?'Sale and payment cancelled':'Sale cancelled. Payment is under Received not billed');
 }
 function _payRowByKey(key){const k=payKeyArg(key);return vcPayViewNow().toBill.find(x=>payKeyArg(x.key)===k)||null;}
 function vcPayConfirm(key){
