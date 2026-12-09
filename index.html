@@ -3,10 +3,16 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.81.1
+APP: Vismaad Creations v14.82.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 09-Dec-2026 - v14.81.1: BUG FIX: DELIVERED MESSAGES WOULD SHOW AS UNSENT AGAIN ON 1 JANUARY. No Code.gs change. Upload index.html only.
+LAST_CHANGE: 09-Dec-2026 - v14.82.0: NEW: SPECIAL COUPONS + CUSTOMER RECORD (PAID AND PROFIT). No Code.gs change. Upload index.html only.
+(AE1) Coupons page has a Customers card: search by name or number; each customer shows orders, total paid, total profit. Bills are joined by any shared phone number (WhatsApp or phone). cpnCustomers, cpnCustSearch.
+(AE2) Open a customer: totals, coupons given/used, and every order with amount paid and profit. Profit = paid less product cost, postage and GST (Tax Invoices) (cpnBillProfit). No cost price = P&L 20% markup estimate; no postage on a parcel = average postage; both marked "est.". Cancelled/returned bills listed but not counted. Amounts blurred until 👁 Show, like the Dashboard.
+(AE3) ⭐ Give special coupon from a customer's record: ₹10 to ₹500 (quick ₹50/₹75/₹100), valid 30/60/90 days from first share, optional note, orders of ₹1,500+, one per order. Code VC-S<amount>-XXXX: the amount is part of the code, so an edited amount on the sheet is refused. Works on bills and payment QRs like other coupons, syncs via the Coupons tab (new columns special, days, note added by Code.gs automatically). WhatsApp message says "special". Shown with ⭐ in the coupon list.
+(AE4) Coupons "Waiting for your decision" rows have See record (opens that customer on top).
+TESTS: test_special_v782.js (19: unit + integration in a real browser with a fake sheet, phone and computer sizes, security). Earlier suites still pass.
+PREV_CHANGE: 09-Dec-2026 - v14.81.1: BUG FIX: DELIVERED MESSAGES WOULD SHOW AS UNSENT AGAIN ON 1 JANUARY. No Code.gs change. Upload index.html only.
 Cause: hasSentMsg checked a delivered message against the current year, so on 1-Jan every 2026 delivery would appear in Outreach (and could pop up) as not sent.
 (AD1) hasSentMsg: delivery_review_* messages count as sent in any year. Festival and other yearly messages unchanged.
 TESTS: test_year_v782.js (8: unit, integration in a real browser with a fake sheet, security, phone and computer sizes). test_never_reset_v781.js (20), test_sync_v778.js (19), test_cancel_v779.js (13), test_cpn_sync_v780.js (17) still pass.
@@ -22453,13 +22459,13 @@ function vcSpcForm(){
   const q=a=>'<button type="button" class="btn btn-o btn-sm" style="min-height:40px;" onclick="document.getElementById(\'vc-spc-amt\').value='+a+'">₹'+a+'</button>';
   b.innerHTML='<div style="background:#FFF8E7;border-radius:10px;padding:12px;margin:8px 0;">'
     +'<div style="font-weight:600;margin-bottom:8px;">⭐ Special coupon</div>'
-    +'<label for="vc-spc-amt" class="list-sub">Amount off (₹'+CPN_SPECIAL_MIN+' to ₹'+CPN_SPECIAL_MAX+')</label>'
+    +'<label for="vc-spc-amt" class="list-sub" style="display:block;">Amount off (₹'+CPN_SPECIAL_MIN+' to ₹'+CPN_SPECIAL_MAX+')</label>'
     +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;">'+q(50)+q(75)+q(100)+'</div>'
-    +'<input id="vc-spc-amt" type="number" inputmode="numeric" min="'+CPN_SPECIAL_MIN+'" max="'+CPN_SPECIAL_MAX+'" step="1" placeholder="Amount" style="margin-bottom:8px;"/>'
-    +'<label for="vc-spc-days" class="list-sub">Valid for (from the day you send it)</label>'
-    +'<select id="vc-spc-days" style="margin:6px 0 8px;">'+CPN_SPECIAL_DAYS.map(d=>'<option value="'+d+'">'+d+' days</option>').join('')+'</select>'
-    +'<label for="vc-spc-note" class="list-sub">Note for you (optional)</label>'
-    +'<input id="vc-spc-note" maxlength="80" autocomplete="off" placeholder="e.g. loyal customer" style="margin:6px 0 8px;"/>'
+    +'<input id="vc-spc-amt" type="number" inputmode="numeric" min="'+CPN_SPECIAL_MIN+'" max="'+CPN_SPECIAL_MAX+'" step="1" placeholder="Amount" style="display:block;width:100%;box-sizing:border-box;margin-bottom:8px;"/>'
+    +'<label for="vc-spc-days" class="list-sub" style="display:block;">Valid for (from the day you send it)</label>'
+    +'<select id="vc-spc-days" style="display:block;width:100%;box-sizing:border-box;margin:6px 0 8px;">'+CPN_SPECIAL_DAYS.map(d=>'<option value="'+d+'">'+d+' days</option>').join('')+'</select>'
+    +'<label for="vc-spc-note" class="list-sub" style="display:block;">Note for you (optional)</label>'
+    +'<input id="vc-spc-note" maxlength="80" autocomplete="off" placeholder="e.g. loyal customer" style="display:block;width:100%;box-sizing:border-box;margin:6px 0 8px;"/>'
     +'<div class="list-sub" style="margin-bottom:8px;">For orders of '+esc(cpnInr(CPN_MIN_ORDER))+' or more, one coupon per order.</div>'
     +'<div class="btn-row" style="flex-wrap:wrap;gap:8px;"><button class="btn btn-p" style="min-height:44px;" onclick="vcSpcCreate()">Create coupon</button><button class="btn btn-o" style="min-height:44px;" onclick="document.getElementById(\'vc-spc-form\').innerHTML=\'\'">Cancel</button></div>'
     +'<div id="vc-spc-msg" role="status" class="list-sub" style="color:#C0392B;margin-top:6px;"></div></div>';
