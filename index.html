@@ -3,10 +3,16 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.80.0
+APP: Vismaad Creations v14.81.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 08-Dec-2026 - v14.80.0: BUG FIX: COUPONS (MADE OR NOT, AND WHEN) NOT SYNCING ACROSS PHONES AND LAPTOP. No Code.gs change. Upload index.html only.
+LAST_CHANGE: 09-Dec-2026 - v14.81.0: "NEVER REMIND" LIST CLEARED + RESEND DELIVERED MESSAGE. No Code.gs change. Upload index.html only.
+Cause: a delivered parcel (INV/2026-27/059, 09-Dec) got no message prompt because the customer was on the "Never Remind This Customer" list; about 45 customers were set to Never on 30-May/01-Jun-2026 by mistake. Never could not be undone, and no bill could have its delivered message sent again.
+(AC1) NEVER LIST CLEARED on every device. Only a Never chosen after REVIEW_NEVER_RESET_AT (09-Dec-2026 15:00 UTC) counts: sheet rows need an updatedAt at/after it, local entries now store a time. One-time per device (vcNeverResetOnce, vc_never_reset_v1): for customers who were on the old list, missed deliveries before 09-Dec (and billed before 01-Dec) are recorded as sent + seen and uploaded, so they do not pop up; only INV/2026-27/059 waits.
+(AC2) 🚫 Never (popup and Outreach list) now asks "Never remind?" first. The confirm box sits above every popup.
+(AC3) Sales ••• menu: "💬 Send delivered message" on bills with a delivered parcel; works any time, also after it was sent; asks which parcel when there are several.
+TESTS: test_never_reset_v781.js (20: integration in a real browser with a fake sheet, phone and computer sizes, unit and security). test_sync_v778.js (19), test_cancel_v779.js (13), test_cpn_sync_v780.js (17) still pass. Checked against a copy of the real sheet: after the clearing only INV/2026-27/059 is waiting.
+PREV_CHANGE: 08-Dec-2026 - v14.80.0: BUG FIX: COUPONS (MADE OR NOT, AND WHEN) NOT SYNCING ACROSS PHONES AND LAPTOP. No Code.gs change. Upload index.html only.
 Cause: every device works out for itself which delivered bills earn a coupon (vcCpnScan, on Dashboard open) from its own copy. A device that had not yet downloaded a coupon made on another phone made a new "Waiting" record for the same bill stamped "now", uploaded it, and the sheet's real coupon (code, made date) was overwritten; the other phone then downloaded it and its coupon went back to Waiting. The automatic postage recheck did the same with a stale copy. Coupons also downloaded only if every tab before them loaded.
 (AB1) A bill found by the scan gets an old time (CPN_SCAN_TS, 2000-01-01); an automatic recheck (postage, held/used) moves the record's own time on by 1 ms. A real decision on any device is always newer.
 (AB2) Before uploading coupons the app reads the Coupons tab (_vcxGuard): a coupon the sheet has the same or newer is not sent and the sheet copy is taken. Tab not readable = nothing sent, retried next time.
@@ -2712,7 +2718,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 </div>
 
 <!-- ════ IN-APP CONFIRM MODAL ════ -->
-<div class="modal-bg" id="confirm-modal">
+<div class="modal-bg" id="confirm-modal" style="z-index:99999;">
   <div class="modal" style="max-width:380px;">
     <div class="modal-title" id="confirm-modal-title">Confirm</div>
     <div style="font-size:14px;color:#555;margin-bottom:20px;line-height:1.6;" id="confirm-modal-body"></div>
@@ -12511,12 +12517,93 @@ function skipReview(invNo){
   // Not synced — intentionally device-local (7-day temp skip)
 }
 function neverReview(phone){
-  const d=getReviewNever();d[phone]=true;saveReviewNever(d);
+  const d=getReviewNever();d[phone]=Date.now();saveReviewNever(d); // v14.81.0: a time, so it outlives the clearing
   // Sync to sheet so other devices respect this decision
   logMsg(phone,'review_never',new Date().getFullYear(),'');
 }
+// v14.81.0: the Never list was cleared on 09-Dec-2026 at the owner's request (about 45 customers had
+// been set to Never by mistake). Only a Never chosen after REVIEW_NEVER_RESET_AT counts: a sheet row
+// needs a readable updatedAt at or after it, a local entry a time (old local entries are plain true).
+const REVIEW_NEVER_RESET_AT='2026-12-09T15:00:00.000Z';
+// Delivered on/after this day (or billed from 01-Dec) still waits to be sent; older missed ones are marked done.
+const REVIEW_NEVER_KEEP_FROM='2026-12-09',REVIEW_NEVER_KEEP_INV_FROM='2026-12-01';
+function _neverEntryLive(l){
+  const t=Date.parse(String((l&&l.updatedAt)||''));
+  return isFinite(t)&&t>=Date.parse(REVIEW_NEVER_RESET_AT);
+}
 function isReviewNever(phone){
-  return!!(_phLookup(getReviewNever(),phone))||msgLog.some(l=>_phEq(l.phone,phone)&&l.type==='review_never');
+  const loc=_phLookup(getReviewNever(),phone);
+  if(typeof loc==='number'&&loc>=Date.parse(REVIEW_NEVER_RESET_AT))return true;
+  return msgLog.some(l=>_phEq(l.phone,phone)&&l.type==='review_never'&&_neverEntryLive(l));
+}
+// v14.81.0: delivered parcels of one bill, as delivery-message entries (MANUAL_{id} when marked by hand)
+function vcDeliveredMsgEntries(inv){
+  if(!inv)return[];
+  if(inv.deliveredManual===true||inv.deliveredManual==='true')
+    return[{trackNo:'MANUAL_'+inv.id,trackIndex:1,totalTracks:1,on:toISODate(inv.deliveredManualOn)}];
+  if(!inv.tracking)return[];
+  const allNos=String(inv.tracking).split(',').map(t=>t.trim().toUpperCase()).filter(Boolean);
+  const out=[];
+  allNos.forEach((t,i)=>{const td=tdGet(t);if(td&&/^delivered$/i.test(td.status||''))out.push({trackNo:t,trackIndex:i+1,totalTracks:allNos.length,on:toISODate(td.deliveredOn)});});
+  return out;
+}
+// v14.81.0: one-time, per device, once the sheet's history is in. For customers who were on the old
+// Never list, missed deliveries from before REVIEW_NEVER_KEEP_FROM are recorded as done (sent + seen),
+// so nothing old pops up; newer ones prompt as usual. Then this device's own old Never entries go.
+function vcNeverResetOnce(){
+  if(!_sessionSheetRead||lsGet('vc_never_reset_v1',null)==='1')return;
+  try{
+    const cut=Date.parse(REVIEW_NEVER_RESET_AT);
+    const old=msgLog.filter(l=>l&&l.type==='review_never'&&!_neverEntryLive(l)).map(l=>String(l.phone));
+    const loc=getReviewNever(),kept={};
+    Object.keys(loc).forEach(k=>{if(typeof loc[k]==='number'&&loc[k]>=cut)kept[k]=loc[k];else old.push(k);});
+    const wasNever=ph=>old.some(o=>_phEq(o,ph));
+    const yr=new Date().getFullYear(),done=[];
+    invoices.forEach(inv=>{
+      const phone=phoneKey(inv.custWhatsapp||inv.custPhone||'');
+      if(!phone||!wasNever(phone))return;
+      vcDeliveredMsgEntries(inv).forEach(e=>{
+        const msgKey='delivery_review_'+e.trackNo;
+        if(hasSentMsg(phone,msgKey,yr))return;
+        const keep=(e.on&&e.on>=REVIEW_NEVER_KEEP_FROM)||String(toISODate(inv.invDate)||'')>=REVIEW_NEVER_KEEP_INV_FROM;
+        if(keep)return;
+        _logMsgLocal(phone,msgKey,yr,'');done.push(e.trackNo);
+      });
+    });
+    saveReviewNever(kept);
+    if(done.length){
+      const seen=lsGet('vc_review_popup_seen',[]);
+      lsSet('vc_review_popup_seen',[...new Set([...(Array.isArray(seen)?seen:[]),...done])]);
+      scheduleAutoSync();
+    }
+    lsSet('vc_never_reset_v1','1');
+    console.log('v14.81.0 Never list cleared; old missed deliveries marked done:',done.length);
+  }catch(e){console.warn('vcNeverResetOnce failed',e);}
+}
+// v14.81.0: 🚫 Never asks first. ctx 'popup' moves the popup on; 'list' redraws the Outreach list.
+function askNeverReview(phone,name,ctx){
+  showConfirmModal('🚫 Never remind?','Stop delivery messages for <b>'+esc(name||phone)+'</b> on all future orders?',function(){
+    neverReview(phone);
+    if(ctx==='popup'){_reviewPopupIdx++;showReviewPopup();}
+    else{try{renderOutreachPage();renderOutreachWidget();}catch(e){}}
+  });
+}
+// v14.81.0: send (or send again) the delivered message for a bill, from the Sales ••• menu
+function vcSendDeliveredMsg(invId,trackNo){
+  const inv=invoices.find(i=>String(i.id)===String(invId));if(!inv)return;
+  const list=vcDeliveredMsgEntries(inv);
+  if(!list.length){toast('No delivered parcel on this bill');return;}
+  const e=trackNo?list.find(x=>x.trackNo===String(trackNo).trim().toUpperCase()||x.trackNo===String(trackNo)):(list.length===1?list[0]:null);
+  if(!e){
+    uiSheet('Which parcel?',list.map(x=>({label:'📦 Package '+x.trackIndex+' of '+x.totalTracks+' · '+x.trackNo,fn:()=>vcSendDeliveredMsg(invId,x.trackNo)})));
+    return;
+  }
+  const phone=phoneKey(inv.custWhatsapp||inv.custPhone||'');
+  const num=vcIntlDigits(inv.custWhatsapp||inv.custPhone)||phone;
+  if(!num){toast('⚠️ No phone number on this bill');return;}
+  const msgText=getFestivalMessage('delivery_review',inv.custName||'',undefined,inv,e.trackNo,e.trackIndex,e.totalTracks);
+  window.open('https://wa.me/'+num+'?text='+encodeURIComponent(msgText),'_blank');
+  if(phone)logMsg(phone,'delivery_review_'+e.trackNo,new Date().getFullYear(),'');
 }
 
 // ── DELIVERY REVIEW — one entry per delivered tracking number ──
@@ -12525,6 +12612,7 @@ function isReviewNever(phone){
 function getPendingDeliveryReviews(dateFilter,showSkipped){
   const results=[];
   if(!_sessionSheetRead)return results; // v14.39.1: never list from an unsynced history
+  vcNeverResetOnce(); // v14.81.0
   const cutoff=dateFilter&&dateFilter!=='all'
     ?Date.now()-parseInt(dateFilter)*24*3600*1000:0;
   const yr=new Date().getFullYear();
@@ -12614,6 +12702,7 @@ function renderDeliveryPromptToggle(){
 let _dpOffToastSig='';
 function checkReviewPopup(){
   if(!_sessionSheetRead)return; // v14.39.1: wait until this session has the sheet's history
+  vcNeverResetOnce(); // v14.81.0
   const seenRaw=lsGet('vc_review_popup_seen',null);
   const seen=Array.isArray(seenRaw)?seenRaw:[];
   const deliveredNow=getDeliveredTrackNos();
@@ -12702,7 +12791,7 @@ function showReviewPopup(){
         <button class="btn btn-o" style="flex:1;min-height:44px;" onclick="logMsg('${_jsq(phone)}','${_jsq(msgKey)}',${yr},'');_reviewPopupIdx++;showReviewPopup();">✓ Already Sent</button>
         <button class="btn btn-o" style="flex:1;min-height:44px;" onclick="skipReview('${_jsq(trackNo)}');_reviewPopupIdx++;showReviewPopup();">⏭ Skip (7 days)</button>
       </div>
-      <button class="btn btn-o" style="min-height:40px;color:#c0392b;font-size:13px;" onclick="neverReview('${_jsq(phone)}');_reviewPopupIdx++;showReviewPopup();">🚫 Never Remind This Customer</button>
+      <button class="btn btn-o" style="min-height:40px;color:#c0392b;font-size:13px;" onclick="askNeverReview('${_jsq(phone)}','${_jsq(inv.custName||'')}','popup');">🚫 Never Remind This Customer</button>
     </div>`;
   const counter=document.getElementById('review-popup-counter');
   if(counter&&_reviewPopupQueue.length>1)counter.textContent=(_reviewPopupIdx+1)+' of '+_reviewPopupQueue.length;
@@ -13124,7 +13213,7 @@ async function renderOutreachPage(){
           <button class="btn btn-o btn-sm" style="min-height:34px;font-size:11px;"
             onclick="skipReview('${_jsq(trackNo||inv.invNo)}');renderOutreachPage();">⏭ Skip</button>
           <button class="btn btn-o btn-sm" style="min-height:34px;font-size:11px;color:#c0392b;"
-            onclick="neverReview('${_jsq(phone)}');renderOutreachPage();">🚫 Never</button>
+            onclick="askNeverReview('${_jsq(phone)}','${_jsq(inv.custName||'')}','list');">🚫 Never</button>
         </div>
       </div>`;
     });
@@ -20650,6 +20739,7 @@ function vcTrialFromLabelPage(){
       s==='Active'?{label:'📋 Status (Cancel / Return)',fn:()=>openInvStatusModal(salesFiltered[idx])}:{label:'↺ Reactivate',fn:()=>_applyInvoiceStatus(salesFiltered[idx],'Active')}
     ];
     if(lock&&s==='Active')items2.splice(3,0,{label:'📝 Issue Debit Note',fn:()=>vcOpenDN(salesFiltered[idx])});
+    if(vcDeliveredMsgEntries(inv).length)items2.splice(2,0,{label:'💬 Send delivered message',fn:()=>vcSendDeliveredMsg(inv.id)}); // v14.81.0
     if(!lock)items2.push({label:'🗑 Delete',danger:true,fn:()=>deleteInvoiceByIdx(idx)});
     uiSheet((inv.invNo||'Invoice')+(inv.custName?' · '+inv.custName:''),items2,btn);
   };
