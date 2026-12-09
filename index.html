@@ -3,10 +3,14 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.81.0
+APP: Vismaad Creations v14.81.1
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 09-Dec-2026 - v14.81.0: "NEVER REMIND" LIST CLEARED + RESEND DELIVERED MESSAGE. No Code.gs change. Upload index.html only.
+LAST_CHANGE: 09-Dec-2026 - v14.81.1: BUG FIX: DELIVERED MESSAGES WOULD SHOW AS UNSENT AGAIN ON 1 JANUARY. No Code.gs change. Upload index.html only.
+Cause: hasSentMsg checked a delivered message against the current year, so on 1-Jan every 2026 delivery would appear in Outreach (and could pop up) as not sent.
+(AD1) hasSentMsg: delivery_review_* messages count as sent in any year. Festival and other yearly messages unchanged.
+TESTS: test_year_v782.js (8: unit, integration in a real browser with a fake sheet, security, phone and computer sizes). test_never_reset_v781.js (20), test_sync_v778.js (19), test_cancel_v779.js (13), test_cpn_sync_v780.js (17) still pass.
+PREV_CHANGE: 09-Dec-2026 - v14.81.0: "NEVER REMIND" LIST CLEARED + RESEND DELIVERED MESSAGE. No Code.gs change. Upload index.html only.
 Cause: a delivered parcel (INV/2026-27/059, 09-Dec) got no message prompt because the customer was on the "Never Remind This Customer" list; about 45 customers were set to Never on 30-May/01-Jun-2026 by mistake. Never could not be undone, and no bill could have its delivered message sent again.
 (AC1) NEVER LIST CLEARED on every device. Only a Never chosen after REVIEW_NEVER_RESET_AT (09-Dec-2026 15:00 UTC) counts: sheet rows need an updatedAt at/after it, local entries now store a time. One-time per device (vcNeverResetOnce, vc_never_reset_v1): for customers who were on the old list, missed deliveries before 09-Dec (and billed before 01-Dec) are recorded as sent + seen and uploaded, so they do not pop up; only INV/2026-27/059 waits.
 (AC2) 🚫 Never (popup and Outreach list) now asks "Never remind?" first. The confirm box sits above every popup.
@@ -12374,7 +12378,11 @@ function saveMsgLog(){lsSet('vc_msg_log',msgLog);scheduleAutoSync();}
 // also stores an all-digit phone as a number.
 function _mlKeyEq(a,b){return String(a==null?'':a)===String(b==null?'':b);}
 function hasSentMsg(phone,type,year){
-  return msgLog.some(l=>_phEq(l.phone,phone)&&l.type===type&&_mlKeyEq(l.year,year));
+  // v14.81.1: a delivered message belongs to one parcel, so it counts as sent whatever the year.
+  // Checked against the year, every delivery from last year showed up again as unsent on 1 January.
+  // Festival and other yearly messages still go by year.
+  const anyYear=typeof type==='string'&&type.indexOf('delivery_review_')===0;
+  return msgLog.some(l=>_phEq(l.phone,phone)&&l.type===type&&(anyYear||_mlKeyEq(l.year,year)));
 }
 // v14.39.1: local record only; the message-log reconcile in syncAll uploads it (3 at a time, confirmed)
 function _logMsgLocal(phone,type,year,name){
