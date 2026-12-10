@@ -3,10 +3,16 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.82.0
+APP: Vismaad Creations v14.83.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 09-Dec-2026 - v14.82.0: NEW: SPECIAL COUPONS + CUSTOMER RECORD (PAID AND PROFIT). No Code.gs change. Upload index.html only.
+LAST_CHANGE: 10-Dec-2026 - v14.83.0: NEW: SPLIT CASH + UPI ON ONE BILL. No Code.gs change. Upload index.html only.
+(AF1) Bill page payment card has "💵 Cash received ₹" (Walk-in and Online, with or without a linked UPI payment). Linked UPI + cash are compared with the bill together (₹10 paise rule unchanged); cash only is compared on its own. On save the cash becomes a cash payment on the bill (payr, mode cash, invId), so the bill is fully paid and not under Part-paid bills. Kept per customer tab (payCash in the tab).
+(AF2) NEW INVOICE FIELDS payCash, payUpi (only when cash was taken). Bill prints "Paid ₹x by UPI (Ref …) + ₹y cash" or "Paid ₹y cash" (payPaidLine); Sales Book remark "UPI ₹x Ref … + Cash ₹y" (payBookRemark). Old bills unchanged. Synced to other devices.
+(AF3) Take payment: optional "💵 Cash received now". QR is made for the price less the cash (and coupon); sale keeps cash (NEW SALE FIELD cash) and a cash payment flagged takeCash, which never counts as the UPI part, so the bank alert still matches by itself. Waiting shows "₹x cash in, waiting for ₹y UPI". Bill on it carries the cash. Cash equal to the whole price is refused (bill it as cash).
+(AF4) + Payment in cash for a bill already made (and Remove) updates the bill's payCash. Reports and P&L unchanged (they use the bill total).
+TESTS: test_split_v783.js (16: unit, integration in a real browser with a fake sheet, phone and computer sizes, security). Earlier suites still pass.
+PREV_CHANGE: 09-Dec-2026 - v14.82.0: NEW: SPECIAL COUPONS + CUSTOMER RECORD (PAID AND PROFIT). No Code.gs change. Upload index.html only.
 (AE1) Coupons page has a Customers card: search by name or number; each customer shows orders, total paid, total profit. Bills are joined by any shared phone number (WhatsApp or phone). cpnCustomers, cpnCustSearch.
 (AE2) Open a customer: totals, coupons given/used, and every order with amount paid and profit. Profit = paid less product cost, postage and GST (Tax Invoices) (cpnBillProfit). No cost price = P&L 20% markup estimate; no postage on a parcel = average postage; both marked "est.". Cancelled/returned bills listed but not counted. Amounts blurred until 👁 Show, like the Dashboard.
 (AE3) ⭐ Give special coupon from a customer's record: ₹10 to ₹500 (quick ₹50/₹75/₹100), valid 30/60/90 days from first share, optional note, orders of ₹1,500+, one per order. Code VC-S<amount>-XXXX: the amount is part of the code, so an edited amount on the sheet is refused. Works on bills and payment QRs like other coupons, syncs via the Coupons tab (new columns special, days, note added by Code.gs automatically). WhatsApp message says "special". Shown with ⭐ in the coupon list.
@@ -2836,7 +2842,7 @@ function sbInvoiceEntry(inv){
   if(parseFloat(inv.shipping)>0)parts.push('Shipping (9965)');
   const date=_vcIso(inv.invDate);
   return{key:'INV:'+inv.id,type:'Invoice',rank:0,date,fy:inv.fy||getFY(date),docNo:String(inv.invNo||''),cust:_vcCut(inv.custName,SB_CUST_MAX),pos:_vcPos(inv.custState),
-    items:_vcCut(parts.join('; ')||String(inv.itemsSummary||''),SB_ITEMS_MAX),qty,tax5:sp.suitTaxable,tax18:sp.shipTaxable,..._vcTaxLine(sp.gst,intra),total:vcMoney(sp.grand),remarks:_vcCut(typeof payRefLine==='function'?payRefLine(inv.payRefs).replace('Paid by UPI, Ref','UPI Ref'):'',SB_REMARK_MAX)};
+    items:_vcCut(parts.join('; ')||String(inv.itemsSummary||''),SB_ITEMS_MAX),qty,tax5:sp.suitTaxable,tax18:sp.shipTaxable,..._vcTaxLine(sp.gst,intra),total:vcMoney(sp.grand),remarks:_vcCut(typeof payBookRemark==='function'?payBookRemark(inv):'',SB_REMARK_MAX)};
 }
 function sbCreditEntry(cn,inv){
   const amt=vcMoney(cn.creditAmount),gst=vcMoney(cn.gstReversed),taxable=vcMoney(amt-gst);
@@ -3550,7 +3556,7 @@ function payMatch(alerts,recs,claims){
   const rm=_payRecMap(recs),out=[];
   const amt={};(alerts||[]).forEach(a=>{const u=a&&payCleanUtr(a.utr);if(u)amt[u]=_payCents(a.amount);});
   const got={};
-  Object.keys(rm).forEach(u=>{const r=rm[u];if(!r.claimId)return;const v=(u in amt)?amt[u]:_payCents(r.amount);(got[String(r.claimId)]=got[String(r.claimId)]||[]).push(isFinite(v)?v:-1);});
+  Object.keys(rm).forEach(u=>{const r=rm[u];if(!r.claimId||r.takeCash===true||r.takeCash==='true')return;const v=(u in amt)?amt[u]:_payCents(r.amount);(got[String(r.claimId)]=got[String(r.claimId)]||[]).push(isFinite(v)?v:-1);});
   (alerts||[]).forEach(a=>{
     const u=a&&payCleanUtr(a.utr);if(!u)return;
     const r=rm[u];if(r&&(r.claimId||r.notSale||r.invId))return;
@@ -3577,8 +3583,10 @@ function payView(alerts,recs,claims,nowMs){
     const first=ps.reduce((m,p)=>(!m||String(p.txnAt)<String(m))?p.txnAt:m,'');
     const verified=ps.length>0&&ps.every(p=>p.verified);
     const _sp=c&&payParts(c).length&&!_payCovered(c,ps.map(p=>_payCents(p.amount))); // v14.52.0: split sale marked paid by hand = full price
-    const paidAll=_sp&&c.paidMark?Math.round((parseFloat(c.price)||0)*100)/100:ps.length?paid:(c&&c.paidMark?Math.round((parseFloat(c.amount)||0)*100)/100:0);
-    return{key,claim:c||null,pays:ps,utrs:ps.map(p=>p.utr).filter(u=>payCleanUtr(u)),paid:paidAll,verified, // v14.77.0: only real UPI references
+    const _cc=c?payCashAmt(c.cash):0,_noUpi=!ps.some(p=>payCleanUtr(p.utr)); // v14.83.0: cash taken with the QR
+    const paidAll=_sp&&c.paidMark?Math.round((parseFloat(c.price)||0)*100)/100:(c&&c.paidMark&&_cc&&_noUpi)?Math.round(((parseFloat(c.amount)||0)+_cc)*100)/100:ps.length?paid:(c&&c.paidMark?Math.round((parseFloat(c.amount)||0)*100)/100:0);
+    const cash=Math.round(ps.filter(p=>p.mode==='cash').reduce((s,p)=>s+p.amount*100,0))/100,upi=Math.round(ps.filter(p=>payCleanUtr(p.utr)).reduce((s,p)=>s+p.amount*100,0))/100;
+    return{key,claim:c||null,pays:ps,utrs:ps.map(p=>p.utr).filter(u=>payCleanUtr(u)),paid:paidAll,verified,cash,upi:(c&&c.paidMark&&_cc&&_noUpi)?Math.round((parseFloat(c.amount)||0)*100)/100:upi, // v14.77.0: only real UPI references
       check:verified?'bank':(c&&c.paidMark==='bank'?'you':'none'),
       confirmed:!!((c&&c.confirmedAt)||ps.some(p=>p.confirmedAt)),date:_payDay(first)||(c?_payDay(c.paidAt||c.createdAt):''),
       invId:(c&&c.invId)||(ps.find(p=>p.invId)||{}).invId||'',invNo:(c&&c.invNo)||(ps.find(p=>p.invNo)||{}).invNo||''};
@@ -3590,7 +3598,7 @@ function payView(alerts,recs,claims,nowMs){
     if(_parts.length&&!c.paidMark&&!_payCovered(c,ps.map(p=>_payCents(p.amount)))){waiting.push(Object.assign({},c,{_got:_payPartsGot(c,ps.map(p=>_payCents(p.amount))),_of:_parts.length,_pays:ps}));return;} // v14.52.0
     if(!ps.length&&!c.paidMark){waiting.push(c);return;}
     if(!_parts.length&&ps.length&&!c.paidMark&&!(c.partsDone===true||c.partsDone==='true')&&!c.invId){ // v14.77.0: paid in parts, not all in yet
-      const got=Math.round(ps.reduce((s,p)=>s+p.amount*100,0)),want=_payCents(c.amount);
+      const got=Math.round(ps.reduce((s,p)=>s+p.amount*100,0)),want=_payCents(c.amount)+Math.round(payCashAmt(c.cash)*100); // v14.83.0: plus cash taken with the QR
       if(isFinite(want)&&got<want-PAY_ADJ_MAX*100){waiting.push(Object.assign({},c,{_paid:got/100,_pays:ps}));return;}
     }
     const r=row('C:'+c.id,ps,c);(r.invId?done:toBill).push(r);
@@ -3723,6 +3731,27 @@ function payQrMsg(amount,upiName,upiId){
 function payRefLine(refs){
   const u=String(refs||'').split(',').map(payCleanUtr).filter(Boolean);
   return u.length?'Paid by UPI, Ref '+u.join(', '):'';
+}
+// ── v14.83.0 SPLIT CASH + UPI: a cash amount typed by hand, and the payment line on the bill and in the Sales Book ──
+function payCashAmt(v){
+  if(v===null||v===undefined||v==='')return 0;
+  const n=typeof v==='number'?v:(/^\s*[\d.eE+]+\s*$/.test(String(v))?parseFloat(v):NaN);
+  if(!isFinite(n)||n<=0||n>1000000)return 0;
+  return Math.round((n+1e-9)*100)/100;
+}
+function _payInvRefs(inv){return String(inv&&inv.payRefs||'').split(',').map(payCleanUtr).filter(Boolean);}
+function payPaidLine(inv){
+  if(!inv||typeof inv!=='object')return'';
+  const cash=payCashAmt(inv.payCash),upi=payCashAmt(inv.payUpi),u=_payInvRefs(inv);
+  if(!cash)return payRefLine(inv.payRefs);
+  if(!u.length&&!upi)return'Paid '+_payInr(cash)+' cash';
+  return'Paid '+(upi?_payInr(upi)+' ':'')+'by UPI'+(u.length?' (Ref '+u.join(', ')+')':'')+' + '+_payInr(cash)+' cash';
+}
+function payBookRemark(inv){
+  const cash=payCashAmt(inv&&inv.payCash),upi=payCashAmt(inv&&inv.payUpi),u=_payInvRefs(inv);
+  if(!cash)return payRefLine(inv&&inv.payRefs).replace('Paid by UPI, Ref','UPI Ref');
+  const up=(u.length||upi)?('UPI '+(upi?_payInr(upi)+' ':'')+(u.length?'Ref '+u.join(', '):'')).trim()+' + ':'';
+  return up+'Cash '+_payInr(cash);
 }
 // ── v14.52.0 SPLIT QR: parts in whole rupees, each under ₹2,000, adding up to the exact price. ──
 var PAY_PART_MAX=199900,PAY_PART_MIN=10000,PAY_SPLIT_FROM=200000,PAY_SPLIT_UPTO=1990000,PAY_SPLIT_MAX_PARTS=10,PAY_SPLIT_TRIES=400,PAY_NOTIFY_HOURS=48;
@@ -5045,6 +5074,8 @@ async function syncAll(manual){
             if(r.custName)local.custName=r.custName;
             if(r.payMode)local.payMode=r.payMode; // v14.48.0
             if(r.payRefs)local.payRefs=r.payRefs; // v14.50.0
+            if(r.payCash!=null&&r.payCash!=='')local.payCash=payCashAmt(r.payCash); // v14.83.0
+            if(r.payUpi!=null&&r.payUpi!=='')local.payUpi=payCashAmt(r.payUpi); // v14.83.0
             if(r.qrAdj!=null&&r.qrAdj!=='')local.qrAdj=parseFloat(r.qrAdj)||0; // v14.50.0
             if(r.parcels)local.parcels=r.parcels; // v14.48.0
             if(r.invNo)local.invNo=r.invNo; // v14.48.0: a renumbered bill reached other devices only through a duplicate check
@@ -6814,6 +6845,7 @@ async function generateInvoice(){
     courierOverride:_courierOverride,
     payMode:document.getElementById('pay-mode')?.value==='COD'?'COD':'Prepaid', // v14.48.0
     qrAdj:_pl?_pl.adj:0,payRefs:_pl?_pl.refs:'', // v14.50.0
+    ...(_pl&&_pl.cashAll>0?{payCash:_pl.cashAll,payUpi:_pl.upi||0}:{}), // v14.83.0: split Cash + UPI
     cpnId:_cpnF?String(_cpnF.id):'',cpnCode:_cpnF?_cpnF.code:'',cpnAmt:_cpnF?_cpnF.amt:0, // v14.67.0
     grandTotal:grandIncl,gstAmt,taxableExcl,suitsTotal,
     itemCount:validItems.length,
@@ -7082,7 +7114,7 @@ function buildInvoiceHTML(data){
     <div style="background:#f5e6c8;border-radius:5px;padding:7px 10px;font-size:11px;color:#5c3d1e;font-weight:600;margin-bottom:12px;">
       Amount in Words: <strong>${vcBillWords(displayGrand,numberToWords)}</strong>
     </div>
-    ${payRefLine(data.payRefs)?'<div style="font-size:11px;color:#1a1208;margin:-6px 0 12px;font-weight:600;">'+esc(payRefLine(data.payRefs))+'</div>':''}
+    ${payPaidLine(data)?'<div style="font-size:11px;color:#1a1208;margin:-6px 0 12px;font-weight:600;">'+esc(payPaidLine(data))+'</div>':''}
     ${gstMode?`<div style="background:#f9f5ee;border:1px solid #e2d4bc;border-radius:5px;padding:9px 12px;margin-bottom:12px;">
       <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#888;margin-bottom:6px;">GST Summary</div>
       <table style="width:100%;font-size:11px;border-collapse:collapse;">
@@ -20863,7 +20895,7 @@ VCX.bank={sheet:'BankAlerts',ls:'vc_bank_alerts',get:()=>bankAlerts,set:v=>{bank
 _VC_NUM.payc=['price','amount'];_VC_NUM.payr=['amount'];_VC_NUM.bank=['amount'];
 _VC_DATE.payc=[];_VC_DATE.payr=[];_VC_DATE.bank=[];
 const PAY_NS={own:'Own transfer',refund:'Refund',other:'Other'};
-let _vcPayLink=null,_vcTakeId=null;
+let _vcPayLink=null,_vcTakeId=null,_vcPayCash=0; // v14.83.0: cash typed on the bill page
 function vcPayAcct(){return String(S.payAcct||'1045').replace(/\D/g,'').slice(-4);}
 function vcPayViewNow(){return payView(bankAlerts,payRecs,payClaims,Date.now());}
 function _payTimeTxt(v){const str=String(v||'');
@@ -20925,9 +20957,11 @@ function vcPayOpenTake(opts){
     +'<input id="vc-take-pin" type="tel" inputmode="numeric" maxlength="6" placeholder="PIN code" style="margin-top:6px;" oninput="_vcTakeAddrTyped=true"/>'
     +'<div id="vc-take-addrnote" role="status" style="display:none;font-size:12px;color:#636366;margin-top:4px;line-height:1.5;"></div></div>' // v14.66.0
     +'<div class="fg"><label for="vc-take-price">Price agreed with the customer (₹)</label><input id="vc-take-price" type="number" inputmode="decimal" min="2" step="0.01" placeholder="e.g. 1995" oninput="vcTakeCpnSoon()" onkeydown="if(event.key===\'Enter\')vcPayMakeQr()"/></div>'
+    +'<div class="fg"><label for="vc-take-cash">💵 Cash received now (₹, optional)</label><input id="vc-take-cash" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0" onkeydown="if(event.key===\'Enter\')vcPayMakeQr()"/></div>' // v14.83.0
     +'<div id="vc-take-cpn" style="margin:-4px 0 12px;"></div>'
     +'<button class="btn btn-p" id="vc-take-make" style="width:100%;" onclick="vcPayMakeQr()">Show QR</button>'
     +'<div id="vc-take-out" style="display:none;text-align:center;margin-top:16px;">'
+    +'<div id="vc-take-cashnote" role="status" style="display:none;font-size:13px;font-weight:600;color:#1A6E37;margin-bottom:8px;"></div>' // v14.83.0
     +'<div id="vc-take-single">'
     +'<div style="font-size:13px;color:#636366;">Customer pays</div>'
     +'<div id="vc-take-amount" style="font-size:34px;font-weight:700;letter-spacing:-.5px;margin:2px 0 10px;"></div>'
@@ -20942,6 +20976,7 @@ function vcPayOpenTake(opts){
     +'<div id="vc-take-status" role="status" style="margin-top:12px;font-size:14px;font-weight:600;"></div>'
     +'</div></div>');
   m.classList.add('open');
+  {const _cb=document.getElementById('vc-take-cash');if(_cb)_cb.value='';} // v14.83.0
   vcTakeCpnReset();setTimeout(()=>{try{vcTakeCpnCheck();}catch(e){}},0); // v14.67.0
   const pre=payWaPhone(vcPhClean(opts.phone)); // v14.53.0: opened from the Dashboard with a copied number
   _vcTakeAddrTyped=false;_vcTakeAddrAuto=''; // v14.66.0
@@ -21038,13 +21073,20 @@ async function vcPayMakeQr(){
   try{if(!(await _payCheckFresh('vc-take-make')))return;if(_vcTakeCpn&&!(await vcCpnFreshOrAsk()))return;}finally{_payPicking=false;} // v14.67.0: coupons re-read too
   const _cpnT=vcTakeCpnFinal(price); // v14.67.0: the coupon comes off before the paise
   if(_vcTakeCpn&&!_cpnT){try{vcTakeCpnCheck();}catch(e){}return;} // a coupon that cannot be used stops the QR
-  const listPrice=Math.round(price*100)/100,netPrice=_cpnT?Math.round((price-_cpnT.amt)*100)/100:listPrice;
+  const _cashRaw=String(document.getElementById('vc-take-cash')?.value||'').trim(),cash=payCashAmt(_cashRaw); // v14.83.0: part paid in cash
+  if(_cashRaw&&!cash&&parseFloat(_cashRaw)!==0){toast('⚠️ The cash amount does not look right');return;}
+  const listPrice=Math.round(price*100)/100,_afterCpn=_cpnT?Math.round((price-_cpnT.amt)*100)/100:listPrice;
+  if(cash&&cash>=_afterCpn-1){toast('⚠️ Cash covers the whole price, so no QR is needed. Make the bill and type the cash there.',6000);return;}
+  const netPrice=Math.round((_afterCpn-cash)*100)/100;
   const amount=payPickAmount(netPrice,payUsedAmounts(payClaims,bankAlerts,Date.now(),PAY_DAYS,vcPayViewNow().waiting),Math.random); // v14.66.0: old unpaid sales keep their amount
   if(amount===null){toast('⚠️ No free amount left below this price. Try again tomorrow or change the price slightly.',6000);return;}
   const address=addrTidy(document.getElementById('vc-take-addr')?.value),pin=addrPin(document.getElementById('vc-take-pin')?.value)||(address?addrPinFrom(address,getStateFromPin):''); // v14.66.0
   const c={id:'C'+uid(),price:netPrice,amount,createdAt:new Date().toISOString(),by:_payWho(),status:'open',phone:phone?vcFormatPhone(rawPh,false):'',address,pin}; // v14.71.0: saved with + and country code
   if(_cpnT)Object.assign(c,{listPrice,cpnId:String(_cpnT.id),cpnCode:_cpnT.code,cpnAmt:_cpnT.amt}); // v14.67.0
-  vcxStore('payc',c);vcTakeCpnReserve(c);vcxPush();
+  if(cash){c.cash=cash;if(!c.listPrice)c.listPrice=listPrice;} // v14.83.0: the QR is for the rest
+  vcxStore('payc',c);
+  if(cash){const key='M'+Date.now()+String(Math.floor(Math.random()*1000)).padStart(3,'0');
+    vcxStore('payr',{id:'U'+key,utr:key,amount:cash,at:new Date().toISOString(),mode:'cash',ref:'',src:'manual',notSale:false,claimId:String(c.id),takeCash:true});}vcTakeCpnReserve(c);vcxPush();
   _vcTakeId=c.id;
   await vcPayShowQr(c);
   try{vcTakeCpnCheck();}catch(e){} // v14.67.0
@@ -21054,6 +21096,7 @@ function vcPayReopen(id){
   const c=_payClaim(id);if(!c)return;
   vcPayOpenTake({noClip:true});
   const i=document.getElementById('vc-take-price');if(i)i.value=c.listPrice||c.price||''; // v14.67.0: the price before the coupon
+  {const _cb=document.getElementById('vc-take-cash');if(_cb)_cb.value=payCashAmt(c.cash)||'';} // v14.83.0
   const ph=document.getElementById('vc-take-phone');if(ph)ph.value=vcFormatPhone(c.phone,false);
   const ad=document.getElementById('vc-take-addr'),pn=document.getElementById('vc-take-pin');if(ad)ad.value=c.address||'';if(pn)pn.value=addrPin(c.pin); // v14.66.0
   _vcTakeId=c.id;vcPayShowQr(c);
@@ -21062,6 +21105,7 @@ function vcPayReopen(id){
 async function vcPayShowQr(c){
   const out=document.getElementById('vc-take-out');if(!out)return;
   out.style.display='block';
+  {const n=document.getElementById('vc-take-cashnote'),_c=payCashAmt(c.cash);if(n){n.textContent=_c?'💵 '+_payInr(_c)+' cash taken. The QR is for the rest.':'';n.style.display=_c?'block':'none';}} // v14.83.0
   const parts=payParts(c),single=document.getElementById('vc-take-single'),pbox=document.getElementById('vc-take-parts'); // v14.52.0
   if(single)single.style.display=parts.length?'none':'block';
   if(pbox)pbox.style.display=parts.length?'block':'none';
@@ -21454,11 +21498,20 @@ function vcPayAddPartSave(){
   else if(t.startsWith('I:')){const i=invoices.find(x=>String(x.id)===t.slice(2));if(!i){toast('⚠️ That bill is no longer here');return;}rec.invId=String(i.id);rec.invNo=String(i.invNo||'');}
   else return;
   vcxStore('payr',rec);vcxPush();
+  if(rec.invId&&mode==='cash')_payInvCashAdd(rec.invId,rec.amount); // v14.83.0: the bill prints the cash too
   document.getElementById('vc-part-modal').classList.remove('open');
   vcPayRefresh();toast('✅ '+_payInr(rec.amount)+' added');
 }
+// v14.83.0: cash added to or removed from a bill already made changes the cash shown on it
+function _payInvCashAdd(invId,amt){
+  const inv=invoices.find(x=>String(x.id)===String(invId));if(!inv)return;
+  const v=Math.max(0,Math.round((payCashAmt(inv.payCash)+(parseFloat(amt)||0))*100)/100);
+  inv.payCash=v;inv.invUpdatedAt=new Date().toISOString();save();
+  gsWriteConfirmed(SHEETS.invoices,flattenInvoice(inv)).then(ok=>{if(!ok)toast('⚠️ Bill saved here, sheet sync will retry');});
+}
 function vcPayRemovePart(key){
   const r=payRecs.find(x=>String(x.utr)===String(key));if(!r||!/^M\d/.test(String(key)))return;
+  if(r.invId&&r.mode==='cash')_payInvCashAdd(r.invId,-(parseFloat(r.amount)||0)); // v14.83.0
   vcxStore('payr',Object.assign({},r,{claimId:'',invId:'',invNo:'',notSale:true,nsReason:'removed'}));vcxPush();vcPayRefresh();toast('Removed');
 }
 function vcPayPartsDone(id){const c=_payClaim(id);if(!c)return;_paySetClaim(id,{partsDone:true});vcxPush();vcPayRefresh();}
@@ -21720,6 +21773,8 @@ function vcPayRowMenu(key,btn){
 // v14.52.0: a waiting split sale shows its parts and how many have come in
 function _payWaitHead(c){
   const p=payParts(c);
+  const _cash=payCashAmt(c.cash); // v14.83.0
+  if(!p.length&&_cash){const _u=Math.max(0,Math.round(((c._paid||0)-_cash)*100)/100);return esc(_payInr((parseFloat(c.amount)||0)+_cash))+' <span style="font-weight:400;color:#636366;font-size:12px;">'+esc(_payInr(_cash))+' cash in'+(_u>0?', '+esc(_payInr(_u))+' UPI in':'')+', waiting for '+esc(_payInr(c.amount))+' UPI</span>';}
   if(!p.length&&c._paid)return esc(_payInr(c.amount))+' <span style="font-weight:400;color:#636366;font-size:12px;">'+esc(_payInr(c._paid))+' received in '+c._pays.length+(c._pays.length===1?' payment':' payments')+'</span>'; // v14.77.0
   if(!p.length)return esc(_payInr(c.amount));
   return esc(_payInr(c.price))+' <span style="font-weight:400;color:#636366;font-size:12px;">in '+p.length+' parts: '+p.map(x=>esc(_payInr(x))).join(' + ')+(c._got?' · '+c._got+' of '+c._of+' received':'')+'</span>';
@@ -21947,7 +22002,7 @@ function vcPayCard(){
 function vcPayStartBill(key){
   const r=_payRowByKey(key);
   if(!r){toast('⚠️ This payment is no longer waiting for a bill');return;}
-  _vcPayLink={key,utrs:r.utrs.slice(),paid:r.paid,claimId:r.claim?String(r.claim.id):''};
+  _vcPayLink={key,utrs:r.utrs.slice(),paid:r.paid,cash:r.cash||0,upi:r.upi||0,claimId:r.claim?String(r.claim.id):''};
   try{closeSubPage();}catch(e){}
   showPage('invoice',document.getElementById('bnav-invoice'));
   try{vcFormMode('online');}catch(e){} // v14.69.0: a paid online order
@@ -21967,7 +22022,7 @@ function vcPayLinkPick(btn){
 function vcPayLinkHere(key){
   const r=_payRowByKey(key);
   if(!r){toast('⚠️ This payment is no longer waiting for a bill');return;}
-  _vcPayLink={key:r.key,utrs:r.utrs.slice(),paid:r.paid,claimId:r.claim?String(r.claim.id):''};
+  _vcPayLink={key:r.key,utrs:r.utrs.slice(),paid:r.paid,cash:r.cash||0,upi:r.upi||0,claimId:r.claim?String(r.claim.id):''};
   const pm=document.getElementById('pay-mode');if(pm)pm.value='Prepaid';
   vcPayLinkCard();recalc();
   if(!_vcWalk){try{_vcAddrFromClaim(r.claim);}catch(e){console.warn(e);}} // Walk-in: no address from the payment
@@ -21982,9 +22037,14 @@ function vcPayLinkCard(){
     const anchor=document.getElementById('vc-slips-card');if(!anchor)return;
     c=document.createElement('div');c.className='card';c.id='vc-paylink-card'; /* v14.72.0: Walk-in and Online (was online only) */anchor.parentNode.insertBefore(c,anchor);
   }
-  if(_vcPayLink)c.innerHTML='<div class="card-title">💳 Paid by UPI</div><div style="font-size:15px;font-weight:600;">'+esc(_payInr(_vcPayLink.paid))+'</div><div class="list-sub" style="margin-bottom:10px;">'+(_vcPayLink.utrs.length?'Ref '+esc(_vcPayLink.utrs.join(', ')):'No UPI reference')+'</div><button class="btn btn-o btn-sm" onclick="vcPayUnlinkBill()">Remove link</button>';
-  else c.innerHTML='<div class="card-title">💳 UPI payment</div><div class="list-sub" style="margin-bottom:10px;">Paid by UPI? Link the payment so the bill matches the money received.</div><button class="btn btn-o btn-sm" onclick="vcPayLinkPick(this)">Link a received payment</button>';
+  const _lc=_vcPayLink?payCashAmt(_vcPayLink.cash):0; // v14.83.0: cash taken with the QR
+  const _cashBox='<div class="fg" style="margin:14px 0 0;"><label for="vc-pay-cash">💵 Cash received ₹ (if paid part or all in cash)</label><input id="vc-pay-cash" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0" style="max-width:220px;width:100%;" value="'+(payCashAmt(_vcPayCash)||'')+'" oninput="vcPayCashInput(this)"/></div>';
+  if(_vcPayLink)c.innerHTML='<div class="card-title">💳 Paid by UPI'+(_lc?' + Cash':'')+'</div><div style="font-size:15px;font-weight:600;">'+esc(_payInr(_vcPayLink.paid))+'</div>'
+    +(_lc?'<div class="list-sub">UPI '+esc(_payInr(Math.max(0,_vcPayLink.paid-_lc)))+' + Cash '+esc(_payInr(_lc))+' (taken with the QR)</div>':'')
+    +'<div class="list-sub" style="margin-bottom:10px;">'+(_vcPayLink.utrs.length?'Ref '+esc(_vcPayLink.utrs.join(', ')):'No UPI reference')+'</div><button class="btn btn-o btn-sm" onclick="vcPayUnlinkBill()">Remove link</button>'+_cashBox;
+  else c.innerHTML='<div class="card-title">💳 Payment</div><div class="list-sub" style="margin-bottom:10px;">Paid by UPI? Link the payment so the bill matches the money received.</div><button class="btn btn-o btn-sm" onclick="vcPayLinkPick(this)">Link a received payment</button>'+_cashBox;
 }
+function vcPayCashInput(el){_vcPayCash=payCashAmt(el&&el.value);try{recalc();}catch(e){}try{vcTabSaveSoon();}catch(e){}}
 function _payAsk(title,body){
   return new Promise(res=>{showConfirmModal(title,body,()=>res(true),()=>setTimeout(()=>res(false),0));});
 }
@@ -21995,12 +22055,20 @@ async function vcPayGate(){
   if(_vcPayLink){
     const r=vcPayViewNow().toBill.find(x=>x.key===_vcPayLink.key);
     if(!r){_vcPayLink=null;vcPayLinkCard();toast('⚠️ The linked payment was billed on another device. Link another one.',6000);return false;}
-    const a=payBillAdj(grand,r.paid,payOwnGap(r.claim)),refs=r.utrs.join(','); // v14.50.1 fix 8
-    if(a.kind==='adjust'&&a.ask&&!(await _payAsk('Payment is less than the bill','The customer paid '+esc(_payInr(r.paid))+', which is '+esc(_payInr(a.adj))+' less than this bill and more than the paise the app took off the QR. Show '+esc(_payInr(a.adj))+' as UPI payment adjustment, so the bill equals the money received?')))return false;
-    if(a.kind==='over'&&!(await _payAsk('Paid more than the bill','The customer paid '+esc(_payInr(r.paid))+', which is '+esc(_payInr(a.diff))+' more than this bill. The bill will show '+esc(_payInr(grand))+'. Bill it anyway?')))return false;
-    if(a.kind==='short'&&!(await _payAsk('Bill is more than the payment','This bill is '+esc(_payInr(a.diff))+' more than the payment linked ('+esc(_payInr(r.paid))+'). Bill it anyway?')))return false;
-    return{adj:a.adj||0,refs,link:Object.assign({},_vcPayLink,{utrs:r.utrs,claimId:r.claim?String(r.claim.id):''})};
+    const _cash=payCashAmt(_vcPayCash),_paid=Math.round((r.paid+_cash)*100)/100; // v14.83.0: plus cash typed on the bill
+    const a=payBillAdj(grand,_paid,payOwnGap(r.claim)),refs=r.utrs.join(','); // v14.50.1 fix 8
+    if(a.kind==='adjust'&&a.ask&&!(await _payAsk('Payment is less than the bill','The customer paid '+esc(_payInr(_paid))+', which is '+esc(_payInr(a.adj))+' less than this bill and more than the paise the app took off the QR. Show '+esc(_payInr(a.adj))+' as UPI payment adjustment, so the bill equals the money received?')))return false;
+    if(a.kind==='over'&&!(await _payAsk('Paid more than the bill','The customer paid '+esc(_payInr(_paid))+', which is '+esc(_payInr(a.diff))+' more than this bill. The bill will show '+esc(_payInr(grand))+'. Bill it anyway?')))return false;
+    if(a.kind==='short'&&!(await _payAsk('Bill is more than the payment','This bill is '+esc(_payInr(a.diff))+' more than the payment'+(_cash?'s':' linked')+' ('+esc(_payInr(_paid))+'). Bill it anyway?')))return false;
+    const _rc=payCashAmt(r.cash);
+    return{adj:a.adj||0,refs,link:Object.assign({},_vcPayLink,{utrs:r.utrs,claimId:r.claim?String(r.claim.id):''}),cash:_cash,cashAll:Math.round((_cash+_rc)*100)/100,upi:payCashAmt(r.upi)};
   }
+  {const _cash=payCashAmt(_vcPayCash);if(_cash){ // v14.83.0: paid in cash, no UPI linked
+    const g=_payCents(grand),cc=_payCents(_cash);
+    if(cc>g&&!(await _payAsk('Paid more than the bill','The cash typed ('+esc(_payInr(_cash))+') is '+esc(_payInr((cc-g)/100))+' more than this bill. The bill will show '+esc(_payInr(grand))+'. Bill it anyway?')))return false;
+    if(cc<g&&!(await _payAsk('Bill is more than the payment','This bill is '+esc(_payInr((g-cc)/100))+' more than the cash typed ('+esc(_payInr(_cash))+'). Bill it anyway?')))return false;
+    return{adj:0,refs:'',link:null,cash:_cash,cashAll:_cash,upi:0};
+  }}
   const dm=document.getElementById('dispatch-method')?.value||'',pm=document.getElementById('pay-mode')?.value||'Prepaid';
   if(pm!=='COD'&&dm!=='walkin'&&dm!=='hand'){
     if(!(await _payAsk('No payment linked','No received payment is linked to this bill. For an online order, link the UPI payment first. Bill it anyway?')))return false;
@@ -22008,21 +22076,37 @@ async function vcPayGate(){
   return null;
 }
 function vcPayBilled(inv,pl){
-  if(!pl||!pl.link)return;
+  if(!pl)return;
+  const _cash=payCashAmt(pl.cash); // v14.83.0: cash typed on the bill becomes a payment on it
+  if(_cash){const key='M'+Date.now()+String(Math.floor(Math.random()*1000)).padStart(3,'0');
+    vcxStore('payr',{id:'U'+key,utr:key,amount:_cash,at:new Date().toISOString(),mode:'cash',ref:'',src:'manual',notSale:false,
+      claimId:pl.link&&pl.link.claimId?String(pl.link.claimId):'',invId:String(inv.id),invNo:String(inv.invNo||'')});}
+  _vcPayCash=0;
+  if(!pl.link){vcxPush();vcPayRefresh();return;}
   pl.link.utrs.forEach(u=>_paySetRec(u,{invId:String(inv.id),invNo:inv.invNo,claimId:pl.link.claimId||(_payRec(u)||{}).claimId||''}));
   if(pl.link.claimId)_paySetClaim(pl.link.claimId,{invId:String(inv.id),invNo:inv.invNo});
   _vcPayLink=null;vcxPush();vcPayRefresh();
 }
 function vcPayRecalcNote(){
-  const sb=document.getElementById('summary-box');if(!sb||!_vcPayLink)return;
+  const _cash=payCashAmt(_vcPayCash); // v14.83.0
+  const sb=document.getElementById('summary-box');if(!sb||(!_vcPayLink&&!_cash))return;
+  if(!_vcPayLink){
+    const ship0=parseFloat(document.getElementById('shipping')?.value)||0,disc0=formDiscParts().total;
+    if(!items.some(i=>i.unitPrice>0))return;
+    const g0=_payCents(calcTotals(items,ship0,disc0).grandIncl),c0=_payCents(_cash);
+    sb.insertAdjacentHTML('beforeend',c0===g0?'<div class="list-row" style="color:#1A6E37;"><span>Cash '+esc(_payInr(_cash))+'</span><strong>✓</strong></div>'
+      :'<div class="list-row" style="color:#C0392B;font-size:13px;"><span>Cash '+esc(_payInr(_cash))+'</span><strong>'+(c0>g0?'paid '+esc(_payInr((c0-g0)/100))+' more':'bill '+esc(_payInr((g0-c0)/100))+' more')+'</strong></div>');
+    return;
+  }
   const ship=parseFloat(document.getElementById('shipping')?.value)||0,disc=formDiscParts().total; // v14.61.0
   if(!items.some(i=>i.unitPrice>0))return;
   const lr=_payRowByKey(_vcPayLink.key);
-  const g=calcTotals(items,ship,disc).grandIncl,a=payBillAdj(g,_vcPayLink.paid,payOwnGap(lr&&lr.claim));
-  let t='';
-  if(a.kind==='adjust')t=(a.ask?'<div class="list-row" style="color:#8F5E00;font-size:13px;"><span>More than the QR paise, you will be asked</span><span>⚠️</span></div>':'')+'<div class="list-row" style="color:#c0392b;"><span>UPI payment adjustment</span><strong>−'+esc(_payInr(a.adj))+'</strong></div><div class="list-row" data-uibar="Bill total" style="font-weight:700;"><span>Bill total = paid</span><strong>'+esc(_payInr(_vcPayLink.paid))+'</strong></div>';
-  else if(a.kind==='exact')t='<div class="list-row" style="color:#1A6E37;"><span>Matches the UPI payment</span><strong>✓</strong></div>';
-  else t='<div class="list-row" style="color:#C0392B;font-size:13px;"><span>Payment linked: '+esc(_payInr(_vcPayLink.paid))+'</span><strong>'+(a.kind==='over'?'paid '+esc(_payInr(a.diff))+' more':'bill '+esc(_payInr(a.diff))+' more')+'</strong></div>';
+  const _paid=Math.round((_vcPayLink.paid+_cash)*100)/100;
+  const g=calcTotals(items,ship,disc).grandIncl,a=payBillAdj(g,_paid,payOwnGap(lr&&lr.claim));
+  let t=_cash?'<div class="list-row"><span>UPI '+esc(_payInr(_vcPayLink.paid))+' + Cash '+esc(_payInr(_cash))+'</span><strong>'+esc(_payInr(_paid))+'</strong></div>':'';
+  if(a.kind==='adjust')t+=(a.ask?'<div class="list-row" style="color:#8F5E00;font-size:13px;"><span>More than the QR paise, you will be asked</span><span>⚠️</span></div>':'')+'<div class="list-row" style="color:#c0392b;"><span>UPI payment adjustment</span><strong>−'+esc(_payInr(a.adj))+'</strong></div><div class="list-row" data-uibar="Bill total" style="font-weight:700;"><span>Bill total = paid</span><strong>'+esc(_payInr(_paid))+'</strong></div>';
+  else if(a.kind==='exact')t+='<div class="list-row" style="color:#1A6E37;"><span>Matches the '+(_cash?'payments':'UPI payment')+'</span><strong>✓</strong></div>';
+  else t+='<div class="list-row" style="color:#C0392B;font-size:13px;"><span>Payment'+(_cash?'s':' linked')+': '+esc(_payInr(_paid))+'</span><strong>'+(a.kind==='over'?'paid '+esc(_payInr(a.diff))+' more':'bill '+esc(_payInr(a.diff))+' more')+'</strong></div>';
   sb.insertAdjacentHTML('beforeend',t);
 }
 function vcPaySettingsFill(){
@@ -22042,7 +22126,7 @@ function vcPaySettingsSave(){
   }
   after('recalc',vcPayRecalcNote);
   after('renderDashboard',vcPayCard);
-  after('resetInvoiceForm',()=>{_vcPayLink=null;vcPayLinkCard();});
+  after('resetInvoiceForm',()=>{_vcPayLink=null;_vcPayCash=0;vcPayLinkCard();});
   after('showPage',p=>{if(p==='invoice')vcPayLinkCard();if(p==='dash'){vcPayPull(false);vcPayClipDashSoon();}});
   after('showSubPage',id=>{if(id==='payments'){_payBoxOpen=false;vcPayRender();vcPayPull(true);}});
   after('toggleSettings',vcPaySettingsFill);
@@ -22682,7 +22766,7 @@ function vcTabSnap(){
   const f={};_VC_TAB_FIELDS.forEach(k=>{const e=document.getElementById(k);if(e)f[k]=e.value;});
   return{f,items:(Array.isArray(items)?items:[]).map(i=>{const c={...i};delete c._nsOpen;return c;}),walk:!!_vcWalk,shipManual:!!_shipManual,
     cpn:(typeof _vcCpnForm!=='undefined'&&_vcCpnForm)?{..._vcCpnForm}:null,cpnOff:(typeof _vcCpnFormOff!=='undefined')?_vcCpnFormOff:'',
-    slip:(typeof _vcActiveSlip!=='undefined'&&_vcActiveSlip)?String(_vcActiveSlip):'',payLink:(typeof _vcPayLink!=='undefined'&&_vcPayLink)?JSON.parse(JSON.stringify(_vcPayLink)):null};
+    slip:(typeof _vcActiveSlip!=='undefined'&&_vcActiveSlip)?String(_vcActiveSlip):'',payLink:(typeof _vcPayLink!=='undefined'&&_vcPayLink)?JSON.parse(JSON.stringify(_vcPayLink)):null,payCash:(typeof _vcPayCash!=='undefined')?payCashAmt(_vcPayCash):0};
 }
 function vcTabApply(s){
   s=s||{f:{},items:[],walk:true};
@@ -22710,6 +22794,7 @@ function vcTabApply(s){
     _vcCpnForm=s.cpn?{...s.cpn}:null;_vcCpnFormOff=s.cpnOff||'';
     _vcActiveSlip=s.slip||null;
     _vcPayLink=s.payLink||null;
+    _vcPayCash=payCashAmt(s.payCash); // v14.83.0
     try{vcPayLinkCard();}catch(e){}
     try{vcSlipBtn();}catch(e){}
     try{_vcAddrDismiss='';vcAddrCheck();}catch(e){}
