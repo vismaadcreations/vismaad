@@ -3,10 +3,15 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.83.0
+APP: Vismaad Creations v14.84.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 10-Dec-2026 - v14.83.0: NEW: SPLIT CASH + UPI ON ONE BILL. No Code.gs change. Upload index.html only.
+LAST_CHANGE: 10-Dec-2026 - v14.84.0: TWO LOW FIXES FOR SPLIT CASH + UPI. No Code.gs change. Upload index.html only.
+(AG1) A cancelled or returned bill's cash payment no longer counts: Payments shows it under Not a sale as "Bill cancelled or returned" (no Undo); making the bill Active again counts it again. Worked out from the bill's status (vcPayViewNow passes void bills to payView), so every device agrees with nothing extra to sync. UPI payments on a void bill unchanged.
+(AG2) Edit bill (Bill of Supply; Tax Invoices cannot change total): when the total changes on a bill with cash, asks "Change the cash received from ₹x to ₹y?" (y = new total less UPI and other payments). Yes updates payCash and the cash payments (adds the extra, or lowers/removes from the latest). No keeps the cash; the edit is saved either way (_payEditCashAsk).
+(AG3) Not a sale Undo button: payment key cleaned (_vcIdArg).
+TESTS: test_split_fix_v784.js (11: unit, integration in a real browser with a fake sheet, phone and computer sizes, security). test_split_v783.js (16) and earlier suites still pass.
+PREV_CHANGE: 10-Dec-2026 - v14.83.0: NEW: SPLIT CASH + UPI ON ONE BILL. No Code.gs change. Upload index.html only.
 (AF1) Bill page payment card has "💵 Cash received ₹" (Walk-in and Online, with or without a linked UPI payment). Linked UPI + cash are compared with the bill together (₹10 paise rule unchanged); cash only is compared on its own. On save the cash becomes a cash payment on the bill (payr, mode cash, invId), so the bill is fully paid and not under Part-paid bills. Kept per customer tab (payCash in the tab).
 (AF2) NEW INVOICE FIELDS payCash, payUpi (only when cash was taken). Bill prints "Paid ₹x by UPI (Ref …) + ₹y cash" or "Paid ₹y cash" (payPaidLine); Sales Book remark "UPI ₹x Ref … + Cash ₹y" (payBookRemark). Old bills unchanged. Synced to other devices.
 (AF3) Take payment: optional "💵 Cash received now". QR is made for the price less the cash (and coupon); sale keeps cash (NEW SALE FIELD cash) and a cash payment flagged takeCash, which never counts as the UPI part, so the bank alert still matches by itself. Waiting shows "₹x cash in, waiting for ₹y UPI". Bill on it carries the cash. Cash equal to the whole price is refused (bill it as cash).
@@ -3569,11 +3574,12 @@ function payMatch(alerts,recs,claims){
 }
 function _payDay(v){const s=String(v||'');return /^\d{4}-\d{2}-\d{2}/.test(s)?s.slice(0,10):'';}
 // One view of everything for the Payments page, the Dashboard and billing.
-function payView(alerts,recs,claims,nowMs){
+function payView(alerts,recs,claims,nowMs,voidInv){
   const rm=_payRecMap(recs),pays={};
   (alerts||[]).forEach(a=>{const u=a&&payCleanUtr(a.utr);if(!u)return;pays[u]={utr:u,amount:parseFloat(a.amount)||0,txnAt:a.txnAt||a.recAt||'',payer:a.payer||'',src:a.src||'sms',verified:true};});
   Object.keys(rm).forEach(u=>{const r=rm[u];if(!pays[u]){if(!(parseFloat(r.amount)>0))return;pays[u]={utr:u,amount:parseFloat(r.amount)||0,txnAt:r.at||'',payer:'',src:'manual',verified:false,mode:PAY_MODES[r.mode]?r.mode:'',ref:String(r.ref==null?'':r.ref).slice(0,40)};}});
-  Object.values(pays).forEach(p=>{const r=rm[p.utr]||{};p.claimId=r.claimId?String(r.claimId):'';p.notSale=r.notSale===true||r.notSale==='true';p.nsReason=r.nsReason||'';p.nsNote=r.nsNote||'';p.invId=r.invId||'';p.invNo=r.invNo||'';p.confirmedAt=r.confirmedAt||'';p.date=_payDay(p.txnAt);});
+  Object.values(pays).forEach(p=>{const r=rm[p.utr]||{};p.claimId=r.claimId?String(r.claimId):'';p.notSale=r.notSale===true||r.notSale==='true';p.nsReason=r.nsReason||'';p.nsNote=r.nsNote||'';p.invId=r.invId||'';p.invNo=r.invNo||'';p.confirmedAt=r.confirmedAt||'';p.date=_payDay(p.txnAt);
+    if(!p.notSale&&p.src==='manual'&&p.mode==='cash'&&p.invId&&voidInv&&voidInv.has(String(p.invId))){p.notSale=true;p.nsReason='billvoid';p.billVoid=true;}}); // v14.84.0: cash on a cancelled or returned bill
   const list=Object.values(pays).sort((a,b)=>String(a.txnAt).localeCompare(String(b.txnAt)));
   const cl=(claims||[]).filter(c=>c&&c.id&&String(c.id)!=='');
   const byClaim={};list.forEach(p=>{if(p.claimId&&!p.notSale)(byClaim[p.claimId]=byClaim[p.claimId]||[]).push(p);});
@@ -9191,6 +9197,7 @@ async function saveInvoiceEdit(){
    if(_ch)vcSetLineCosts(inv,_m);}
   inv.costPrice=parseFloat(document.getElementById('edit-cost').value)||0;
   if(!_locked){inv.grandTotal=grandIncl;inv.gstAmt=gstAmt;inv.taxableExcl=taxableExcl;} // v14.48.0
+  if(!_locked){try{await _payEditCashAsk(inv,_before.grandTotal);}catch(e){console.warn(e);}} // v14.84.0
   {const _pm=document.getElementById('edit-paymode')?.value==='COD'?'COD':'Prepaid';if(inv.payMode||_pm==='COD')inv.payMode=_pm;}
   // Dispatch
   inv.dispatchMethod=document.getElementById('edit-dispatch').value;
@@ -20894,10 +20901,13 @@ VCX.payr={sheet:'PayRecs',ls:'vc_pay_recs',get:()=>payRecs,set:v=>{payRecs=v;}};
 VCX.bank={sheet:'BankAlerts',ls:'vc_bank_alerts',get:()=>bankAlerts,set:v=>{bankAlerts=v;}};
 _VC_NUM.payc=['price','amount'];_VC_NUM.payr=['amount'];_VC_NUM.bank=['amount'];
 _VC_DATE.payc=[];_VC_DATE.payr=[];_VC_DATE.bank=[];
-const PAY_NS={own:'Own transfer',refund:'Refund',other:'Other'};
+const PAY_NS={own:'Own transfer',refund:'Refund',other:'Other',billvoid:'Bill cancelled or returned'}; // v14.84.0: billvoid is worked out, never chosen
 let _vcPayLink=null,_vcTakeId=null,_vcPayCash=0; // v14.83.0: cash typed on the bill page
 function vcPayAcct(){return String(S.payAcct||'1045').replace(/\D/g,'').slice(-4);}
-function vcPayViewNow(){return payView(bankAlerts,payRecs,payClaims,Date.now());}
+function vcPayViewNow(){ // v14.84.0: cash on a cancelled or returned bill no longer counts (back when the bill is made active again)
+  const vd=new Set();try{(invoices||[]).forEach(i=>{if(i&&isVoidInvoice(i))vd.add(String(i.id));});}catch(e){}
+  return payView(bankAlerts,payRecs,payClaims,Date.now(),vd);
+}
 function _payTimeTxt(v){const str=String(v||'');
   // v14.63.0: times saved by the app are UTC (end in Z). Show them in IST on every device; SMS times already carry +05:30.
   if(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*(Z|[+-]\d{2}:?\d{2})$/.test(str)){const t=Date.parse(str);if(isFinite(t)){const d=new Date(t+19800000),z=n=>String(n).padStart(2,'0');return fmtDate(d.getUTCFullYear()+'-'+z(d.getUTCMonth()+1)+'-'+z(d.getUTCDate()))+' '+z(d.getUTCHours())+':'+z(d.getUTCMinutes());}}
@@ -21509,6 +21519,27 @@ function _payInvCashAdd(invId,amt){
   inv.payCash=v;inv.invUpdatedAt=new Date().toISOString();save();
   gsWriteConfirmed(SHEETS.invoices,flattenInvoice(inv)).then(ok=>{if(!ok)toast('⚠️ Bill saved here, sheet sync will retry');});
 }
+// v14.84.0: a bill's total changed on Edit. Offer to change the cash so UPI + cash still equal the bill.
+function _payBillCashRecs(invId){return payRecs.filter(r=>/^M\d/.test(String(r.utr))&&r.mode==='cash'&&String(r.invId)===String(invId)&&!(r.notSale===true||r.notSale==='true'));}
+async function _payEditCashAsk(inv,oldGrand){
+  const cash=payCashAmt(inv&&inv.payCash);if(!cash)return;
+  const r2=x=>Math.round(x*100)/100,g=r2(parseFloat(inv.grandTotal)||0),og=r2(parseFloat(oldGrand)||0);
+  if(_payCents(g)===_payCents(og))return;
+  const recs=_payBillCashRecs(inv.id),recSum=r2(recs.reduce((a,r)=>a+(parseFloat(r.amount)||0),0));
+  const nonCash=Math.max(0,r2(payInvPaid(inv,vcPayViewNow())-recSum)),want=Math.max(0,r2(g-nonCash));
+  if(_payCents(want)===_payCents(cash))return;
+  if(!(await _payAsk('Bill total changed','The bill total changed from '+esc(_payInr(og))+' to '+esc(_payInr(g))+'. Change the cash received from '+esc(_payInr(cash))+' to '+esc(_payInr(want))+'?')))return;
+  inv.payCash=want;
+  let delta=r2(want-recSum);
+  if(delta>0){const key='M'+Date.now()+String(Math.floor(Math.random()*1000)).padStart(3,'0');
+    vcxStore('payr',{id:'U'+key,utr:key,amount:delta,at:new Date().toISOString(),mode:'cash',ref:'',src:'manual',notSale:false,claimId:'',invId:String(inv.id),invNo:String(inv.invNo||'')});}
+  else for(let i=recs.length-1;i>=0&&delta<0;i--){
+    const r=recs[i],a=parseFloat(r.amount)||0,left=r2(a+delta);
+    if(left>0){vcxStore('payr',Object.assign({},r,{amount:left}));delta=0;}
+    else{vcxStore('payr',Object.assign({},r,{invId:'',invNo:'',claimId:'',notSale:true,nsReason:'removed'}));delta=r2(delta+a);}
+  }
+  vcxPush();
+}
 function vcPayRemovePart(key){
   const r=payRecs.find(x=>String(x.utr)===String(key));if(!r||!/^M\d/.test(String(key)))return;
   if(r.invId&&r.mode==='cash')_payInvCashAdd(r.invId,-(parseFloat(r.amount)||0)); // v14.83.0
@@ -21968,7 +21999,7 @@ function vcPayRender(){
   if(dup.length)h+='<div class="card" style="background:#fff8e1;border:1px solid #f5c26b;font-size:13px;color:#7a5200;line-height:1.5;">⚠️ Two waiting sales have the same amount: '+dup.map(x=>esc(_payInr(x))).join(', ')+'. A payment of this amount will not be linked by itself. When it is paid, link it by hand, or cancel the sale that will not be paid.</div>';
   h+='<div class="card">'+head('⏳ Waiting for bank',v.waiting.length)+(v.waiting.length?v.waiting.slice().reverse().map(c=>'<div class="list-row" style="flex-wrap:wrap;gap:8px;"><div style="flex:1 1 200px;"><div class="list-main">'+_payWaitHead(c)+'</div><div class="list-sub">'+esc(_payTimeTxt(c.createdAt))+' · price '+esc(_payInr(c.price))+(payWaPhone(c.phone)?' · +'+esc(payWaPhone(c.phone)):'')+'</div>'+(_payAgo(c.remindedMs)?'<div class="list-sub" style="color:#B26A00;">🔔 Reminded '+esc(_payAgo(c.remindedMs))+'</div>':'')+_vcAddrLines(c)+'</div><div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-o btn-sm" onclick="vcPayRemind(\''+_vcIdArg(c.id)+'\')">🔔 Remind</button>'+(payWaPhone(c.phone)?'<button class="btn btn-o btn-sm" onclick="vcPayOpenChat(\''+_vcIdArg(c.id)+'\')">💬 Chat</button>':'')+'<button class="btn btn-o btn-sm" onclick="vcPayReopen(\''+_vcIdArg(c.id)+'\')">QR</button><button class="btn btn-o btn-sm" onclick="vcPayMarkModal(\''+_vcIdArg(c.id)+'\')">Mark paid</button><button class="btn btn-o btn-sm" onclick="vcPayAddPart(\'C:'+_vcIdArg(c.id)+'\')">+ Payment</button>'+(c._paid?'<button class="btn btn-o btn-sm" onclick="vcPayBillNow(\''+_vcIdArg(c.id)+'\')">Bill now</button>':'')+_vcAddrBtns(c)+'<button class="btn btn-d btn-sm" onclick="vcPayCancelClaim(\''+_vcIdArg(c.id)+'\')">Cancel</button></div></div>').join(''):'<div class="list-sub" style="padding:8px 0;">Nothing waiting.</div>')+'</div>';
   h+='<div class="card">'+head('✅ Received, not billed',v.toBill.length)+(v.toBill.length?v.toBill.slice().reverse().map(_payRowHtml).join(''):'<div class="list-sub" style="padding:8px 0;">Everything received is billed.</div>')+'</div>';
-  if(v.notSale.length)h+='<details class="card collapse-card"><summary class="collapse-summary"><span class="card-title" style="margin:0;display:inline;">Not a sale ('+v.notSale.length+')</span><span class="collapse-chevron">▾</span></summary><div style="margin-top:8px;">'+v.notSale.slice().reverse().map(p=>'<div class="list-row"><div><div class="list-main">'+esc(_payInr(p.amount))+'</div><div class="list-sub">'+esc(_payTimeTxt(p.txnAt))+' · Ref '+esc(p.utr)+' · '+esc(PAY_NS[p.nsReason]||'Other')+(p.nsNote?': '+esc(p.nsNote):'')+'</div></div><button class="btn btn-o btn-sm" onclick="vcPayNotSaleUndo(\''+p.utr+'\')">Undo</button></div>').join('')+'</div></details>';
+  if(v.notSale.length)h+='<details class="card collapse-card"><summary class="collapse-summary"><span class="card-title" style="margin:0;display:inline;">Not a sale ('+v.notSale.length+')</span><span class="collapse-chevron">▾</span></summary><div style="margin-top:8px;">'+v.notSale.slice().reverse().map(p=>'<div class="list-row"><div><div class="list-main">'+esc(_payInr(p.amount))+'</div><div class="list-sub">'+esc(_payTimeTxt(p.txnAt))+' · Ref '+esc(p.utr)+' · '+esc(PAY_NS[p.nsReason]||'Other')+(p.nsNote?': '+esc(p.nsNote):'')+'</div></div>'+(p.billVoid?'':'<button class="btn btn-o btn-sm" onclick="vcPayNotSaleUndo(\''+_vcIdArg(p.utr)+'\')">Undo</button>')+'</div>').join('')+'</div></details>';
   h+=_payPartBillsCard(v); // v14.77.0
   const recent=v.done.filter(r=>r.date>=new Date(Date.now()-30*86400000).toISOString().slice(0,10));
   if(recent.length)h+='<details class="card collapse-card"><summary class="collapse-summary"><span class="card-title" style="margin:0;display:inline;">Billed, last 30 days ('+recent.length+')</span><span class="collapse-chevron">▾</span></summary><div style="margin-top:8px;">'+recent.slice().reverse().map(r=>'<div class="list-row"><div><div class="list-main">'+esc(_payInr(r.paid))+' · '+esc(r.invNo)+'</div><div class="list-sub">'+esc(_payTimeTxt((r.pays[0]&&r.pays[0].txnAt)||(r.claim&&r.claim.paidAt)))+(r.utrs.length?' · Ref '+esc(r.utrs.join(', ')):'')+'</div></div></div>').join('')+'</div></details>';
