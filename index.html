@@ -3,10 +3,16 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.87.0
+APP: Vismaad Creations v14.88.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 11-Dec-2026 - v14.87.0: INDIA POST FILE HAS AT LEAST 20 NUMBERS. No Code.gs change. Upload index.html only.
+LAST_CHANGE: 11-Dec-2026 - v14.88.0: INDIA POST: SEE WHEN RESULTS WERE IMPORTED. No Code.gs change. Upload index.html only.
+Why: after an automatic import nothing on the page changed until it was reopened, so there was no way to tell it had happened.
+(AK1) "Last updated" shows the time for today/yesterday ("today, 4:15 pm"), on the India Post card and the Home line (fixed h:mm am/pm, not locale).
+(AK2) After any import (automatic, Import results or drag) the India Post card is redrawn at once (_vcIpRefreshCard), and a green box shows "Imported at 4:15 pm from <file>: N records, M newly delivered" (vc_ip_last_import, this device) until the next Update. File name shown as plain text.
+(AK3) While tracking records are saving to the sheet, the "waiting to upload" note shows a moving bar (still for reduced-motion settings).
+TESTS: test_ip_notice_v788.js (5: unit, integration in a real browser, phone and computer sizes, security). Earlier suites still pass.
+PREV_CHANGE: 11-Dec-2026 - v14.87.0: INDIA POST FILE HAS AT LEAST 20 NUMBERS. No Code.gs change. Upload index.html only.
 Why: India Post's bulk tracking offers the Excel download only when the file has enough articles; with 3 it did not.
 (AJ1) The file lists every parcel still to check first, then the newest delivered India Post parcels (Active bills) until it has 20 (IP_FILE_MIN). More than 20 still to check = all of them, nothing added (max 500). The Update button count and the Home line still count only parcels not delivered. Delivered is never changed back by an import, so the extra rows are harmless.
 TESTS: test_ip_shortcut_v785.js now 19 (2 new). Earlier suites still pass.
@@ -9719,7 +9725,7 @@ function vcIpDashNote(){
   const last=vcIpLastUpdate(),d=_vcIpDaysAgo(last);
   const late=d===null||d>=3;
   el.style.color=late?'#b35c00':'#888';
-  el.textContent='📡 India Post updated '+_vcIpAgoText(last)+' · '+n+' parcel'+(n>1?'s':'')+' not delivered'+(late?' — update on the laptop':'');
+  el.textContent='📡 India Post updated '+_vcIpWhenText(last)+' · '+n+' parcel'+(n>1?'s':'')+' not delivered'+(late?' — update on the laptop':'');
   el.style.display='block';
 }
 function renderDashboard(){
@@ -14304,6 +14310,18 @@ function _vcIpDaysAgo(isoStr){
   const a=new Date(d.getFullYear(),d.getMonth(),d.getDate()),n=new Date(),b=new Date(n.getFullYear(),n.getMonth(),n.getDate());
   return Math.max(0,Math.round((b-a)/864e5));
 }
+// v14.88.0: clock time as h:mm am/pm (fixed format, not the browser's locale)
+function _vcIpTime(isoStr){
+  const d=new Date(isoStr);if(!isoStr||isNaN(d))return '';
+  const h=d.getHours(),m=d.getMinutes();
+  return ((h%12)||12)+':'+String(m).padStart(2,'0')+' '+(h<12?'am':'pm');
+}
+// "today, 4:15 pm" / "yesterday, 9:30 am" / "3 days ago" / "never"
+function _vcIpWhenText(isoStr){
+  const n=_vcIpDaysAgo(isoStr);
+  if(n===null)return 'never';
+  return n<=1?_vcIpAgoText(isoStr)+', '+_vcIpTime(isoStr):_vcIpAgoText(isoStr);
+}
 function _vcIpAgoText(isoStr){
   const n=_vcIpDaysAgo(isoStr);
   if(n===null)return 'never';
@@ -14324,6 +14342,7 @@ function exportTrackingTemplate(){
     const d=new Date();
     const dStr=String(d.getDate()).padStart(2,'0')+'-'+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()]+'-'+d.getFullYear();
     lsSet('vc_ip_export_at',Date.now());
+    const _ipd=document.getElementById('ipt-done');if(_ipd)_ipd.remove(); // v14.88.0: a new round starts
     vcSaveXlsx(wb,'Vismaad_Tracking_'+dStr+'.xlsx');
     const st=document.getElementById('ipt-next-step');if(st)st.style.display='block';
     toast('✅ '+nos.length+' tracking number'+(nos.length>1?'s':'')+' downloaded');
@@ -14356,7 +14375,14 @@ function vcIpToggleUrl(){
 let _trkUploadPending=0;
 function _renderTrkUploadNote(){
   const t=_trkUploadPending>0?('☁️ '+_trkUploadPending+' tracking update'+(_trkUploadPending>1?'s':'')+' waiting to upload — keep the app open'):'';
-  document.querySelectorAll('.trk-upload-note').forEach(el=>{el.textContent=t;el.style.display=t?'block':'none';});
+  // v14.88.0: a moving bar while records are saving to the sheet
+  if(t&&!document.getElementById('vc-ip-bar-css')){const st=document.createElement('style');st.id='vc-ip-bar-css';
+    st.textContent='.vc-ip-bar{height:4px;border-radius:2px;background:#f5e3bd;overflow:hidden;margin-top:6px;position:relative}.vc-ip-bar::after{content:"";position:absolute;left:-40%;top:0;height:100%;width:40%;background:#e09a1a;border-radius:2px;animation:vcipbar 1.1s linear infinite}@keyframes vcipbar{to{left:100%}}@media (prefers-reduced-motion:reduce){.vc-ip-bar::after{animation:none;left:0;width:100%;opacity:.6}}';
+    document.head.appendChild(st);}
+  document.querySelectorAll('.trk-upload-note').forEach(el=>{
+    el.textContent=t;
+    if(t){const b=document.createElement('div');b.className='vc-ip-bar';b.setAttribute('role','progressbar');b.setAttribute('aria-label','Saving tracking to sheet');el.appendChild(b);}
+    el.style.display=t?'block':'none';});
 }
 async function _uploadTrackingRecords(jobs){
   _trkUploadPending+=jobs.length;_renderTrkUploadNote();
@@ -14467,8 +14493,10 @@ function vcIpImportFile(file,opt){
           const ws=wb.Sheets[wb.SheetNames[0]];
           if(opt.auto&&!_vcIpIsResults(XLSX.utils.sheet_to_json(ws,{header:1,defval:''}).slice(0,1))){resolve('notresults');return;}
           const rows=XLSX.utils.sheet_to_json(ws,{defval:''});
-          _vcIpApplyRows(rows);
-          const st=document.getElementById('ipt-next-step');if(st)st.style.display='none';
+          const res=_vcIpApplyRows(rows)||{updated:0,newDel:0};
+          lsSet('vc_ip_last_import',{at:new Date().toISOString(),file:String(file.name||'').slice(0,120),n:res.updated,newDel:res.newDel}); // v14.88.0
+          _vcIpRefreshCard();
+          try{vcIpDashNote();}catch(e){}
           resolve('ok');
         }catch(err){toast('❌ Import error: '+err.message,6000);resolve('error');}
       };
@@ -14476,6 +14504,14 @@ function vcIpImportFile(file,opt){
       reader.readAsArrayBuffer(file);
     });
   });
+}
+// v14.88.0: redraw the India Post card in place so the new time and counts show at once
+function _vcIpRefreshCard(){
+  const c=document.getElementById('ipt-card');if(!c)return;
+  const tmp=document.createElement('div');tmp.innerHTML=buildTrackingPage();
+  const n=tmp.querySelector('#ipt-card');if(!n)return;
+  c.replaceWith(n);
+  _vcIpRenderFolder();_renderTrkUploadNote();
 }
 function _vcIpDrop(ev){
   ev.preventDefault();
@@ -14486,6 +14522,7 @@ function _vcIpDrop(ev){
   vcIpImportFile(f,{auto:false});
 }
 function _vcIpApplyRows(rows){
+    let _ipNewDel=0; // v14.88.0
     if(!rows.length){toast('⚠️ No rows found in file');return;}
     // Find column keys (case-insensitive)
     const keys=Object.keys(rows[0]).map(function(k){return k.trim();});
@@ -14515,6 +14552,7 @@ function _vcIpApplyRows(rows){
       const isNowDelivered=/^delivered$/i.test(statusVal);
       const deliveredOn=(isNowDelivered&&existing&&existing.deliveredOn)?existing.deliveredOn
         :(isNowDelivered&&!wasDelivered)?new Date().toISOString().substring(0,10):null;
+      if(isNowDelivered&&!wasDelivered)_ipNewDel++;
       trackingData[art]={
         articleType:colType?row[colType]||'':'',
         bookedAt:colAt?row[colAt]||'':'',
@@ -14569,6 +14607,7 @@ function _vcIpApplyRows(rows){
     if(skipped)_notes.push(skipped+' skipped');
     toast('✅ '+updated+' tracking records imported'+(_notes.length?' ('+_notes.join(', ')+')':'')+(trackRecords.length?' — uploading…':''),6000);
     if(trackRecords.length)_uploadTrackingRecords(trackRecords);
+    return{updated,newDel:_ipNewDel};
 }
 
 // Build the tracking sub-page HTML (static shell — table rendered by renderTrackingPage)
@@ -14592,10 +14631,13 @@ function buildTrackingPage(){
   return`<div class="card" id="ipt-card" style="margin-bottom:14px;" ondragover="event.preventDefault();this.style.outline='2px dashed #0A84FF';" ondragleave="this.style.outline='';" ondrop="_vcIpDrop(event)">
     <div class="card-title">📡 India Post — Bulk Tracking</div>
     <div style="font-size:13px;color:#888;margin-bottom:12px;line-height:1.6;">
-      Last updated <strong>${_vcIpAgoText(ipLast)}</strong> · <strong>${ipPend}</strong> parcel${ipPend!==1?'s':''} not delivered yet${ipPend>=IP_BULK_MAX?' (first '+IP_BULK_MAX+' go in the file)':''}<br/>
+      Last updated <strong>${_vcIpWhenText(ipLast)}</strong> · <strong>${ipPend}</strong> parcel${ipPend!==1?'s':''} not delivered yet${ipPend>=IP_BULK_MAX?' (first '+IP_BULK_MAX+' go in the file)':''}<br/>
       <span style="font-size:12px;">${total} tracking records stored</span>
     </div>
     <button class="btn btn-p" id="ipt-update-btn" style="width:100%;margin-bottom:8px;" onclick="vcIpUpdate()">🔄 Update India Post tracking${ipPend?' ('+ipPend+')':''}</button>
+    ${(()=>{const li=lsGet('vc_ip_last_import',null);const ex=+lsGet('vc_ip_export_at',0)||0;
+      if(!li||!li.at||new Date(li.at).getTime()<ex)return '';
+      return '<div id="ipt-done" style="background:#e8f5e9;border:1px solid #81c784;border-radius:8px;padding:9px 11px;font-size:12.5px;color:#1b5e20;line-height:1.55;margin-bottom:8px;">✅ Imported at <strong>'+esc(_vcIpTime(li.at))+'</strong>'+(_vcIpDaysAgo(li.at)?' ('+esc(_vcIpAgoText(li.at))+')':'')+' from <strong>'+esc(li.file||'file')+'</strong>: '+(+li.n||0)+' record'+((+li.n||0)===1?'':'s')+', '+(+li.newDel||0)+' newly delivered</div>';})()}
     <div id="ipt-next-step" style="display:none;background:#eaf3ff;border:1px solid #9cc7ff;border-radius:8px;padding:9px 11px;font-size:12.5px;color:#0b4a8b;line-height:1.55;margin-bottom:8px;">
       <strong>Next:</strong> on India Post's page, upload the file just downloaded, tap Track, then download the results.<br/>
       Come back here: ${vcIpFolderSupported()?'the results import by themselves if the Downloads folder is connected. Or ':''}tap <strong>Import results</strong>${vcIpFolderSupported()?' or drag the file onto this card':''}.
