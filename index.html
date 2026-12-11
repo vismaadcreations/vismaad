@@ -3,10 +3,18 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.84.0
+APP: Vismaad Creations v14.85.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 10-Dec-2026 - v14.84.0: TWO LOW FIXES FOR SPLIT CASH + UPI. No Code.gs change. Upload index.html only.
+LAST_CHANGE: 11-Dec-2026 - v14.85.0: NEW: INDIA POST TRACKING SHORTCUT. No Code.gs change. Upload index.html only.
+Why: India Post's site blocks automatic checks from servers (firewall answers "blocked due to suspicious behavior") and Track123's free 50/month is too small, so the India Post step stays on the laptop, made short.
+(AH1) The file now holds only India Post parcels still to check: Active bills, not marked delivered by hand, not Delivered yet; newest bill first, each number once, at most 500 (India Post's bulk limit). Was: the newest 1,000 numbers, delivered ones included.
+(AH2) Tracking page: one "Update India Post tracking (N)" button opens India Post's bulk tracking page in a new tab and downloads the file, then shows a "Next" box. The page link is pasted once (🔗 India Post page link); only https links on indiapost.gov.in are accepted. "Download file only" kept.
+(AH3) Auto-import (Edge/Chrome on a computer): "Connect Downloads folder" once; coming back to the app within 2 days of a download, the newest new .xlsx in that folder that has Article and Status columns is imported by itself, once per file (own export file and older files skipped). Needs read permission; when the browser asks again, an "Allow Downloads check" button appears. The results file can also be dragged onto the India Post card. iPhone/Android: Import results as before.
+(AH4) Home: a line under Tracking Status, "India Post updated X days ago · N parcels not delivered", amber from 3 days; tap opens Tracking. Uses synced tracking records, so phones see the laptop's update.
+(AH5) Import rules unchanged (N/A ignored, Delivered never downgraded, booked date fills dispatch date, delivered-message prompt, confirmed upload).
+TESTS: test_ip_shortcut_v785.js (17: unit, integration in a real browser with a fake sheet and fake Downloads folder, phone and computer sizes, security). Earlier suites still pass.
+PREV_CHANGE: 10-Dec-2026 - v14.84.0: TWO LOW FIXES FOR SPLIT CASH + UPI. No Code.gs change. Upload index.html only.
 (AG1) A cancelled or returned bill's cash payment no longer counts: Payments shows it under Not a sale as "Bill cancelled or returned" (no Undo); making the bill Active again counts it again. Worked out from the bill's status (vcPayViewNow passes void bills to payView), so every device agrees with nothing extra to sync. UPI payments on a void bill unchanged.
 (AG2) Edit bill (Bill of Supply; Tax Invoices cannot change total): when the total changes on a bill with cash, asks "Change the cash received from ₹x to ₹y?" (y = new total less UPI and other payments). Yes updates payCash and the cash payments (adds the extra, or lowers/removes from the latest). No keeps the cash; the edit is saved either way (_payEditCashAsk).
 (AG3) Not a sale Undo button: payment key cleaned (_vcIdArg).
@@ -1487,6 +1495,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
     <div class="stat-card"><div class="stat-val" id="ds-products">—</div><div class="stat-lbl">Products</div></div>
   </div>
   <div class="ui-group" style="margin-bottom:14px;"><button type="button" id="dash-track-btn" class="ui-row" onclick="showSubPage('tracking')"><span class="ui-ico" style="background:#0A84FF;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-5.6-6-10.5a6 6 0 0 1 12 0C18 15.4 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg></span><span class="ui-lbl">Tracking Status</span><span class="ui-chev" aria-hidden="true">›</span></button></div><!-- v14.74.0 -->
+  <div id="dash-ip-note" role="button" tabindex="0" onclick="showSubPage('tracking')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showSubPage('tracking');}" style="display:none;cursor:pointer;font-size:12.5px;margin:-6px 4px 14px;line-height:1.45;"></div><!-- v14.85.0 -->
   <div class="card" id="vc-pay-card" style="display:none;"></div>
   <div class="card" id="dash-await" style="display:none;"></div>
   <div class="card" id="dash-cpn" style="display:none;"></div>
@@ -5607,7 +5616,7 @@ function showSubPage(id){
   if(id==='pl')renderPLSubPage();
   if(id==='labels')loadLabelDefaults();
   if(id==='outreach')renderOutreachPage();
-  if(id==='tracking'){renderTrackingPage();_renderTrkUploadNote();}
+  if(id==='tracking'){renderTrackingPage();_renderTrkUploadNote();_vcIpRenderFolder();vcIpAutoCheck(false);} // v14.85.0
   if(id==='dsreport')renderDSReport();
   if(id==='courierspend')setCourierSpendPeriod('thismonth');
   if(id==='stockcount')scInitPage(); // v14.46.0
@@ -9695,10 +9704,22 @@ function dashProfitTap(){
   const er=document.getElementById('pl-era-row');if(er)er.innerHTML=plEraRowHTML();
   setPLPeriod('all');
 }
+// v14.85.0: Home line under Tracking Status: when India Post was last updated, parcels still to check
+function vcIpDashNote(){
+  const el=document.getElementById('dash-ip-note');if(!el)return;
+  const n=vcIpPending().length;
+  if(!n){el.style.display='none';return;}
+  const last=vcIpLastUpdate(),d=_vcIpDaysAgo(last);
+  const late=d===null||d>=3;
+  el.style.color=late?'#b35c00':'#888';
+  el.textContent='📡 India Post updated '+_vcIpAgoText(last)+' · '+n+' parcel'+(n>1?'s':'')+' not delivered'+(late?' — update on the laptop':'');
+  el.style.display='block';
+}
 function renderDashboard(){
   const invoices=(typeof vcViewInvs==='function')?vcViewInvs():_vcAllInvs(); // v14.67.0: GST era only when that view is on
   try{renderAwaitCard();}catch(e){console.warn('await card',e);} // v14.65.0
   try{vcCpnDash();}catch(e){console.warn('coupon card',e);} // v14.67.0
+  try{vcIpDashNote();}catch(e){console.warn('ip note',e);} // v14.85.0
   const ords=document.getElementById('ds-orders');if(ords)ords.textContent=invoices.length;
   renderDashProfit(); // v14.68.0: profit/loss, all time, same calculation as the P&L page
   const stk=inventory.reduce((s,p)=>s+(parseInt(p.qty)||0),0);
@@ -14197,21 +14218,105 @@ function ensureXLSX(cb){
   document.head.appendChild(s);
 }
 
+// ═══ v14.85.0: INDIA POST SHORTCUT ═══
+// India Post's site blocks automatic checks from servers, so the laptop does the India Post part.
+// The app makes that short: a file of only the parcels still to check, one button that also opens
+// India Post's bulk tracking page, and (Edge/Chrome on a computer) auto-import of the results file
+// from the Downloads folder when you come back to the app.
+const IP_BULK_MAX=500; // India Post bulk tracking takes up to 500 articles per file
+const IP_NO_RE=/^[A-Z]{2}\d{9}IN$/i;
+// India Post numbers still to check: Active bills, not marked delivered by hand, not Delivered yet.
+// Newest bill first, each number once, at most 500.
+function vcIpPending(){
+  const out=[],seen=new Set();
+  [...invoices]
+    .sort((a,b)=>(b.invDate||'')>(a.invDate||'')?1:(b.invDate||'')<(a.invDate||'')?-1:0)
+    .forEach(inv=>{
+      if((inv.invoiceStatus||'Active')!=='Active')return;
+      if(inv.deliveredManual===true||inv.deliveredManual==='true')return;
+      String(inv.tracking||'').split(',').forEach(t=>{
+        t=t.trim().toUpperCase();
+        if(!IP_NO_RE.test(t)||seen.has(t))return;
+        seen.add(t);
+        const td=tdGet(t);
+        if(td&&_isDeliveredStatus(td.status))return;
+        out.push(t);
+      });
+    });
+  return out.slice(0,IP_BULK_MAX);
+}
+// Newest update time of any India Post tracking record (synced, so phones see the laptop's import)
+function vcIpLastUpdate(){
+  let best='';
+  Object.keys(trackingData||{}).forEach(k=>{
+    if(!IP_NO_RE.test(k))return;
+    const td=trackingData[k];if(!td||td.source==='track123')return;
+    const u=String(td.updatedAt||'');if(u>best)best=u;
+  });
+  return best;
+}
+// Only an https link on indiapost.gov.in (or a subdomain) may be opened by the button
+function vcIpUrlOk(u){
+  try{
+    u=String(u||'').trim();if(!u)return false;
+    const x=new URL(u);
+    if(x.protocol!=='https:'||x.username||x.password)return false;
+    const h=x.hostname.toLowerCase();
+    return h==='indiapost.gov.in'||h.endsWith('.indiapost.gov.in');
+  }catch(e){return false;}
+}
+function _vcIpDaysAgo(isoStr){
+  if(!isoStr)return null;
+  const d=new Date(isoStr);if(isNaN(d))return null;
+  const a=new Date(d.getFullYear(),d.getMonth(),d.getDate()),n=new Date(),b=new Date(n.getFullYear(),n.getMonth(),n.getDate());
+  return Math.max(0,Math.round((b-a)/864e5));
+}
+function _vcIpAgoText(isoStr){
+  const n=_vcIpDaysAgo(isoStr);
+  if(n===null)return 'never';
+  return n===0?'today':n===1?'yesterday':n+' days ago';
+}
+
 // Export tracking template (Article Numbers only, matching sample-bulk-track format)
+// v14.85.0: only parcels still to check (was: the newest 1,000 numbers, delivered ones included)
 function exportTrackingTemplate(){
   ensureXLSX(function(){
-    const top=getTop1000Tracked();
-    if(!top.length){toast('⚠️ No India Post tracking numbers found in invoices');return;}
-    const rows=top.map(function(i){return[(i._singleTracking||i.tracking).trim()];});
+    const nos=vcIpPending();
+    if(!nos.length){toast('✅ All India Post parcels are delivered — nothing to check');return;}
+    const rows=nos.map(function(t){return[t];});
     const wb=XLSX.utils.book_new();
     const ws=XLSX.utils.aoa_to_sheet([['Article Numbers']].concat(rows));
     ws['!cols']=[{wch:22}];
     XLSX.utils.book_append_sheet(wb,ws,'Sheet1');
     const d=new Date();
     const dStr=String(d.getDate()).padStart(2,'0')+'-'+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()]+'-'+d.getFullYear();
+    lsSet('vc_ip_export_at',Date.now());
     vcSaveXlsx(wb,'Vismaad_Tracking_'+dStr+'.xlsx');
-    toast('✅ '+top.length+' tracking numbers exported');
+    const st=document.getElementById('ipt-next-step');if(st)st.style.display='block';
+    toast('✅ '+nos.length+' tracking number'+(nos.length>1?'s':'')+' downloaded');
   });
+}
+// One tap: open India Post's bulk tracking page (must happen inside the tap, or the browser blocks it), then download the file
+function vcIpUpdate(){
+  const url=lsGet('vc_ip_bulk_url','');
+  if(vcIpUrlOk(url))window.open(url,'_blank','noopener');
+  else{
+    const r=document.getElementById('ipt-url-row');if(r)r.style.display='flex';
+    toast('📎 Paste India Post\'s bulk tracking page link below so this button opens it next time',6000);
+  }
+  exportTrackingTemplate();
+}
+function vcIpSaveUrl(){
+  const el=document.getElementById('ipt-url-input');const v=(el&&el.value||'').trim();
+  if(!vcIpUrlOk(v)){toast('⚠️ Please paste an https link on indiapost.gov.in');return;}
+  lsSet('vc_ip_bulk_url',v);
+  const r=document.getElementById('ipt-url-row');if(r)r.style.display='none';
+  toast('✅ India Post link saved');
+}
+function vcIpToggleUrl(){
+  const r=document.getElementById('ipt-url-row');if(!r)return;
+  r.style.display=r.style.display==='flex'?'none':'flex';
+  const el=document.getElementById('ipt-url-input');if(el)el.value=lsGet('vc_ip_bulk_url','');
 }
 
 // v14.39.1: confirmed upload of imported tracking rows with a visible "waiting to upload" count.
@@ -14232,108 +14337,205 @@ async function _uploadTrackingRecords(jobs){
   else toast('☁️ Tracking saved to sheet ('+jobs.length+' record'+(jobs.length>1?'s':'')+')');
 }
 
+// ── v14.85.0: auto-import from the Downloads folder (Edge/Chrome on a computer only) ──
+let _vcIpDir=null,_vcIpScanning=false;
+function vcIpFolderSupported(){return typeof window.showDirectoryPicker==='function';}
+function _vcIpIdb(){return new Promise((res,rej)=>{try{const r=indexedDB.open('vc_fs',1);r.onupgradeneeded=()=>r.result.createObjectStore('h');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);}catch(e){rej(e);}});}
+async function _vcIpSaveDir(h){try{const db=await _vcIpIdb();await new Promise((res,rej)=>{const tx=db.transaction('h','readwrite');tx.objectStore('h').put(h,'downloads');tx.oncomplete=res;tx.onerror=()=>rej(tx.error);});}catch(e){}}
+async function _vcIpLoadDir(){
+  if(_vcIpDir)return _vcIpDir;
+  try{const db=await _vcIpIdb();_vcIpDir=await new Promise(res=>{const tx=db.transaction('h','readonly');const q=tx.objectStore('h').get('downloads');q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null);});}catch(e){_vcIpDir=null;}
+  return _vcIpDir;
+}
+async function vcIpConnectFolder(){
+  if(!vcIpFolderSupported()){toast('⚠️ This browser cannot watch a folder — use Import results');return;}
+  try{
+    const h=await window.showDirectoryPicker({id:'vc-downloads',mode:'read',startIn:'downloads'});
+    _vcIpDir=h;await _vcIpSaveDir(h);lsSet('vc_ip_dir_name',h.name||'Downloads');
+    toast('✅ '+(h.name||'Folder')+' connected — results files will import automatically');
+    _vcIpRenderFolder();
+  }catch(e){if(e&&e.name!=='AbortError')toast('⚠️ Could not connect the folder');}
+}
+async function _vcIpPerm(h,ask){
+  try{
+    let p=h.queryPermission?await h.queryPermission({mode:'read'}):'granted';
+    if(p!=='granted'&&ask&&h.requestPermission)p=await h.requestPermission({mode:'read'});
+    return p;
+  }catch(e){return 'denied';}
+}
+// Header row of a sheet (array of arrays) must have an Article column and a Status column
+function _vcIpIsResults(aoa){
+  const h=(aoa&&aoa[0]||[]).map(x=>String(x||'').trim().toLowerCase());
+  return h.some(x=>x.includes('article'))&&h.some(x=>x==='status'||x.includes('status'));
+}
+// Scan the connected folder for a results file newer than the last export. ask=true only from a tap.
+async function vcIpAutoCheck(ask){
+  if(_vcIpScanning)return;
+  const exportAt=+lsGet('vc_ip_export_at',0)||0;
+  if(!exportAt||Date.now()-exportAt>2*864e5)return; // only within 2 days of an export
+  const h=await _vcIpLoadDir();if(!h)return;
+  _vcIpScanning=true;
+  try{
+    const p=await _vcIpPerm(h,!!ask);
+    if(p!=='granted'){_vcIpRenderFolder('prompt');return;}
+    const done=lsGet('vc_ip_done',[]);
+    const cands=[];
+    for await(const e of h.values()){
+      if(!e||e.kind!=='file'||!/\.xlsx?$/i.test(e.name||'')||/^Vismaad_Tracking_/i.test(e.name))continue;
+      let f;try{f=await e.getFile();}catch(err){continue;}
+      if(!f||f.lastModified<exportAt-5000||f.size>10*1024*1024)continue;
+      const key=e.name+'|'+f.size+'|'+f.lastModified;
+      if(done.includes(key))continue;
+      cands.push({f,key});
+    }
+    cands.sort((a,b)=>b.f.lastModified-a.f.lastModified);
+    for(const c of cands){
+      const r=await vcIpImportFile(c.f,{auto:true});
+      if(r==='notresults')continue;
+      lsSet('vc_ip_done',[c.key].concat(done).slice(0,30));
+      break;
+    }
+    _vcIpRenderFolder();
+  }catch(e){console.warn('ip auto-check',e);}
+  finally{_vcIpScanning=false;}
+}
+function _vcIpRenderFolder(state){
+  const el=document.getElementById('ipt-folder');if(!el)return;
+  if(!vcIpFolderSupported()){el.innerHTML='';return;}
+  const name=lsGet('vc_ip_dir_name','');
+  if(state==='prompt'){
+    el.innerHTML='<button class="btn btn-p btn-sm" id="ipt-allow-btn" style="width:100%;" onclick="vcIpAutoCheck(true)">📂 Allow Downloads check &amp; import now</button>';return;
+  }
+  el.innerHTML=name
+    ?'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:#2e7d32;"><span>✅ Watching <strong>'+esc(name)+'</strong> for India Post results</span><button class="btn btn-o btn-sm" id="ipt-allow-btn" onclick="vcIpAutoCheck(true)">Check now</button><button class="btn btn-o btn-sm" id="ipt-connect-btn" onclick="vcIpConnectFolder()">Change</button></div>'
+    :'<button class="btn btn-o btn-sm" id="ipt-connect-btn" style="width:100%;" onclick="vcIpConnectFolder()">📂 Connect Downloads folder (auto-import results)</button>';
+}
+window.addEventListener('focus',()=>{vcIpAutoCheck(false);});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')vcIpAutoCheck(false);});
+
 // Import tracking results from filled bulk-articles-tracking.xlsx
 function handleTrackingImport(e){
   const file=e.target.files[0];
   if(!file)return;
   e.target.value='';
-  showLoading('Reading tracking file…');
-  ensureXLSX(function(){
-    const reader=new FileReader();
-    reader.onload=function(ev){
-      hideLoading();
-      try{
-        const wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array'});
-        const ws=wb.Sheets[wb.SheetNames[0]];
-        const rows=XLSX.utils.sheet_to_json(ws,{defval:''});
-        if(!rows.length){toast('⚠️ No rows found in file');return;}
-        // Find column keys (case-insensitive)
-        const keys=Object.keys(rows[0]).map(function(k){return k.trim();});
-        const findCol=function(search){return keys.find(function(k){return k.toLowerCase().includes(search.toLowerCase());})||'';};
-        const colArticle=findCol('Article Number')||findCol('article')||keys[0]||'';
-        const colType=findCol('Article Type');
-        const colAt=findCol('Booked At');
-        const colOn=findCol('Booked On');
-        const colDest=findCol('Destination');
-        const colStatus=findCol('Status');
-        const colEvent=findCol('Last Event');
-
-        let updated=0,skipped=0,keptDelivered=0,noData=0;
-        const changedArts=[]; // v14.39.1: only rows that actually changed are uploaded
-        rows.forEach(function(row){
-          const art=(row[colArticle]||'').toString().trim().toUpperCase();
-          if(!art){skipped++;return;}
-          const statusVal=String(colStatus?row[colStatus]||'':'').trim();
-          // v14.39.1: India Post answers "N/A" for articles it no longer holds data on. Those rows used
-          // to overwrite whatever we had (82 parcels became "In Transit" on 3 Oct). Ignored now.
-          if(_isNoDataValue(statusVal)){noData++;return;}
-          // Stamp deliveredOn: use today's import date if status is Delivered and no prior deliveredOn
-          const existing=tdGet(art);
-          // v14.39.1: Delivered is final — a later file saying otherwise never downgrades it
-          if(existing&&_isDeliveredStatus(existing.status)&&!_isDeliveredStatus(statusVal)){keptDelivered++;return;}
-          const wasDelivered=existing&&/^delivered$/i.test(existing.status||'');
-          const isNowDelivered=/^delivered$/i.test(statusVal);
-          const deliveredOn=(isNowDelivered&&existing&&existing.deliveredOn)?existing.deliveredOn
-            :(isNowDelivered&&!wasDelivered)?new Date().toISOString().substring(0,10):null;
-          trackingData[art]={
-            articleType:colType?row[colType]||'':'',
-            bookedAt:colAt?row[colAt]||'':'',
-            bookedOn:colOn?(vcBookedIso(row[colOn])||String(row[colOn]||'')):'', // v14.73.0: saved as yyyy-mm-dd
-            destination:colDest?row[colDest]||'':'',
-            status:statusVal,
-            lastEvent:colEvent?row[colEvent]||'':'',
-            deliveredOn:deliveredOn||(existing&&existing.deliveredOn)||null,
-            updatedAt:new Date().toISOString()
-          };
-          changedArts.push(art);
-          updated++;
-        });
-        // Write bookedOn back to invoice dispatchDate if present — tracking sheet wins
-        let dispUpdated=0;
-        invoices.forEach(function(inv){
-          if(!inv.tracking)return;
-          // Check each tracking number on the invoice
-          const trackNos=inv.tracking.split(',').map(function(t){return t.trim().toUpperCase();}).filter(Boolean);
-          // Use the earliest bookedOn across all packages as the dispatch date
-          let earliest=null;
-          trackNos.forEach(function(art){
-            const td=trackingData[art];
-            if(!td||!td.bookedOn)return;
-            const parsed=parseBookedOn(td.bookedOn);
-            if(!parsed)return;
-            if(!earliest||parsed<earliest)earliest=parsed;
-          });
-          if(earliest){
-            const yyyy=earliest.getFullYear();
-            const mm=String(earliest.getMonth()+1).padStart(2,'0');
-            const dd=String(earliest.getDate()).padStart(2,'0');
-            const isoDate=yyyy+'-'+mm+'-'+dd;
-            if(isoDate!==inv.dispatchDate){
-              inv.dispatchDate=isoDate;
-              dispUpdated++;
-            }
-          }
-        });
-        if(dispUpdated>0){save();}
-        saveTracking();
-        // v14.39.1: upload through the confirmed pool (3 at a time) instead of the slow one-by-one batch.
-        // Anything not confirmed is picked up by the tracking reconcile on the next sync.
-        const trackRecords=[...new Set(changedArts)].filter(art=>tdGet(art)).map(art=>[SHEETS.tracking,{id:art,...tdGet(art)}]);
-        renderTrackingPage();
-        renderSales(); // refresh badges
-        // Check for newly-delivered items and show review popup if any
-        setTimeout(()=>checkReviewPopup(),800);
-        const _notes=[];
-        if(keptDelivered)_notes.push(keptDelivered+' kept as Delivered');
-        if(noData)_notes.push(noData+' with no data from India Post ignored');
-        if(skipped)_notes.push(skipped+' skipped');
-        toast('✅ '+updated+' tracking records imported'+(_notes.length?' ('+_notes.join(', ')+')':'')+(trackRecords.length?' — uploading…':''),6000);
-        if(trackRecords.length)_uploadTrackingRecords(trackRecords);
-      }catch(err){toast('❌ Import error: '+err.message,6000);}
-    };
-    reader.onerror=function(){hideLoading();toast('❌ Could not read file');};
-    reader.readAsArrayBuffer(file);
+  vcIpImportFile(file,{auto:false});
+}
+// Read a results file and apply it. Resolves 'ok' | 'notresults' | 'error'.
+function vcIpImportFile(file,opt){
+  opt=opt||{};
+  if(!opt.auto)showLoading('Reading tracking file…');
+  return new Promise(resolve=>{
+    ensureXLSX(function(){
+      const reader=new FileReader();
+      reader.onload=function(ev){
+        if(!opt.auto)hideLoading();
+        try{
+          const wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array'});
+          const ws=wb.Sheets[wb.SheetNames[0]];
+          if(opt.auto&&!_vcIpIsResults(XLSX.utils.sheet_to_json(ws,{header:1,defval:''}).slice(0,1))){resolve('notresults');return;}
+          const rows=XLSX.utils.sheet_to_json(ws,{defval:''});
+          _vcIpApplyRows(rows);
+          const st=document.getElementById('ipt-next-step');if(st)st.style.display='none';
+          resolve('ok');
+        }catch(err){toast('❌ Import error: '+err.message,6000);resolve('error');}
+      };
+      reader.onerror=function(){if(!opt.auto)hideLoading();toast('❌ Could not read file');resolve('error');};
+      reader.readAsArrayBuffer(file);
+    });
   });
+}
+function _vcIpDrop(ev){
+  ev.preventDefault();
+  const c=document.getElementById('ipt-card');if(c)c.style.outline='';
+  const f=ev.dataTransfer&&ev.dataTransfer.files&&ev.dataTransfer.files[0];
+  if(!f)return;
+  if(!/\.xlsx?$/i.test(f.name||'')){toast('⚠️ Drop the .xlsx results file from India Post');return;}
+  vcIpImportFile(f,{auto:false});
+}
+function _vcIpApplyRows(rows){
+    if(!rows.length){toast('⚠️ No rows found in file');return;}
+    // Find column keys (case-insensitive)
+    const keys=Object.keys(rows[0]).map(function(k){return k.trim();});
+    const findCol=function(search){return keys.find(function(k){return k.toLowerCase().includes(search.toLowerCase());})||'';};
+    const colArticle=findCol('Article Number')||findCol('article')||keys[0]||'';
+    const colType=findCol('Article Type');
+    const colAt=findCol('Booked At');
+    const colOn=findCol('Booked On');
+    const colDest=findCol('Destination');
+    const colStatus=findCol('Status');
+    const colEvent=findCol('Last Event');
+
+    let updated=0,skipped=0,keptDelivered=0,noData=0;
+    const changedArts=[]; // v14.39.1: only rows that actually changed are uploaded
+    rows.forEach(function(row){
+      const art=(row[colArticle]||'').toString().trim().toUpperCase();
+      if(!art){skipped++;return;}
+      const statusVal=String(colStatus?row[colStatus]||'':'').trim();
+      // v14.39.1: India Post answers "N/A" for articles it no longer holds data on. Those rows used
+      // to overwrite whatever we had (82 parcels became "In Transit" on 3 Oct). Ignored now.
+      if(_isNoDataValue(statusVal)){noData++;return;}
+      // Stamp deliveredOn: use today's import date if status is Delivered and no prior deliveredOn
+      const existing=tdGet(art);
+      // v14.39.1: Delivered is final — a later file saying otherwise never downgrades it
+      if(existing&&_isDeliveredStatus(existing.status)&&!_isDeliveredStatus(statusVal)){keptDelivered++;return;}
+      const wasDelivered=existing&&/^delivered$/i.test(existing.status||'');
+      const isNowDelivered=/^delivered$/i.test(statusVal);
+      const deliveredOn=(isNowDelivered&&existing&&existing.deliveredOn)?existing.deliveredOn
+        :(isNowDelivered&&!wasDelivered)?new Date().toISOString().substring(0,10):null;
+      trackingData[art]={
+        articleType:colType?row[colType]||'':'',
+        bookedAt:colAt?row[colAt]||'':'',
+        bookedOn:colOn?(vcBookedIso(row[colOn])||String(row[colOn]||'')):'', // v14.73.0: saved as yyyy-mm-dd
+        destination:colDest?row[colDest]||'':'',
+        status:statusVal,
+        lastEvent:colEvent?row[colEvent]||'':'',
+        deliveredOn:deliveredOn||(existing&&existing.deliveredOn)||null,
+        updatedAt:new Date().toISOString()
+      };
+      changedArts.push(art);
+      updated++;
+    });
+    // Write bookedOn back to invoice dispatchDate if present — tracking sheet wins
+    let dispUpdated=0;
+    invoices.forEach(function(inv){
+      if(!inv.tracking)return;
+      // Check each tracking number on the invoice
+      const trackNos=inv.tracking.split(',').map(function(t){return t.trim().toUpperCase();}).filter(Boolean);
+      // Use the earliest bookedOn across all packages as the dispatch date
+      let earliest=null;
+      trackNos.forEach(function(art){
+        const td=trackingData[art];
+        if(!td||!td.bookedOn)return;
+        const parsed=parseBookedOn(td.bookedOn);
+        if(!parsed)return;
+        if(!earliest||parsed<earliest)earliest=parsed;
+      });
+      if(earliest){
+        const yyyy=earliest.getFullYear();
+        const mm=String(earliest.getMonth()+1).padStart(2,'0');
+        const dd=String(earliest.getDate()).padStart(2,'0');
+        const isoDate=yyyy+'-'+mm+'-'+dd;
+        if(isoDate!==inv.dispatchDate){
+          inv.dispatchDate=isoDate;
+          dispUpdated++;
+        }
+      }
+    });
+    if(dispUpdated>0){save();}
+    saveTracking();
+    // v14.39.1: upload through the confirmed pool (3 at a time) instead of the slow one-by-one batch.
+    // Anything not confirmed is picked up by the tracking reconcile on the next sync.
+    const trackRecords=[...new Set(changedArts)].filter(art=>tdGet(art)).map(art=>[SHEETS.tracking,{id:art,...tdGet(art)}]);
+    renderTrackingPage();
+    renderSales(); // refresh badges
+    // Check for newly-delivered items and show review popup if any
+    setTimeout(()=>checkReviewPopup(),800);
+    const _notes=[];
+    if(keptDelivered)_notes.push(keptDelivered+' kept as Delivered');
+    if(noData)_notes.push(noData+' with no data from India Post ignored');
+    if(skipped)_notes.push(skipped+' skipped');
+    toast('✅ '+updated+' tracking records imported'+(_notes.length?' ('+_notes.join(', ')+')':'')+(trackRecords.length?' — uploading…':''),6000);
+    if(trackRecords.length)_uploadTrackingRecords(trackRecords);
 }
 
 // Build the tracking sub-page HTML (static shell — table rendered by renderTrackingPage)
@@ -14352,18 +14554,30 @@ function buildTrackingPage(){
     return!td||!td.source||isGhostTrackingRecord(td)||!/^delivered$/i.test(td.status||'');
   }).length;
   const key=S.track123Key1||S.track123Key2||'';
-  return`<div class="card" style="margin-bottom:14px;">
+  // v14.85.0: one-tap Update, undelivered-only file, auto-import from Downloads, drag-and-drop
+  const ipPend=vcIpPending().length,ipLast=vcIpLastUpdate();
+  return`<div class="card" id="ipt-card" style="margin-bottom:14px;" ondragover="event.preventDefault();this.style.outline='2px dashed #0A84FF';" ondragleave="this.style.outline='';" ondrop="_vcIpDrop(event)">
     <div class="card-title">📡 India Post — Bulk Tracking</div>
-    <div style="font-size:13px;color:#888;margin-bottom:14px;line-height:1.7;">
-      <strong>Step 1:</strong> Export tracking numbers → upload to indiapost.gov.in bulk tracker<br/>
-      <strong>Step 2:</strong> Download the results sheet → import here to update delivery status<br/>
-      <strong>${total}</strong> tracking records stored · <strong>${top.length}</strong> India Post invoices eligible
+    <div style="font-size:13px;color:#888;margin-bottom:12px;line-height:1.6;">
+      Last updated <strong>${_vcIpAgoText(ipLast)}</strong> · <strong>${ipPend}</strong> parcel${ipPend!==1?'s':''} not delivered yet${ipPend>=IP_BULK_MAX?' (first '+IP_BULK_MAX+' go in the file)':''}<br/>
+      <span style="font-size:12px;">${total} tracking records stored</span>
     </div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-      <button class="btn btn-p" style="flex:1;" onclick="exportTrackingTemplate()">⬇️ Export ${Math.min(top.length,1000)} Tracking Nos.</button>
-      <button class="btn btn-g" style="flex:1;" onclick="document.getElementById('tracking-import').click()">📤 Import Results</button>
+    <button class="btn btn-p" id="ipt-update-btn" style="width:100%;margin-bottom:8px;" onclick="vcIpUpdate()">🔄 Update India Post tracking${ipPend?' ('+ipPend+')':''}</button>
+    <div id="ipt-next-step" style="display:none;background:#eaf3ff;border:1px solid #9cc7ff;border-radius:8px;padding:9px 11px;font-size:12.5px;color:#0b4a8b;line-height:1.55;margin-bottom:8px;">
+      <strong>Next:</strong> on India Post's page, upload the file just downloaded, tap Track, then download the results.<br/>
+      Come back here: ${vcIpFolderSupported()?'the results import by themselves if the Downloads folder is connected. Or ':''}tap <strong>Import results</strong>${vcIpFolderSupported()?' or drag the file onto this card':''}.
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+      <button class="btn btn-g" style="flex:1;min-width:140px;" onclick="document.getElementById('tracking-import').click()">📤 Import results</button>
+      <button class="btn btn-o" style="flex:1;min-width:140px;" onclick="exportTrackingTemplate()">⬇️ Download file only</button>
     </div>
     <input type="file" id="tracking-import" accept=".xlsx,.xls" style="display:none;" onchange="handleTrackingImport(event)"/>
+    <div id="ipt-folder" style="margin-bottom:8px;"></div>
+    <div id="ipt-url-row" style="display:none;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+      <input id="ipt-url-input" type="url" inputmode="url" placeholder="Paste India Post bulk tracking page link" style="flex:1;min-width:200px;" value="${esc(lsGet('vc_ip_bulk_url',''))}"/>
+      <button class="btn btn-p btn-sm" id="ipt-url-save" onclick="vcIpSaveUrl()">Save link</button>
+    </div>
+    <div style="text-align:right;margin-bottom:6px;"><a href="#" style="font-size:12px;color:#0A84FF;" onclick="event.preventDefault();vcIpToggleUrl();">🔗 India Post page link</a></div>
     <div class="trk-upload-note" style="display:none;background:#fff8e1;border:1px solid #f5c26b;border-radius:8px;padding:8px 10px;font-size:12px;color:#7a5200;margin-top:8px;"></div>
     ${total?'<button class="btn btn-d btn-sm" style="width:100%;margin-bottom:4px;" onclick="showConfirmModal(\'🗑 Clear Tracking\',\'Clear all '+total+' stored tracking records? This cannot be undone.\',clearTrackingData,null)">🗑 Clear All Tracking Data</button>':''}
   </div>
