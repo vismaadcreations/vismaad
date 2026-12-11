@@ -3,10 +3,14 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.86.0
+APP: Vismaad Creations v14.87.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 11-Dec-2026 - v14.86.0: SECURITY: TAMPER CHECK ON THE EXCEL READER. No Code.gs change. Upload index.html only.
+LAST_CHANGE: 11-Dec-2026 - v14.87.0: INDIA POST FILE HAS AT LEAST 20 NUMBERS. No Code.gs change. Upload index.html only.
+Why: India Post's bulk tracking offers the Excel download only when the file has enough articles; with 3 it did not.
+(AJ1) The file lists every parcel still to check first, then the newest delivered India Post parcels (Active bills) until it has 20 (IP_FILE_MIN). More than 20 still to check = all of them, nothing added (max 500). The Update button count and the Home line still count only parcels not delivered. Delivered is never changed back by an import, so the extra rows are harmless.
+TESTS: test_ip_shortcut_v785.js now 19 (2 new). Earlier suites still pass.
+PREV_CHANGE: 11-Dec-2026 - v14.86.0: SECURITY: TAMPER CHECK ON THE EXCEL READER. No Code.gs change. Upload index.html only.
 (AI1) The Excel reader (SheetJS 0.20.3 from cdn.sheetjs.com) now loads with a fingerprint check (integrity sha384 + crossorigin) at all three places that load it (XLSX_SRC/XLSX_SRI). If the CDN copy is ever changed, the browser refuses to run it and the usual "could not load" message shows. Updating SheetJS later means changing both XLSX_SRC and XLSX_SRI together.
 TESTS: test_xlsx_sri_v786.js (5: genuine file loads, tampered file refused, all loaders covered). Earlier suites still pass (tests/vendor now holds the genuine 0.20.3 file).
 PREV_CHANGE: 11-Dec-2026 - v14.85.0: NEW: INDIA POST TRACKING SHORTCUT. No Code.gs change. Upload index.html only.
@@ -14252,6 +14256,28 @@ function vcIpPending(){
     });
   return out.slice(0,IP_BULK_MAX);
 }
+// v14.87.0: India Post's site offers the Excel download only when the file has enough numbers, so the
+// file holds at least IP_FILE_MIN: every parcel still to check first, then the newest delivered ones
+// (Active bills only). Delivered is never changed back by an import, so the extra rows are harmless.
+const IP_FILE_MIN=20;
+function vcIpExportList(){
+  const list=vcIpPending();
+  if(list.length>=IP_FILE_MIN)return list;
+  const have=new Set(list);
+  [...invoices]
+    .sort((a,b)=>(b.invDate||'')>(a.invDate||'')?1:(b.invDate||'')<(a.invDate||'')?-1:0)
+    .some(inv=>{
+      if((inv.invoiceStatus||'Active')!=='Active')return false;
+      String(inv.tracking||'').split(',').some(t=>{
+        t=t.trim().toUpperCase();
+        if(!IP_NO_RE.test(t)||have.has(t))return false;
+        have.add(t);list.push(t);
+        return list.length>=IP_FILE_MIN;
+      });
+      return list.length>=IP_FILE_MIN;
+    });
+  return list;
+}
 // Newest update time of any India Post tracking record (synced, so phones see the laptop's import)
 function vcIpLastUpdate(){
   let best='';
@@ -14288,8 +14314,8 @@ function _vcIpAgoText(isoStr){
 // v14.85.0: only parcels still to check (was: the newest 1,000 numbers, delivered ones included)
 function exportTrackingTemplate(){
   ensureXLSX(function(){
-    const nos=vcIpPending();
-    if(!nos.length){toast('✅ All India Post parcels are delivered — nothing to check');return;}
+    if(!vcIpPending().length){toast('✅ All India Post parcels are delivered — nothing to check');return;}
+    const nos=vcIpExportList(); // v14.87.0: at least 20 numbers
     const rows=nos.map(function(t){return[t];});
     const wb=XLSX.utils.book_new();
     const ws=XLSX.utils.aoa_to_sheet([['Article Numbers']].concat(rows));
