@@ -3,10 +3,13 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.85.0
+APP: Vismaad Creations v14.86.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 11-Dec-2026 - v14.85.0: NEW: INDIA POST TRACKING SHORTCUT. No Code.gs change. Upload index.html only.
+LAST_CHANGE: 11-Dec-2026 - v14.86.0: SECURITY: TAMPER CHECK ON THE EXCEL READER. No Code.gs change. Upload index.html only.
+(AI1) The Excel reader (SheetJS 0.20.3 from cdn.sheetjs.com) now loads with a fingerprint check (integrity sha384 + crossorigin) at all three places that load it (XLSX_SRC/XLSX_SRI). If the CDN copy is ever changed, the browser refuses to run it and the usual "could not load" message shows. Updating SheetJS later means changing both XLSX_SRC and XLSX_SRI together.
+TESTS: test_xlsx_sri_v786.js (5: genuine file loads, tampered file refused, all loaders covered). Earlier suites still pass (tests/vendor now holds the genuine 0.20.3 file).
+PREV_CHANGE: 11-Dec-2026 - v14.85.0: NEW: INDIA POST TRACKING SHORTCUT. No Code.gs change. Upload index.html only.
 Why: India Post's site blocks automatic checks from servers (firewall answers "blocked due to suspicious behavior") and Track123's free 50/month is too small, so the India Post step stays on the laptop, made short.
 (AH1) The file now holds only India Post parcels still to check: Active bills, not marked delivered by hand, not Delivered yet; newest bill first, each number once, at most 500 (India Post's bulk limit). Was: the newest 1,000 numbers, delivered ones included.
 (AH2) Tracking page: one "Update India Post tracking (N)" button opens India Post's bulk tracking page in a new tab and downloads the file, then shows a "Next" box. The page link is pasted once (🔗 India Post page link); only https links on indiapost.gov.in are accepted. "Download file only" kept.
@@ -11506,10 +11509,14 @@ function getDateRange(period){
 }
 
 // v14.49.0: fixed version of the Excel library, from its publisher (the copy on cdnjs stops at 0.18.5, which has known flaws)
+// v14.86.0: the browser runs the Excel reader only if its fingerprint matches the genuine 0.20.3 file
+// (Subresource Integrity), so a changed copy on the CDN is refused instead of run.
+const XLSX_SRC='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+const XLSX_SRI='sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT';
 function vcLoadXlsx(cb){
   if(window.XLSX){cb();return;}
   const s=document.createElement('script');
-  s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+  s.src=XLSX_SRC;s.integrity=XLSX_SRI;s.crossOrigin='anonymous';
   s.onload=cb;
   s.onerror=()=>toast('⚠️ The Excel reader could not load. Please check your internet connection.',5000);
   document.head.appendChild(s);
@@ -11974,7 +11981,7 @@ function handleBulkUpload(e){
     if(window.XLSX){go();}
     else{
       const s=document.createElement('script');
-      s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+      s.src=XLSX_SRC;s.integrity=XLSX_SRI;s.crossOrigin='anonymous';
       s.onload=go;
       s.onerror=()=>{hideLoading();toast('❌ Excel library failed to load. Save your file as CSV and try again.',6000);};
       document.head.appendChild(s);
@@ -14212,7 +14219,7 @@ function getTop1000Tracked(){
 function ensureXLSX(cb){
   if(window.XLSX){cb();return;}
   const s=document.createElement('script');
-  s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+  s.src=XLSX_SRC;s.integrity=XLSX_SRI;s.crossOrigin='anonymous';
   s.onload=cb;
   s.onerror=function(){toast('❌ Could not load Excel library — check your internet connection');};
   document.head.appendChild(s);
