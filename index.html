@@ -3,10 +3,20 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.88.0
+APP: Vismaad Creations v14.89.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 11-Dec-2026 - v14.88.0: INDIA POST: SEE WHEN RESULTS WERE IMPORTED. No Code.gs change. Upload index.html only.
+LAST_CHANGE: 14-Dec-2026 - v14.89.0: NEW: MONTHLY GST PACK FOR THE CA. No Code.gs change. Upload index.html only.
+Why: on the 1st the owner sends last month's bills (one PDF) and the GST Excel to the CA on WhatsApp for GSTR-1/3B; it was made by hand and missed HSN (Table 12) and documents (Table 13).
+(AL1) Home card from the 1st (GST mode): "<Month> GST pack ready", bill count, GSTR-1 by 11th, GSTR-3B by 20th, number of checks; stays until "Sent, hide till next month" (key gstpack:YYYY-MM in the synced popup skip-map, so every device hides it).
+(AL2) Pack box (card or Reports > month + "Monthly GST pack for CA"): summary, checks, CA's WhatsApp number (S.caWa, this device only, in config backup, never in the Settings sheet), Make files, Send files, Message CA.
+(AL3) Files: Vismaad_Bills_<Mon>_<yyyy>.pdf = every Tax Invoice dated in the month, by number, Triplicate for Supplier (_vcHtmlPdfBlob, shared with the single-bill PDF); Vismaad_GST_<Mon>_<yyyy>.xlsx sheets Summary (3B 3.1(a), rate split, 3.2 inter-state unregistered by state, due dates), Sales Register (HSN, GSTIN, place of supply, B2B/B2C, CGST/SGST/IGST, totals row; no phone, address, cost or profit), HSN Summary (B2B/B2C, UQC PCS, 9965 shipping NA, credit/debit notes spread over their bill's HSN), Documents Issued, Credit-Debit Notes, Checks.
+(AL4) Cancelled/Returned bill with no credit note counts zero and is "cancelled" in Documents Issued; with a credit note it keeps its value and the note reverses it.
+(AL5) Checks: missing/repeated bill numbers (from the last number before the month), cancelled/returned without credit note, missing HSN, "Stock count" lines, inter-state B2C over Rs 1 lakh (B2CL), invalid buyer GSTIN, Bills of Supply left out, nil month.
+(AL6) Send: phone = share sheet with both files; computer = both download and the CA's WhatsApp chat opens with the summary (wa.me, digits only). Message CA = summary text.
+(AL7) "Stock count N" product names go on NEW bills as "Unstitched Suit" (vcBillDesc in lookupProduct and linked-stock split). Issued bills unchanged.
+TESTS: test_gst_pack_v789.js (21: unit, integration in a real browser, phone and computer sizes, security). Earlier suites still pass.
+PREV_CHANGE: 11-Dec-2026 - v14.88.0: INDIA POST: SEE WHEN RESULTS WERE IMPORTED. No Code.gs change. Upload index.html only.
 Why: after an automatic import nothing on the page changed until it was reopened, so there was no way to tell it had happened.
 (AK1) "Last updated" shows the time for today/yesterday ("today, 4:15 pm"), on the India Post card and the Home line (fixed h:mm am/pm, not locale).
 (AK2) After any import (automatic, Import results or drag) the India Post card is redrawn at once (_vcIpRefreshCard), and a green box shows "Imported at 4:15 pm from <file>: N records, M newly delivered" (vc_ip_last_import, this device) until the next Update. File name shown as plain text.
@@ -1512,6 +1522,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
   <div class="card" id="vc-pay-card" style="display:none;"></div>
   <div class="card" id="dash-await" style="display:none;"></div>
   <div class="card" id="dash-cpn" style="display:none;"></div>
+  <div class="card" id="dash-gst" style="display:none;"></div>
   <div class="card" id="dash-print" style="display:none;"></div>
   <div class="card" id="dash-reels" style="display:none;"></div>
   <div class="card">
@@ -6352,7 +6363,7 @@ function _splitLine(rowId,linkedNo,keepQty){
   const it=items[ix],np=_prodByNo(linkedNo);if(!np)return;
   const need=Math.max(1,parseInt(it.qty)||1),k=Math.max(1,Math.min(need-1,parseInt(keepQty)||1)),rest=need-k;
   itemId++;
-  const n={id:itemId,prodNo:parseInt(np.prodNo),desc:np.name||it.desc,hsn:np.hsn||it.hsn||'540754',qty:rest,unitPrice:it.unitPrice,costPrice:np.cost||it.costPrice||0,discType:it.discType==='pct'?'pct':'rs',discVal:'',afterPrice:it.afterPrice};
+  const n={id:itemId,prodNo:parseInt(np.prodNo),desc:vcBillDesc(np.name||it.desc),hsn:np.hsn||it.hsn||'540754',qty:rest,unitPrice:it.unitPrice,costPrice:np.cost||it.costPrice||0,discType:it.discType==='pct'?'pct':'rs',discVal:'',afterPrice:it.afterPrice};
   if(it.afterPrice!==''&&it.afterPrice!=null){it.qty=k;_applyAfterPrice(it);_applyAfterPrice(n);}
   else if(it.discVal!==''&&it.discVal!=null){
     if(it.discType==='pct'){n.discVal=it.discVal;}
@@ -6389,7 +6400,7 @@ function lookupProduct(rowId,val,quiet,keepPrice){
     renderVariantDropdown(rowId, null);recalc(); return;}
   const prod=inventory.find(p=>parseInt(p.prodNo)===num);
   if(!prod){_lpUndoAuto(it,rowId);renderVariantDropdown(rowId,null);recalc();return;}
-  it.desc=prod.name;it._autoDesc=prod.name;it.prodNo=num;it.variantId=null;it.variantLabel=null;
+  it.desc=vcBillDesc(prod.name);it._autoDesc=it.desc;it.prodNo=num;it.variantId=null;it.variantLabel=null; // v14.89.0: "Stock count 97" goes on the bill as Unstitched Suit
   if(prod.hsn){it.hsn=prod.hsn;const hf=document.getElementById('ihsn-'+rowId);if(hf)hf.value=prod.hsn;}
   if(!keepPrice&&_lpPriceIsAuto(it))_lpSetPrice(it,rowId,parseFloat(prod.sellPrice)||0);
   if(prod.cost){it.costPrice=prod.cost;it._autoCost=prod.cost;const cr=document.getElementById('icost-'+rowId);if(cr){cr.value=prod.cost;cr.style.background='#f0faf4';}}
@@ -8359,7 +8370,9 @@ function _vcPdfWaPhone(inv){
   return /^\d{8,15}$/.test(ph)?ph:'';
 }
 // Draws the bill in a hidden frame with the app's print styles and returns the PDF (A4, as the bill prints).
-async function _vcInvPdfBlob(inv,progress){
+async function _vcInvPdfBlob(inv,progress){return _vcHtmlPdfBlob(_vcInvPdfHtml(inv),progress);}
+// v14.89.0: any bill pages (one or many) drawn the same way; the GST pack uses it for a month of bills
+async function _vcHtmlPdfBlob(html,progress){
   _vcPdocClear(); // a label or tag print must not leave its page size behind
   const {css,pageCss}=_vcPrintCss(),sp=Object.assign(_vcPageSpec(pageCss),{w:210,h:297});
   const cw=Math.ceil((sp.w-sp.ml-sp.mr)*96/25.4);
@@ -8375,7 +8388,7 @@ async function _vcInvPdfBlob(inv,progress){
     +'body{width:'+cw+'px!important;display:block!important;}#print-area{display:block!important;position:static!important;}</style></head>'
     +'<body><div id="print-area"></div></body></html>');
   d.close();
-  d.getElementById('print-area').innerHTML=_vcInvPdfHtml(inv); // the same bill HTML the app prints
+  d.getElementById('print-area').innerHTML=html; // the same bill HTML the app prints
   _vcLib('vc-lib-h2c',w);_vcLib('vc-lib-jspdf',w);
   return await _vcRenderPdf(w,d.getElementById('print-area'),sp,progress);
 }
@@ -9733,6 +9746,7 @@ function renderDashboard(){
   try{renderAwaitCard();}catch(e){console.warn('await card',e);} // v14.65.0
   try{vcCpnDash();}catch(e){console.warn('coupon card',e);} // v14.67.0
   try{vcIpDashNote();}catch(e){console.warn('ip note',e);} // v14.85.0
+  try{vcGpDash();}catch(e){console.warn('gst pack card',e);} // v14.89.0
   const ords=document.getElementById('ds-orders');if(ords)ords.textContent=invoices.length;
   renderDashProfit(); // v14.68.0: profit/loss, all time, same calculation as the P&L page
   const stk=inventory.reduce((s,p)=>s+(parseInt(p.qty)||0),0);
@@ -11435,6 +11449,7 @@ function buildExportPage(){
     <div style="font-size:12px;font-weight:600;color:var(--brown);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;">Other Exports</div>
     <div style="display:flex;flex-direction:column;gap:8px;">
       <button class="btn btn-g gst-only" onclick="doExport('gst','thisfy')">🧾 GST Summary — ${fyLabel}</button>
+      <div class="gst-only"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><input type="month" id="gp-month" aria-label="Month for the GST pack" value="${gpPrevMonth(today())}" style="flex:1 1 150px;min-width:0;padding:10px 12px;border-radius:8px;border:1.5px solid var(--border);"/><button class="btn btn-g" style="flex:1 1 180px;width:auto;" onclick="vcGpFromReports()">📤 Monthly GST pack for CA</button></div></div>
       <button class="btn btn-o" onclick="doExport('inventory','all')">📦 Inventory Register</button>
     </div>
   </div>`;
@@ -18312,6 +18327,7 @@ function backupConfig(){
     _created:new Date().toISOString(),
     partnerWa:S.partnerWa||'',
     partnerWa2:S.partnerWa2||'',
+    caWa:S.caWa||'', // v14.89.0: CA's WhatsApp (GST pack), this device only
     religionOverrides:lsGet('vc_religion_overrides',{}),
     muslimNames:lsGet('vc_muslim_names',[]),
     notMuslim:lsGet('vc_not_muslim',[]),
@@ -18354,7 +18370,7 @@ function handleConfigRestore(e){
       // restored as blank. v1 files keep the old fill-only-if-present behaviour.
       const _v2=config._version===2;
       const _calBefore=S.calKey||'';
-      ['githubPat','catSheetId','track123Key1','track123Key2','tagline','waNumber','upiId','upiName','upiPhone','calKey','partnerWa','partnerWa2'].forEach(k=>{
+      ['githubPat','catSheetId','track123Key1','track123Key2','tagline','waNumber','upiId','upiName','upiPhone','calKey','partnerWa','partnerWa2','caWa'].forEach(k=>{
         if(!Object.prototype.hasOwnProperty.call(config,k))return;
         if(config[k]||_v2)S[k]=config[k]||'';
       });
@@ -20651,6 +20667,279 @@ function vcLogEdit(before,after){
 function vcSbIsPrinted(inv){return !!inv&&sbRows.some(r=>r.key==='INV:'+inv.id);}
 
 // ── Bill copies ──
+// ── v14.89.0: MONTHLY GST PACK ──
+// On the 1st, last month's Tax Invoices (one PDF, Triplicate for Supplier) and the GST Excel go to the CA on WhatsApp.
+// WhatsApp lets no app send by itself, so the app makes both files, shows a Home card until marked sent, and sends in a tap:
+// phone = share sheet with both files; computer = both download and the CA's chat opens. The CA's copy carries no customer
+// phone, address, cost or profit. Amounts use gstSplit, the single source of truth (suits 5%, shipping 9965 at 18%).
+// Cancelled/Returned bill WITH a credit note: the bill keeps its value and the credit note reverses it (as Sales Book and GST
+// Summary do). WITHOUT a credit note: the bill counts zero and is listed as cancelled in Documents Issued (Table 13).
+const GP_KEY='gstpack:',GP_MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function gpPrevMonth(iso){const m=/^(\d{4})-(\d{2})/.exec(String(iso||''));if(!m)return'';const y=+m[1],mo=+m[2];return mo===1?(y-1)+'-12':y+'-'+String(mo-1).padStart(2,'0');}
+function _gpNextMonth(ym){const [y,m]=ym.split('-').map(Number);return m===12?(y+1)+'-01':y+'-'+String(m+1).padStart(2,'0');}
+function gpMonthLabel(ym){const [y,m]=String(ym||'').split('-').map(Number);return (GP_MONTHS[m-1]||'')+' '+y;}
+function _gpShort(ym){const [y,m]=ym.split('-').map(Number);return (GP_MONTHS[m-1]||'').slice(0,3)+'_'+y;}
+function gpDue(ym){const n=_gpNextMonth(ym);return{r1:n+'-11',r3b:n+'-20'};}
+function gpFileNames(ym){const s=_gpShort(ym);return{pdf:'Vismaad_Bills_'+s+'.pdf',xlsx:'Vismaad_GST_'+s+'.xlsx'};}
+// "Stock count 97" was a placeholder name from the stock count; the bill and the CA's copy say Unstitched Suit
+function gpCleanDesc(s){s=String(s==null?'':s);const m=/^\s*stock\s*count(?:\s*#?\s*\d+)?\b\s*/i.exec(s);return m?('Unstitched Suit'+(s.slice(m[0].length)?' '+s.slice(m[0].length).trim():'')).trim():s;}
+function vcBillDesc(name){return gpCleanDesc(name);}
+function _gpIsStockCount(s){return /^\s*stock\s*count\b/i.test(String(s||''));}
+function _gpMoneyIn(n){return '₹'+Number(vcMoney(n)).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function _gpSeries(no){const m=/^(.*?)(\d+)\s*$/.exec(String(no||''));return m?{s:m[1],n:parseInt(m[2],10),w:m[2].length}:null;}
+function _gpHsnDesc(h){
+  if(h==='9965')return'Goods transport (shipping)';
+  if(!h)return'Unstitched suit fabric (HSN missing)';
+  const o=HSN_OPTIONS.find(x=>x.code===h)||HSN_OPTIONS.find(x=>x.code.slice(0,4)===h.slice(0,4));
+  return'Unstitched suit fabric'+(o?': '+o.label.split(' — ')[0]:'');
+}
+// One bill's tax split by HSN. Suit tax is shared over the lines by their net amount (after the line's own discount).
+function _gpInvLines(inv){
+  const sp=gstSplit(inv.grandTotal,inv.shipping,inv.discount),intra=_vcIntra(inv.custState,inv.isIntra);
+  const raw=_vcItems(inv.itemsArr).filter(i=>i&&typeof i==='object');
+  const ls=raw.map(i=>{const q=parseInt(i.qty!==undefined?i.qty:i.q)||1,p=_vcItemNum(i,'unitPrice','p');
+    const n=Math.max(0,q*p-itemDisc({qty:q,unitPrice:p,discType:i.discType,discVal:i.discVal,disc:i.disc}));
+    return{hsn:String(i.hsn==null?'':i.hsn).trim(),qty:q,net:n,desc:gpCleanDesc(i.desc||i.d||'Unstitched Suit'),raw:i};}).filter(l=>l.net>0||l.qty>0);
+  const tot=ls.reduce((s,l)=>s+l.net,0);
+  const out=[];let tLeft=sp.suitTaxable,gLeft=sp.suitGST;
+  ls.forEach((l,k)=>{
+    const last=k===ls.length-1,w=tot>0?l.net/tot:1/ls.length;
+    const tx=last?vcMoney(tLeft):vcMoney(sp.suitTaxable*w),g=last?vcMoney(gLeft):vcMoney(sp.suitGST*w);
+    tLeft=vcMoney(tLeft-tx);gLeft=vcMoney(gLeft-g);
+    out.push(Object.assign({hsn:l.hsn,qty:l.qty,rate:5,taxable:tx,gst:g},_vcTaxLine(g,intra)));
+  });
+  if(!ls.length&&sp.suitTaxable>0)out.push(Object.assign({hsn:'',qty:0,rate:5,taxable:sp.suitTaxable,gst:sp.suitGST},_vcTaxLine(sp.suitGST,intra)));
+  if(sp.shipTaxable>0)out.push(Object.assign({hsn:'9965',qty:0,rate:18,taxable:sp.shipTaxable,gst:sp.shipGST},_vcTaxLine(sp.shipGST,intra)));
+  return{sp,intra,lines:out,items:ls};
+}
+function _gpScale(lines,f,keepQty){return lines.map(l=>{const g=vcMoney(l.gst*f),t=vcMoney(l.taxable*f);return{hsn:l.hsn,qty:keepQty?l.qty:0,rate:l.rate,taxable:t,gst:g,cgst:vcMoney(l.cgst*f),sgst:vcMoney(l.sgst*f),igst:vcMoney(l.igst*f)};});}
+// Spread a credit/debit note's own figures over its bill's HSN lines, so HSN totals always equal the return totals
+function _gpSpread(base,taxable,cg,sg,ig,sign){
+  const tot=base.reduce((s,l)=>s+l.taxable,0)||1;const out=[];let a=[taxable,cg,sg,ig];
+  base.forEach((l,k)=>{const last=k===base.length-1,w=l.taxable/tot;
+    const v=last?a.map(vcMoney):[taxable,cg,sg,ig].map(x=>vcMoney(x*w));
+    a=a.map((x,i)=>vcMoney(x-v[i]));
+    out.push({hsn:l.hsn,qty:0,rate:l.rate,taxable:sign*v[0],cgst:sign*v[1],sgst:sign*v[2],igst:sign*v[3]});});
+  return out;
+}
+function gpBuild(d,ym){
+  const invs=(d&&d.invoices)||[],cns=(d&&d.creditNotes)||[],dns=(d&&d.debitNotes)||[];
+  const inMonth=v=>String(_vcIso(v)||'').slice(0,7)===ym;
+  const byNo=(a,b)=>{const x=_gpSeries(a.invNo),y=_gpSeries(b.invNo);if(x&&y&&x.s===y.s)return x.n-y.n;return String(a.invNo||'').localeCompare(String(b.invNo||''))||String(_vcIso(a.invDate)).localeCompare(String(_vcIso(b.invDate)));};
+  const monthAll=invs.filter(i=>inMonth(i.invDate));
+  const bills=monthAll.filter(isTaxInv).sort(byNo);
+  const bosCount=monthAll.length-bills.length;
+  const cnFor={};cns.forEach(c=>{const k=String(c.refInvId||'');if(k)(cnFor[k]=cnFor[k]||[]).push(c);});
+  const invById={};invs.forEach(i=>{invById[String(i.id)]=i;});
+  const rows=[],hsnRaw=[],checks=[],inter={};
+  const T={taxable:0,cgst:0,sgst:0,igst:0,gst:0,value:0,suitTaxable:0,shipTaxable:0};
+  const add=(o,k,v)=>{o[k]=vcMoney((o[k]||0)+v);};
+  const gstinOf=i=>String((i&&i.custGstin)||'').trim().toUpperCase();
+  let cancelled=0;
+  bills.forEach(inv=>{
+    const st=invStatusOf(inv),isVoid=isVoidInvoice(inv),cnList=cnFor[String(inv.id)]||[],zero=isVoid&&!cnList.length;
+    const L=_gpInvLines(inv),gi=gstinOf(inv),type=gi?'B2B':'B2C';
+    const hsns=[...new Set(L.items.map(l=>l.hsn||'—'))].join(', ');
+    const pos=_vcPos(inv.custState);
+    const row={invNo:String(inv.invNo||''),date:_vcIso(inv.invDate),cust:String(inv.custName||''),gstin:gi,pos,type,
+      taxType:L.intra?'Intra-State (CGST+SGST)':'Inter-State (IGST)',items:L.items.map(l=>l.desc+' x'+l.qty).join(' | '),hsn:hsns,
+      qty:L.items.reduce((s,l)=>s+l.qty,0),suitTaxable:zero?0:L.sp.suitTaxable,shipTaxable:zero?0:L.sp.shipTaxable,taxable:zero?0:L.sp.taxable,
+      cgst:0,sgst:0,igst:0,gst:zero?0:L.sp.gst,discount:zero?0:vcMoney(inv.discount),value:zero?0:vcMoney(L.sp.grand),status:st,note:''};
+    if(!zero){const t=_vcTaxLine(L.sp.gst,L.intra);row.cgst=t.cgst;row.sgst=t.sgst;row.igst=t.igst;}
+    if(zero){cancelled++;row.note=st==='Returned'?'Returned, no credit note: counted as cancelled (zero)':'Cancelled: not counted';}
+    else if(isVoid)row.note=st+': reversed by '+cnList.map(c=>c.cnNo).join(', ');
+    rows.push(row);
+    if(!zero){
+      ['taxable','cgst','sgst','igst','gst','value','suitTaxable','shipTaxable'].forEach(k=>add(T,k,row[k]));
+      L.lines.forEach(l=>hsnRaw.push(Object.assign({type},l)));
+      if(type==='B2C'&&!L.intra){const s=inter[pos]=inter[pos]||{state:pos,taxable:0,igst:0};add(s,'taxable',row.taxable);add(s,'igst',row.igst);}
+      if(type==='B2C'&&!L.intra&&row.value>100000)checks.push({level:'warn',text:row.invNo+' is an inter-state bill over ₹1 lakh to an unregistered buyer ('+_gpMoneyIn(row.value)+'): it goes in GSTR-1 as B2C Large (B2CL), not B2C Small. Tell your CA.'});
+    }
+    // checks on the bill itself
+    if(zero)checks.push({level:st==='Returned'?'warn':'info',text:row.invNo+(st==='Returned'?' was returned but has no credit note. It is counted as cancelled (zero); a credit note is the usual way for goods that came back. Ask your CA.':' is cancelled and has no credit note, so it is counted as cancelled (zero) and listed in Documents Issued.')});
+    const badH=L.items.filter(l=>!/^\d{4,8}$/.test(l.hsn));
+    if(badH.length)checks.push({level:'warn',text:row.invNo+': '+badH.length+' line'+(badH.length>1?'s have':' has')+' no valid HSN code. Fix the product\'s HSN before your CA files.'});
+    const sc=L.items.filter(l=>_gpIsStockCount(l.raw.desc||l.raw.d));
+    if(sc.length)checks.push({level:'info',text:row.invNo+': '+sc.length+' line'+(sc.length>1?'s':'')+' named "Stock count" shown as Unstitched Suit (HSN '+[...new Set(sc.map(l=>l.hsn||'—'))].join(', ')+'). Check the fabric is right in Inventory.'});
+    if(gi&&!sbGstinValid(gi))checks.push({level:'warn',text:row.invNo+': buyer GSTIN '+gi+' does not look valid. Check it before filing.'});
+  });
+  // credit and debit notes issued this month
+  const notes=[];
+  cns.filter(c=>inMonth(c.cnDate)&&_vcBool(c.isGST)).sort((a,b)=>(_gpSeries(a.cnNo)||{n:0}).n-(_gpSeries(b.cnNo)||{n:0}).n).forEach(c=>{
+    const ref=invById[String(c.refInvId)],amt=vcMoney(c.creditAmount),g=vcMoney(c.gstReversed),tx=vcMoney(amt-g);
+    const intra=ref?_vcIntra(ref.custState,ref.isIntra):c.custState==='Punjab',t=_vcTaxLine(g,intra),type=gstinOf(ref)?'B2B':'B2C';
+    notes.push({kind:'Credit Note',no:String(c.cnNo||''),date:_vcIso(c.cnDate),ref:String(c.refInvNo||''),cust:String(c.custName||''),type,taxable:-tx,cgst:-t.cgst,sgst:-t.sgst,igst:-t.igst,value:-amt,reason:String(c.reason||'')});
+    add(T,'taxable',-tx);add(T,'cgst',-t.cgst);add(T,'sgst',-t.sgst);add(T,'igst',-t.igst);add(T,'gst',-g);add(T,'value',-amt);
+    const base=ref?_gpInvLines(ref).lines:[{hsn:'',rate:5,taxable:1}];
+    _gpSpread(base,tx,t.cgst,t.sgst,t.igst,-1).forEach(l=>hsnRaw.push(Object.assign({type},l)));
+    if(type==='B2C'&&!intra){const pos=_vcPos(ref?ref.custState:c.custState),s=inter[pos]=inter[pos]||{state:pos,taxable:0,igst:0};add(s,'taxable',-tx);add(s,'igst',-t.igst);}
+  });
+  dns.filter(x=>inMonth(x.dnDate)).forEach(x=>{
+    const ref=invById[String(x.refInvId)],amt=vcMoney(x.amount),tx=vcMoney(x.taxable),g=vcMoney(x.gst);
+    const intra=ref?_vcIntra(ref.custState,ref.isIntra):x.custState==='Punjab',t=_vcTaxLine(g,intra),type=gstinOf(ref)?'B2B':'B2C';
+    notes.push({kind:'Debit Note',no:String(x.dnNo||''),date:_vcIso(x.dnDate),ref:String(x.refInvNo||''),cust:String(x.custName||''),type,taxable:tx,cgst:t.cgst,sgst:t.sgst,igst:t.igst,value:amt,reason:String(x.reason||'')});
+    add(T,'taxable',tx);add(T,'cgst',t.cgst);add(T,'sgst',t.sgst);add(T,'igst',t.igst);add(T,'gst',g);add(T,'value',amt);
+    const base=x.kind==='shipping'?[{hsn:'9965',rate:18,taxable:1}]:(ref?_gpInvLines(ref).lines.filter(l=>l.hsn!=='9965'):[]);
+    _gpSpread(base.length?base:[{hsn:'',rate:5,taxable:1}],tx,t.cgst,t.sgst,t.igst,1).forEach(l=>hsnRaw.push(Object.assign({type},l)));
+    if(type==='B2C'&&!intra){const pos=_vcPos(ref?ref.custState:x.custState),s=inter[pos]=inter[pos]||{state:pos,taxable:0,igst:0};add(s,'taxable',tx);add(s,'igst',t.igst);}
+  });
+  // HSN summary (GSTR-1 Table 12): B2B and B2C apart, one row per HSN and rate
+  const hm={};
+  hsnRaw.forEach(l=>{const k=l.type+'|'+l.hsn+'|'+l.rate;const h=hm[k]=hm[k]||{type:l.type,hsn:l.hsn,desc:_gpHsnDesc(l.hsn),uqc:l.hsn==='9965'?'NA':'PCS',qty:0,value:0,taxable:0,rate:l.rate,igst:0,cgst:0,sgst:0};
+    h.qty+=l.qty||0;add(h,'taxable',l.taxable);add(h,'igst',l.igst);add(h,'cgst',l.cgst);add(h,'sgst',l.sgst);});
+  const hsn=Object.values(hm).map(h=>Object.assign(h,{value:vcMoney(h.taxable+h.igst+h.cgst+h.sgst)}))
+    .sort((a,b)=>a.type.localeCompare(b.type)||(a.hsn==='9965')-(b.hsn==='9965')||a.hsn.localeCompare(b.hsn));
+  // Documents issued (Table 13)
+  const docs=[];
+  const docRow=(nature,list,noKey,canc)=>{if(!list.length)return;const s=list.slice().sort((a,b)=>((_gpSeries(a[noKey])||{n:0}).n-(_gpSeries(b[noKey])||{n:0}).n));
+    docs.push({nature,from:String(s[0][noKey]||''),to:String(s[s.length-1][noKey]||''),total:s.length,cancelled:canc,net:s.length-canc});};
+  docRow('Invoices for outward supply',bills,'invNo',cancelled);
+  docRow('Credit Note',cns.filter(c=>inMonth(c.cnDate)&&_vcBool(c.isGST)),'cnNo',0);
+  docRow('Debit Note',dns.filter(x=>inMonth(x.dnDate)),'dnNo',0);
+  // numbering: missing or repeated bill numbers from the last number before this month to the last this month
+  const seenNo={};bills.forEach(b=>{const n=String(b.invNo||'');if(seenNo[n])checks.unshift({level:'warn',text:'Bill number '+n+' is used twice.'});seenNo[n]=1;});
+  const ser={};bills.forEach(b=>{const s=_gpSeries(b.invNo);if(s)(ser[s.s]=ser[s.s]||{w:s.w,n:[]}).n.push(s.n);});
+  Object.keys(ser).forEach(pre=>{
+    const all=new Set(),f=ser[pre];invs.filter(isTaxInv).forEach(i=>{const s=_gpSeries(i.invNo);if(s&&s.s===pre)all.add(s.n);});
+    const lo=Math.min(...f.n),hi=Math.max(...f.n);const before=[...all].filter(x=>x<lo);const start=before.length?Math.max(...before)+1:lo; // no earlier bill on this device: check within the month only (Sales Book checks the whole year)
+    const gaps=[];for(let x=start;x<=hi&&gaps.length<50;x++)if(!all.has(x))gaps.push(pre+String(x).padStart(f.w,'0'));
+    if(gaps.length)checks.unshift({level:'warn',text:'Missing bill number'+(gaps.length>1?'s':'')+': '+gaps.join(', ')+'. Every number must be used once; if a bill was never made, tell your CA.'});
+  });
+  if(bosCount)checks.push({level:'info',text:bosCount+' Bill'+(bosCount>1?'s':'')+' of Supply this month '+(bosCount>1?'are':'is')+' not in the GST pack.'});
+  if(!bills.length)checks.push({level:'info',text:'No Tax Invoices in '+gpMonthLabel(ym)+'. A nil GSTR-1 and GSTR-3B must still be filed: tell your CA.'});
+  const interB2C=Object.values(inter).filter(s=>s.taxable||s.igst).sort((a,b)=>a.state.localeCompare(b.state));
+  return{ym,label:gpMonthLabel(ym),due:gpDue(ym),files:gpFileNames(ym),bills,rows,totals:T,hsn,docs,notes,interB2C,checks,cancelled,bosCount};
+}
+function gpCaText(p){
+  const L=[];const t=p.totals;
+  L.push((S.bizName||'Vismaad Creations')+' · GST for '+p.label);
+  if(p.bills.length)L.push(p.bills.length+' Tax Invoice'+(p.bills.length>1?'s':'')+' ('+p.docs[0].from+' to '+p.docs[0].to+'), '+p.cancelled+' cancelled');
+  else L.push('No Tax Invoices this month (nil return)');
+  L.push('Taxable value: '+_gpMoneyIn(t.taxable));
+  L.push('CGST '+_gpMoneyIn(t.cgst)+' · SGST '+_gpMoneyIn(t.sgst)+' · IGST '+_gpMoneyIn(t.igst));
+  L.push('Total GST: '+_gpMoneyIn(t.gst));
+  const cn=p.notes.filter(n=>n.kind==='Credit Note'),dn=p.notes.filter(n=>n.kind==='Debit Note');
+  if(cn.length)L.push('Credit notes: '+cn.length+' ('+_gpMoneyIn(-cn.reduce((s,n)=>s+n.value,0))+')');
+  if(dn.length)L.push('Debit notes: '+dn.length+' ('+_gpMoneyIn(dn.reduce((s,n)=>s+n.value,0))+')');
+  if(p.bills.length)L.push('Files: '+p.files.pdf+', '+p.files.xlsx);
+  return L.join('\n');
+}
+function gpWorkbook(p){
+  const wb=XLSX.utils.book_new(),t=p.totals,dm=v=>v?fmtExportDate(v):'';
+  const sheet=(name,aoa,w)=>{const ws=XLSX.utils.aoa_to_sheet(aoa);ws['!cols']=w.map(x=>({wch:x}));XLSX.utils.book_append_sheet(wb,ws,name);};
+  const sum=[['GST pack for '+p.label],['Business',S.legalName||S.bizName||''],['GSTIN',S.gstin||''],[],
+    ['Tax Invoices',p.bills.length],['From',p.docs[0]?p.docs[0].from:''],['To',p.docs[0]?p.docs[0].to:''],['Cancelled (no value)',p.cancelled],[],
+    ['GSTR-3B 3.1(a) Outward taxable supplies (net of credit/debit notes)','Taxable Value (₹)','IGST (₹)','CGST (₹)','SGST (₹)','Total GST (₹)'],
+    ['3.1(a)',t.taxable,t.igst,t.cgst,t.sgst,t.gst],[],
+    ['By rate (bills only)','Taxable Value (₹)'],['Suits @5%',t.suitTaxable],['Shipping (SAC 9965) @18%',t.shipTaxable],[],
+    ['GSTR-3B 3.2 Inter-state supplies to unregistered persons','Taxable Value (₹)','IGST (₹)']].concat(p.interB2C.map(s=>[s.state,s.taxable,s.igst]));
+  sum.push([],['Credit notes',p.notes.filter(n=>n.kind==='Credit Note').length],['Debit notes',p.notes.filter(n=>n.kind==='Debit Note').length],[],
+    ['GSTR-1 due',fmtExportDate(p.due.r1)],['GSTR-3B due',fmtExportDate(p.due.r3b)],[],
+    ['Input tax credit is not in this file: it comes from purchase bills and GSTR-2B.']);
+  sheet('Summary',sum,[58,18,14,14,14,14]);
+  const hdr=['Bill No.','Date','Customer Name','Customer GSTIN','Place of Supply','B2B / B2C','Tax Type','Items','HSN','Qty','Suits Taxable @5% (₹)','Shipping Taxable @18% (₹)','Taxable Value (₹)','CGST (₹)','SGST (₹)','IGST (₹)','Total GST (₹)','Discount (₹)','Invoice Value (₹)','Status','Note'];
+  const reg=p.rows.map(r=>[r.invNo,dm(r.date),r.cust,r.gstin,r.pos,r.type,r.taxType,r.items,r.hsn,r.qty,r.suitTaxable,r.shipTaxable,r.taxable,r.cgst,r.sgst,r.igst,r.gst,r.discount,r.value,r.status,r.note]);
+  const s=k=>vcMoney(p.rows.reduce((a,r)=>a+r[k],0));
+  reg.push(['TOTAL','','','','','','','','',p.rows.reduce((a,r)=>a+r.qty,0),s('suitTaxable'),s('shipTaxable'),s('taxable'),s('cgst'),s('sgst'),s('igst'),s('gst'),s('discount'),s('value'),'','Bills only; credit/debit notes on their own sheet']);
+  sheet('Sales Register',[hdr].concat(reg),[18,12,22,17,20,9,22,40,16,5,14,14,14,11,11,11,12,11,14,10,40]);
+  sheet('HSN Summary',[['B2B / B2C','HSN','Description','UQC','Total Quantity','Total Value (₹)','Taxable Value (₹)','Rate (%)','IGST (₹)','CGST (₹)','SGST (₹)']]
+    .concat(p.hsn.map(h=>[h.type,h.hsn||'(missing)',h.desc,h.uqc,h.qty,h.value,h.taxable,h.rate,h.igst,h.cgst,h.sgst])),[9,10,42,6,10,14,14,8,12,12,12]);
+  sheet('Documents Issued',[['Nature of document','Sr. No. From','Sr. No. To','Total Number','Cancelled','Net Issued']]
+    .concat(p.docs.map(d=>[d.nature,d.from,d.to,d.total,d.cancelled,d.net])),[30,18,18,12,10,10]);
+  sheet('Credit-Debit Notes',[['Type','Note No.','Date','Against Bill','Customer','B2B / B2C','Taxable Value (₹)','CGST (₹)','SGST (₹)','IGST (₹)','Note Value (₹)','Reason']]
+    .concat(p.notes.map(n=>[n.kind,n.no,dm(n.date),n.ref,n.cust,n.type,n.taxable,n.cgst,n.sgst,n.igst,n.value,n.reason])),[12,18,12,18,22,9,14,10,10,10,12,30]);
+  sheet('Checks',[['Level','Check']].concat(p.checks.length?p.checks.map(c=>[c.level==='warn'?'Fix or tell CA':'Note',c.text]):[['OK','Nothing to fix']]),[14,110]);
+  return wb;
+}
+function gpPdfHtml(p){return vcBillPages(p.bills,'triplicate');}
+// sent marker: a key in the synced popup skip-map (PopupState sheet), so every device hides the card
+function gpIsSent(ym){const d=lsGet('vc_review_skipped',{});return !!(d&&d[GP_KEY+ym]);}
+function gpMarkSent(ym){const d=lsGet('vc_review_skipped',{})||{};d[GP_KEY+ym]=Date.now();saveReviewSkipped(d);}
+function _gpFmtDay(iso){const [,m,dd]=iso.split('-').map(Number);return dd+' '+GP_MONTHS[m-1].slice(0,3);}
+function vcGpDash(){
+  const c=document.getElementById('dash-gst');if(!c)return;
+  const ym=gpPrevMonth(today());
+  if(!isGSTEnabled()||!ym||gpIsSent(ym)||(gstEraStart()&&ym<gstEraStart().slice(0,7))){c.style.display='none';c.innerHTML='';return;}
+  const p=gpBuild({invoices,creditNotes,debitNotes},ym),w=p.checks.filter(x=>x.level==='warn').length,due=p.due;
+  c.innerHTML='<div class="list-row" style="flex-wrap:wrap;gap:10px;"><div style="min-width:0;flex:1 1 200px;"><div class="list-main">🧾 '+esc(p.label)+' GST pack ready</div>'
+    +'<div class="list-sub" style="word-break:break-word;">'+(p.bills.length?p.bills.length+' bill'+(p.bills.length>1?'s':''):'No bills (nil return)')+' · GSTR-1 by '+esc(_gpFmtDay(due.r1))+' · GSTR-3B by '+esc(_gpFmtDay(due.r3b))
+    +(w?' · <span style="color:#b35c00;">'+w+' to check</span>':'')+'</div></div>'
+    +'<button type="button" class="btn btn-p btn-sm" id="dash-gst-open" onclick="vcGpOpen(\''+esc(ym)+'\')">Send to CA</button></div>';
+  c.style.display='block';
+}
+let _gpPack=null,_gpFiles=null,_gpBusy=false;
+function _gpCaDigits(){const el=document.getElementById('gp-ca');const raw=el?el.value:'';return vcIntlDigits(raw);}
+function _gpSaveCa(){
+  const d=_gpCaDigits();
+  if(!d){toast('⚠️ Enter your CA\'s WhatsApp number, for example +91 98730 21121',5000);const el=document.getElementById('gp-ca');if(el)el.focus();return'';}
+  if(S.caWa!==d){S.caWa=d;lsSet('vc_s',S);} // this device only: settingsForSheet is an allowlist, so it never reaches the sheet
+  return d;
+}
+function vcGpOpen(ym){
+  ym=/^\d{4}-\d{2}$/.test(String(ym||''))?String(ym):gpPrevMonth(today());
+  const p=_gpPack=gpBuild({invoices,creditNotes,debitNotes},ym);_gpFiles=null;
+  const close="document.getElementById('gp-modal').classList.remove('open')",t=p.totals;
+  const chk=p.checks.length?p.checks.map(c=>'<li style="margin:4px 0;color:'+(c.level==='warn'?'#b35c00':'#555')+';">'+(c.level==='warn'?'⚠️ ':'ℹ️ ')+esc(c.text)+'</li>').join(''):'<li style="color:#1e7e34;">✅ Nothing to fix</li>';
+  const caShown=S.caWa?(vcFormatPhone('+'+S.caWa)||'+'+S.caWa):'';
+  const m=_vcEnsureModal('gp-modal','<div class="modal" style="max-width:560px;"><button class="modal-close" onclick="'+close+'">✕</button>'
+    +'<div class="modal-title">🧾 GST pack · '+esc(p.label)+'</div>'
+    +'<div style="font-size:14px;line-height:1.6;margin-bottom:10px;word-break:break-word;">'
+    +(p.bills.length?'<b>'+p.bills.length+' Tax Invoice'+(p.bills.length>1?'s':'')+'</b> ('+esc(p.docs[0].from)+' to '+esc(p.docs[0].to)+'), '+p.cancelled+' cancelled':'<b>No Tax Invoices</b> (nil return)')
+    +'<br/>Taxable '+esc(_gpMoneyIn(t.taxable))+' · GST '+esc(_gpMoneyIn(t.gst))
+    +'<br/><span style="color:#636366;">GSTR-1 by '+esc(_gpFmtDay(p.due.r1))+' · GSTR-3B by '+esc(_gpFmtDay(p.due.r3b))+'</span></div>'
+    +'<div style="font-size:13px;font-weight:600;margin-bottom:2px;">Checks</div><ul style="font-size:13px;line-height:1.45;padding-left:18px;margin:0 0 12px;max-height:30vh;overflow:auto;word-break:break-word;">'+chk+'</ul>'
+    +'<div class="fg"><label>CA\'s WhatsApp number</label><input id="gp-ca" type="tel" inputmode="tel" autocomplete="off" maxlength="25" placeholder="+91 98730 21121" value="'+esc(caShown)+'"/></div>'
+    +'<div id="gp-status" style="font-size:13px;color:#636366;min-height:18px;margin-bottom:8px;" aria-live="polite"></div>'
+    +'<div class="btn-row" style="flex-wrap:wrap;gap:8px;">'
+    +(p.bills.length?'<button type="button" class="btn btn-p" id="gp-make" style="flex:1 1 140px;" onclick="vcGpMake()">📄 Make files</button>'
+      +'<button type="button" class="btn btn-p" id="gp-send" style="flex:1 1 140px;" disabled onclick="vcGpSend()">📤 Send files</button>':'')
+    +'<button type="button" class="btn btn-o" id="gp-msg" style="flex:1 1 140px;" onclick="vcGpMsg()">💬 Message CA</button>'
+    +'<button type="button" class="btn btn-o" id="gp-done" style="flex:1 1 140px;" onclick="vcGpDone()">✅ Sent, hide till next month</button></div></div>');
+  m.classList.add('open');
+}
+async function vcGpMake(){
+  const p=_gpPack;if(!p||_gpBusy)return;_gpBusy=true;
+  const st=document.getElementById('gp-status'),mk=document.getElementById('gp-make'),sd=document.getElementById('gp-send');
+  const say=x=>{if(st)st.textContent=x;};
+  if(mk)mk.disabled=true;
+  try{
+    say('Making the Excel…');
+    await new Promise((res,rej)=>{let done=false;vcLoadXlsx(()=>{done=true;res();});setTimeout(()=>{if(!done)rej(new Error('xlsx'));},30000);});
+    const x=XLSX.write(gpWorkbook(p),{bookType:'xlsx',type:'array'});
+    const xlsx=new Blob([x],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    say('Making the PDF…');
+    const pdf=await _vcHtmlPdfBlob(gpPdfHtml(p),say);
+    _gpFiles={pdf,xlsx};
+    say('✅ Files ready: '+p.files.pdf+' and '+p.files.xlsx);
+    if(sd)sd.disabled=false;
+  }catch(e){console.error('GST pack',e);say('⚠️ The files could not be made. Please check your internet connection and try again.');}
+  finally{_gpBusy=false;if(mk)mk.disabled=false;}
+}
+function vcGpSend(){
+  const p=_gpPack,f=_gpFiles;if(!p||!f)return;
+  const ca=_gpSaveCa();
+  const nav=window.navigator;
+  let files=null;
+  try{files=[new File([f.pdf],p.files.pdf,{type:'application/pdf'}),new File([f.xlsx],p.files.xlsx,{type:f.xlsx.type})];}catch(e){files=null;}
+  if(files&&nav.share&&nav.canShare&&nav.canShare({files})){
+    nav.share({files}).then(()=>toast('✅ Shared. Tap "Sent, hide till next month" when your CA has them.',5000)).catch(e=>{if(e&&e.name!=='AbortError'){_vcDownload(f.pdf,p.files.pdf);_vcDownload(f.xlsx,p.files.xlsx);}});
+    return;
+  }
+  _vcDownload(f.pdf,p.files.pdf);setTimeout(()=>_vcDownload(f.xlsx,p.files.xlsx),400);
+  if(ca)window.open('https://wa.me/'+ca+'?text='+encodeURIComponent(gpCaText(p)),'_blank');
+  toast('⬇️ Both files downloaded. Drag them into your CA\'s WhatsApp chat.',6000);
+}
+function vcGpMsg(){
+  const p=_gpPack;if(!p)return;const ca=_gpSaveCa();if(!ca)return;
+  window.open('https://wa.me/'+ca+'?text='+encodeURIComponent(gpCaText(p)),'_blank');
+}
+function vcGpDone(){
+  const p=_gpPack;if(!p)return;gpMarkSent(p.ym);
+  const m=document.getElementById('gp-modal');if(m)m.classList.remove('open');
+  try{vcGpDash();}catch(e){}
+  toast('✅ '+p.label+' GST pack marked as sent');
+}
+function vcGpFromReports(){const el=document.getElementById('gp-month');vcGpOpen(el&&el.value?el.value:gpPrevMonth(today()));}
 function vcBillPages(list,which){
   const labels=billCopyLabels(which||'');
   return list.map(inv=>{
