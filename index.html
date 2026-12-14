@@ -3,10 +3,15 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.89.0
+APP: Vismaad Creations v14.90.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 14-Dec-2026 - v14.89.0: NEW: MONTHLY GST PACK FOR THE CA. No Code.gs change. Upload index.html only.
+LAST_CHANGE: 14-Dec-2026 - v14.90.0: SALES EXPORT SHOWS CREDIT NOTES + WOOL/PASHMINA HSN 511211. No Code.gs change. Upload index.html only.
+Why: the November Sales Export showed cancelled INV/2026-27/032 at full value with no sign of its credit note (the export listed bills only), so it overstated sales. And 510810 is a yarn heading (5108); woven wool/pashmina fabric is 5111/5112.
+(AM1) Sales Export: new last column Note on cancelled/returned bills: "Cancelled: reversed by credit note CN/..." or "Cancelled: no credit note". New sheet Credit Notes (dated in the period; GST ones only with "GST bills only"): number, date, bill, customer, reason, amount, taxable, GST, CGST/SGST/IGST.
+(AM2) HSN_OPTIONS and fabric rules: Wool / Pashmina = 511211 (woven, up to 200 g/m2). vcHsnFix511 in syncAll (after the merge) moves products still on 510810 and uploads them in the same sync. Issued bills keep 510810 (shown as custom code; GST pack names it "old code").
+TESTS: test_v790.js (6: unit, integration in a real browser, phone and computer sizes, security). test_gst_pack_v789.js and earlier suites still pass.
+PREV_CHANGE: 14-Dec-2026 - v14.89.0: NEW: MONTHLY GST PACK FOR THE CA. No Code.gs change. Upload index.html only.
 Why: on the 1st the owner sends last month's bills (one PDF) and the GST Excel to the CA on WhatsApp for GSTR-1/3B; it was made by hand and missed HSN (Table 12) and documents (Table 13).
 (AL1) Home card from the 1st (GST mode): "<Month> GST pack ready", bill count, GSTR-1 by 11th, GSTR-3B by 20th, number of checks; stays until "Sent, hide till next month" (key gstpack:YYYY-MM in the synced popup skip-map, so every device hides it).
 (AL2) Pack box (card or Reports > month + "Monthly GST pack for CA"): summary, checks, CA's WhatsApp number (S.caWa, this device only, in config backup, never in the Settings sheet), Make files, Send files, Message CA.
@@ -5494,6 +5499,7 @@ async function syncAll(manual){
       }
     }catch(e){console.warn('PopupState sync failed:',e.message);}
 
+    try{vcHsnFix511(_dirty.stk);}catch(e){console.warn('HSN fix',e);} // v14.90.0
     _invSyncedThisSession=true; // v14.52.0: bills read and merged
     _stage='saving locally';
     save();saveStk();savePur();saveSup();saveBills();
@@ -6567,7 +6573,7 @@ const HSN_OPTIONS=[
   {code:'520852',label:'Cotton — woven, ≤200 g/m² (Ch.52)'},
   {code:'520952',label:'Cotton — woven, >200 g/m² / heavy (Ch.52)'},
   {code:'500720',label:'Silk — woven, ≥85% silk (Ch.50)'},
-  {code:'510810',label:'Wool / Pashmina — woven (Ch.51)'},
+  {code:'511211',label:'Wool / Pashmina — woven fabric, ≤200 g/m² (Ch.51)'}, // v14.90.0: was 510810, a YARN heading (5108); woven fabric is 5111/5112
   {code:'540754',label:'Synthetic filament — georgette/chiffon/net/organza/crepe/santoon (Ch.54)'},
   {code:'540831',label:'Artificial filament — viscose/rayon/art silk/modal filament (Ch.54)'},
   {code:'551512',label:'Man-made staple — spun viscose/poly-cotton/blends (Ch.55)'},
@@ -6577,6 +6583,14 @@ const HSN_OPTIONS=[
   {code:'530919',label:'Linen — woven (Ch.53)'},
   {code:'600632',label:'Knit fabric — synthetic knit (Ch.60)'}
 ];
+// v14.90.0: products still on 510810 (yarn) move to 511211 (woven wool/pashmina fabric), after the sheet is merged so the
+// change is the newest copy and uploads with this sync. Issued bills keep the code they were printed with.
+function vcHsnFix511(dirtySet){
+  let n=0;const now=new Date().toISOString();
+  inventory.forEach(p=>{if(String(p.hsn||'').trim()==='510810'){p.hsn='511211';p.updatedAt=now;if(dirtySet)dirtySet.add(String(p.prodNo));n++;}});
+  if(n)lsSet('vc_stk',inventory);
+  return n;
+}
 function hsnLabel(code){const o=HSN_OPTIONS.find(x=>x.code===code);return o?o.code+' — '+o.label:code;}
 // Build the <option> list; `sel` is the currently-chosen code (may be a custom/legacy code).
 function hsnOptionsHTML(sel){
@@ -6599,7 +6613,7 @@ function hsnOptionsHTML(sel){
 // Detection is only a SUGGESTION — it never overwrites a code the user set by hand.
 const FABRIC_HSN_RULES=[
   {code:'580110',kw:['velvet','corduroy','chenille','pile']},
-  {code:'510810',kw:['pashmina','wool','woollen','woolen','cashmere','tweed']},
+  {code:'511211',kw:['pashmina','wool','woollen','woolen','cashmere','tweed']},
   {code:'530919',kw:['linen']},
   {code:'500720',kw:['silk','banarasi','banarsi','tussar','tussah','dola silk','pure silk','raw silk','kanjivaram','kanchipuram','patola','mulberry']},
   {code:'540831',kw:['viscose georgette','art silk','artificial silk','rayon','viscose filament','modal']},
@@ -11801,8 +11815,13 @@ function _doExport(type,from,to,label){
     'Dispatch Method',
     'Tracking Number',
     'Invoice Status',
-    'Status'
+    'Status',
+    'Note'
   ];
+  // v14.90.0: say on each cancelled/returned bill whether a credit note reverses it (credit notes are listed on their own sheet)
+  const _cnByInv={};creditNotes.forEach(cn=>{const k=String(cn.refInvId||'');if(k)(_cnByInv[k]=_cnByInv[k]||[]).push(cn);});
+  const _voidNote=inv=>{if(!isVoidInvoice(inv))return'';const l=_cnByInv[String(inv.id)]||[];
+    return l.length?invStatusOf(inv)+': reversed by credit note '+l.map(c=>c.cnNo).join(', '):invStatusOf(inv)+': no credit note';};
   const rows=salesList.map(inv=>{
     const gst=inv.isGST===true||inv.isGST==='true';
     const grand=parseFloat(inv.grandTotal)||0;
@@ -11857,12 +11876,24 @@ function _doExport(type,from,to,label){
       dispMap[inv.dispatchMethod||'']||'',
       (inv.tracking||'').split(',').map(t=>t.trim()).filter(Boolean).join(' / '),
       invStatusOf(inv), // v14.31.0: Active / Cancelled / Returned — void rows must be visible in the register
-      vcExportDeliveryStatus(inv) // v14.53.2: same text as the Sales page badge (was Shipped/Pending fallback)
+      vcExportDeliveryStatus(inv), // v14.53.2: same text as the Sales page badge (was Shipped/Pending fallback)
+      _voidNote(inv)
     ];
   });
   const ws=XLSX.utils.aoa_to_sheet([hdr,...rows]);
   ws['!cols']=hdr.map(h=>({wch:Math.min(Math.max(h.length,12),40)}));
   XLSX.utils.book_append_sheet(wb,ws,'Sales Register');
+  // v14.90.0: credit notes dated in the period (GST ones only when "GST bills only"), so the file cannot overstate sales
+  const _cnList=creditNotes.filter(cn=>{const d=toISODate(cn.cnDate)||'';if(from&&(d<from||d>to))return false;return !_gstOnly||_vcBool(cn.isGST);})
+    .sort((a,b)=>String(toISODate(a.cnDate)).localeCompare(String(toISODate(b.cnDate)))||_sbDocNum(a.cnNo)-_sbDocNum(b.cnNo));
+  if(_cnList.length){
+    const cnRows=_cnList.map(cn=>{const ref=invoices.find(i=>String(i.id)===String(cn.refInvId));const g=_vcBool(cn.isGST)?vcMoney(cn.gstReversed):0,amt=vcMoney(cn.creditAmount);
+      const t=_vcTaxLine(g,ref?_vcIntra(ref.custState,ref.isIntra):cn.custState==='Punjab');
+      return[cn.cnNo||'',fmtExportDate(cn.cnDate),cn.refInvNo||'',cn.custName||'',cn.reason||'',amt,vcMoney(amt-g),g,t.cgst,t.sgst,t.igst];});
+    const cws=XLSX.utils.aoa_to_sheet([['Credit Note No.','Date','Against Bill','Customer','Reason','Credit Amount (₹)','Taxable Value (₹)','GST Reversed (₹)','CGST (₹)','SGST (₹)','IGST (₹)']].concat(cnRows));
+    cws['!cols']=[18,12,18,22,30,14,14,14,11,11,11].map(w=>({wch:w}));
+    XLSX.utils.book_append_sheet(wb,cws,'Credit Notes');
+  }
   vcSaveXlsx(wb,'Vismaad_Sales_'+label.replace(/[\s/]/g,'_')+'.xlsx');
   toast('✅ '+salesList.length+' records exported'+(_gstOnly?' (GST bills only)':''));
 }
@@ -20690,6 +20721,7 @@ function _gpSeries(no){const m=/^(.*?)(\d+)\s*$/.exec(String(no||''));return m?{
 function _gpHsnDesc(h){
   if(h==='9965')return'Goods transport (shipping)';
   if(!h)return'Unstitched suit fabric (HSN missing)';
+  if(h==='510810')return'Unstitched suit fabric: Wool / Pashmina (old code 510810, now 511211)';
   const o=HSN_OPTIONS.find(x=>x.code===h)||HSN_OPTIONS.find(x=>x.code.slice(0,4)===h.slice(0,4));
   return'Unstitched suit fabric'+(o?': '+o.label.split(' — ')[0]:'');
 }
