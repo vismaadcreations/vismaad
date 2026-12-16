@@ -3,10 +3,16 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.93.0
+APP: Vismaad Creations v14.94.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 16-Dec-2026 - v14.93.0: BUG FIX: BILLS OVERLAPPED IN THE GST PACK PDF. No Code.gs change. Upload index.html only.
+LAST_CHANGE: 16-Dec-2026 - v14.94.0: NEW: IPHONE HOME-SCREEN WIDGET. Code.gs v10 (deploys automatically on merge).
+Why: the owner wants today's numbers on the iPhone Home Screen without opening the app. A web app cannot make a real widget, so the free Scriptable app draws it.
+(AP1) More > Tools > iPhone widget (sub-page widget): status, Make widget key / Make a new key (asks first), Switch widget off (asks first), 6 setup steps, Copy script, the script shown. The key is kept on this device only (vc_widget_key): not synced, not in the config backup. A key from the server that is not 48 hex characters is refused.
+(AP2) vcWgScript(key): ready-made Scriptable script with the widget link (SCRIPT_URL?action=widget&k=key). Small: Sales today (bills, amount), To bill, To send, India Post. Medium/large: 2x2 cells. Lock Screen: rectangular, inline, circular. Tap opens the app. Asks for a refresh after 15 min. Offline: last numbers with "Offline · last <time>"; key switched off: "make a new key"; nothing saved: "Could not load". Every number is checked, so odd answers show 0, never raw text.
+(AP3) Code.gs v10: action=widget&k= (no sign-in, own key, numbers only: date, at, sales{n,amt}, toBill{n,amt}, toSend, ipPending). widgetKey / widgetStatus / widgetOff need a signed-in device. Only the key's fingerprint is kept (Script Properties WIDGET_KEY_FP); a new key switches the old one off. Numbers follow the app: sales = Active bills dated today (India time); to bill = Received, not billed (payView), plus credits the app would link; to send = Pending Orders "No Tracking" (from 01-Jun-2026, not hand/walk-in, not shipped); India Post = vcIpPending.
+TESTS: test_widget_v794.js (13: unit, integration in a real browser, phone and computer sizes, the script run in a fake Scriptable, security), test_widget_gs_v10.js (10). Earlier suites still pass.
+PREV_CHANGE: 16-Dec-2026 - v14.93.0: BUG FIX: BILLS OVERLAPPED IN THE GST PACK PDF. No Code.gs change. Upload index.html only.
 Cause: bill PDFs were drawn as one long strip in a few big pictures and then cut into A4 pages; on the owner's phone, from about the 3rd bill the later pictures came out shifted, so bills ran into the next one (could not be reproduced in desktop Chromium). The strip also left a blank last page.
 (AO1) _vcRenderBillPages: every bill page (.print-page) is drawn on its own and put on its own A4 page. A bill up to 1.3 pages tall is shrunk to fit one page; a longer one gets its own pages; the next bill always starts on a new page. Used by the GST pack PDF and the single-bill PDF (_vcHtmlPdfBlob). Printing from the app is unchanged.
 TESTS: test_pdf_pages_v791.js (3: 40 coloured bills of mixed length checked page by page for overlap, very long bill, single bill). Earlier suites still pass.
@@ -2005,6 +2011,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
   <div class="ui-group">
       <button type="button" class="ui-row" onclick="showSubPage('bulkedit')"><span class="ui-ico" style="background:#5856D6;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></span><span class="ui-lbl">Bulk Invoice Editor</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="showSubPage('printwait')"><span class="ui-ico" style="background:#0A84FF;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V3.5h10V9M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v6.5H7z"/></svg></span><span class="ui-lbl">Waiting to print</span><span class="ui-chev" aria-hidden="true">›</span></button>
+      <button type="button" id="vc-wg-row" class="ui-row" onclick="showSubPage('widget')"><span class="ui-ico" style="background:#5856D6;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><rect x="9" y="6" width="6" height="5" rx="1"/><path d="M9 14.5h6M11 18.5h2"/></svg></span><span class="ui-lbl">iPhone widget</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="toggleSettings()"><span class="ui-ico" style="background:#8E8E93;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg></span><span class="ui-lbl">Settings</span><span class="ui-chev" aria-hidden="true">›</span></button>
   </div>
 
@@ -5656,7 +5663,8 @@ function showSubPage(id){
     payments:'💳 Payments',
     coupons:'🎟 Coupons', // v14.67.0
     printwait:'🖨 Waiting to print', // v14.77.0 (was Night printing)
-    reelcheck:'🎬 Reels to check' // v14.77.0
+    reelcheck:'🎬 Reels to check', // v14.77.0
+    widget:'📱 iPhone widget' // v14.94.0
   };
   if(titleEl)titleEl.textContent=titles[id]||id;
   content.innerHTML=buildSubPage(id);
@@ -10679,6 +10687,7 @@ function buildSubPage(id){
   if(id==='payments')return buildPaymentsPage(); // v14.50.0
   if(id==='printwait')return buildPrintWaitPage(); // v14.77.0
   if(id==='reelcheck')return buildReelCheckPage(); // v14.77.0
+  if(id==='widget')return buildWidgetPage(); // v14.94.0
   return '<p>Coming soon</p>';
 }
 // ═══════════════════════════════════════════
@@ -23940,6 +23949,183 @@ function vcReelDash(){
   const ssp=window.showSubPage;
   window.showSubPage=function(id){const r=ssp.apply(this,arguments);if(id==='reelcheck'){try{vcReelRender();}catch(e){console.warn(e);}}return r;};
   try{vcReelScan();vcReelDash();}catch(e){console.warn('reels',e);}
+})();
+// ═══ v14.94.0: IPHONE WIDGET ═══
+// A home-screen widget on the iPhone through the free Scriptable app. The widget reads only four sets of numbers from
+// Code.gs v10 (action=widget) with its own widget key: today's sales, money received but not billed, parcels to send and
+// India Post parcels not delivered. Never names, phones, addresses or references. The key is made here by a signed-in
+// device, kept on this device only (vc_widget_key; not synced, not in the config backup) and shown inside the script.
+const WG_KEY_RE=/^[a-f0-9]{48}$/;
+const WG_APP_URL='https://vismaadcreations.github.io/vismaad/';
+const WG_STORE_URL='https://apps.apple.com/app/scriptable/id1405459188';
+let _vcWgOn=null,_vcWgBusy=false,_vcWgMsg='',_vcWgMsgBad=false;
+const WG_SCRIPT_SRC=String.raw`// Vismaad Creations widget for Scriptable (made by the Vismaad app v14.94.0).
+// Keep this private: it holds your widget key. It shows numbers only, never customer details.
+const LINK = __LINK__;
+const APP = __APP__;
+const fm = FileManager.local();
+const SAVE = fm.joinPath(fm.documentsDirectory(), "vismaad-widget.json");
+const num = v => { const n = Number(v); return isFinite(n) && n >= 0 && n < 1e9 ? Math.floor(n) : 0; };
+const money = v => {
+  let n = Number(v); if (!isFinite(n) || n < 0 || n >= 1e10) n = 0;
+  const c = Math.round(n * 100); let r = String(Math.floor(c / 100)); const p = String(c % 100).padStart(2, "0");
+  if (r.length > 3) r = r.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ",") + "," + r.slice(-3);
+  return "₹" + r + "." + p;
+};
+const hhmm = v => {
+  const d = new Date(v); if (isNaN(d.getTime())) return "";
+  let h = d.getHours(); const m = String(d.getMinutes()).padStart(2, "0"); const ap = h < 12 ? "am" : "pm";
+  h = h % 12 || 12; return h + ":" + m + " " + ap;
+};
+let d = null, state = "err";
+try {
+  const req = new Request(LINK); req.timeoutInterval = 20;
+  const j = await req.loadJSON();
+  if (j && typeof j === "object" && j.ok === true) { d = j; state = "ok"; d.savedAt = new Date().toISOString(); fm.writeString(SAVE, JSON.stringify(d)); }
+  else if (j && typeof j === "object" && j.error === "Not allowed") state = "off";
+} catch (e) { state = "err"; }
+if (state === "err" && fm.fileExists(SAVE)) { try { d = JSON.parse(fm.readString(SAVE)); if (d && typeof d === "object") state = "old"; else d = null; } catch (e) { d = null; } }
+const s = d && d.sales && typeof d.sales === "object" ? d.sales : {}, b = d && d.toBill && typeof d.toBill === "object" ? d.toBill : {};
+const V = d ? { salesN: num(s.n), salesAmt: money(s.amt), billN: num(b.n), billAmt: money(b.amt), send: num(d.toSend), ip: num(d.ipPending) } : null;
+const when = d ? hhmm(d.at || d.savedAt) : "";
+const fam = config.widgetFamily || "medium";
+const BLUE = Color.dynamic(new Color("#0071E3"), new Color("#0A84FF"));
+const TEXT = Color.dynamic(new Color("#1C1C1E"), new Color("#FFFFFF"));
+const GREY = Color.dynamic(new Color("#636366"), new Color("#AEAEB2"));
+const AMBER = Color.dynamic(new Color("#B35C00"), new Color("#FF9F0A"));
+const w = new ListWidget();
+w.url = APP;
+w.refreshAfterDate = new Date(Date.now() + 15 * 60000);
+const t = (where, text, size, color, bold) => { const x = where.addText(String(text)); x.font = bold ? Font.boldSystemFont(size) : Font.systemFont(size); x.textColor = color; x.lineLimit = 1; x.minimumScaleFactor = 0.5; return x; };
+const foot = () => state === "old" ? "Offline · last " + when : (when ? "Updated " + when : "");
+if (fam.indexOf("accessory") === 0) {
+  if (!V) t(w, state === "off" ? "Vismaad: make a new key" : "Vismaad: could not load", 12, TEXT, false);
+  else if (fam === "accessoryInline") t(w, V.salesAmt + " · bill " + V.billN + " · send " + V.send, 12, TEXT, false);
+  else if (fam === "accessoryCircular") { t(w, String(V.send), 18, TEXT, true); t(w, "to send", 9, TEXT, false); }
+  else {
+    t(w, "Sales " + V.salesAmt + " (" + V.salesN + ")", 13, TEXT, true);
+    t(w, "To bill " + V.billN + " · To send " + V.send, 12, TEXT, false);
+    t(w, "India Post " + V.ip + (state === "old" ? " · offline" : ""), 12, TEXT, false);
+  }
+} else {
+  w.backgroundColor = Color.dynamic(new Color("#FFFFFF"), new Color("#1C1C1E"));
+  w.setPadding(12, 14, 12, 14);
+  const head = w.addStack(); head.layoutHorizontally(); head.centerAlignContent();
+  t(head, "Vismaad", 12, BLUE, true); head.addSpacer();
+  if (fam !== "small" && V) t(head, foot(), 10, state === "old" ? AMBER : GREY, false);
+  w.addSpacer(6);
+  if (!V) {
+    if (state === "off") { t(w, "Widget key switched off", 14, TEXT, true); w.addSpacer(4); t(w, "Make a new key in the app: More › Tools › iPhone widget", 11, GREY, false).lineLimit = 3; }
+    else { t(w, "Could not load", 14, TEXT, true); w.addSpacer(4); t(w, "No internet? It tries again soon. Tap to open the app.", 11, GREY, false).lineLimit = 3; }
+  } else if (fam === "small") {
+    t(w, "Sales today · " + V.salesN, 11, GREY, false);
+    t(w, V.salesAmt, 18, TEXT, true);
+    w.addSpacer(4);
+    [["To bill", V.billN], ["To send", V.send], ["India Post", V.ip]].forEach(r => {
+      const row = w.addStack(); row.layoutHorizontally(); t(row, r[0], 12, GREY, false); row.addSpacer(); t(row, r[1], 12, TEXT, true);
+    });
+    w.addSpacer();
+    t(w, foot(), 9, state === "old" ? AMBER : GREY, false);
+  } else {
+    const cell = (row, label, big, sub) => { const c = row.addStack(); c.layoutVertically(); t(c, label, 11, GREY, false); t(c, big, 20, TEXT, true); t(c, sub, 10, GREY, false); return c; };
+    const r1 = w.addStack(); r1.layoutHorizontally();
+    cell(r1, "Sales today", V.salesAmt, V.salesN + " bill" + (V.salesN === 1 ? "" : "s")); r1.addSpacer();
+    cell(r1, "To bill", String(V.billN), V.billAmt);
+    w.addSpacer(8);
+    const r2 = w.addStack(); r2.layoutHorizontally();
+    cell(r2, "To send", String(V.send), "parcel" + (V.send === 1 ? "" : "s") + ", no tracking"); r2.addSpacer();
+    cell(r2, "India Post", String(V.ip), "not delivered");
+  }
+}
+if (config.runsInWidget) Script.setWidget(w); else await w.presentMedium();
+Script.complete();
+`;
+function vcWgScript(k){
+  if(typeof k!=='string'||!WG_KEY_RE.test(k))return'';
+  const link=SCRIPT_URL+'?action=widget&k='+k;
+  return WG_SCRIPT_SRC.replace('__LINK__',()=>JSON.stringify(link)).replace('__APP__',()=>JSON.stringify(WG_APP_URL));
+}
+function _vcWgCall(action){
+  return new Promise(res=>{
+    const cb='_vcwg_'+Date.now()+'_'+Math.floor(Math.random()*1e6);
+    const s=document.createElement('script');
+    const done=d=>{clearTimeout(tm);delete window[cb];try{s.remove();}catch(e){}res(d&&typeof d==='object'?d:{error:'No answer'});};
+    const tm=setTimeout(()=>done({error:'timeout'}),30000);
+    window[cb]=d=>{try{vcAuthCheck(d);}catch(e){}done(d);};
+    s.onerror=()=>done({error:'network'});
+    s.src=SCRIPT_URL+'?action='+encodeURIComponent(action)+'&callback='+cb+_gsT();
+    document.head.appendChild(s);
+  });
+}
+function buildWidgetPage(){return'<div id="vc-wg-page"></div>';}
+function _vcWgMine(){const k=lsGet('vc_widget_key','');return WG_KEY_RE.test(k)?k:'';}
+function vcWgRender(){
+  const el=document.getElementById('vc-wg-page');if(!el)return;
+  const mine=_vcWgMine(),on=_vcWgOn;
+  const btn='class="btn btn-p" style="width:100%;min-height:44px;margin-top:8px;"';
+  const status=on===null?(_vcWgBusy?'Checking…':'Could not check the widget. Check the internet and open this page again.')
+    :on&&mine?'✅ Widget is on. The script below is for this iPhone.'
+    :on?'Widget is on, set up from another device. To see the script here, make a new key (the widget made on the other device then stops until you paste the new script).'
+    :'Widget is not set up yet.';
+  const step=(n,h)=>'<div style="display:flex;gap:10px;margin:10px 0;"><div style="flex:0 0 24px;height:24px;border-radius:12px;background:#0071E3;color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;">'+n+'</div><div style="min-width:0;flex:1;font-size:14px;line-height:1.45;">'+h+'</div></div>';
+  let h='<div class="card"><div class="card-title">iPhone home-screen widget</div>'
+    +'<div style="font-size:14px;line-height:1.5;color:#1c1c1e;">Shows on your Home Screen: <strong>today\'s sales</strong>, <strong>money received but not billed</strong>, <strong>parcels to send</strong> (no tracking number yet) and <strong>India Post parcels not delivered</strong>. Tap it to open the app.</div>'
+    +'<div id="vc-wg-status" style="font-size:14px;font-weight:600;margin-top:12px;">'+esc(status)+'</div>'
+    +'<div id="vc-wg-msg" role="status" style="font-size:13px;margin-top:6px;color:'+(_vcWgMsgBad?'#c0392b':'#248a3d')+';">'+esc(_vcWgMsg)+'</div>'
+    +'<button type="button" id="vc-wg-make" '+btn+(_vcWgBusy?' disabled':'')+' onclick="vcWgMake()">🔑 '+(on?'Make a new key':'Make widget key')+'</button>'
+    +(on?'<button type="button" id="vc-wg-off" class="btn btn-o" style="width:100%;min-height:44px;margin-top:8px;"'+(_vcWgBusy?' disabled':'')+' onclick="vcWgOff()">Switch widget off</button>':'')
+    +'<div style="font-size:12px;color:#636366;margin-top:10px;line-height:1.5;">The widget never shows names, phone numbers or addresses. iPhone refreshes it by itself, about every 15 to 60 minutes. If the script is ever shared by mistake, make a new key: the old one stops at once.</div>'
+    +'</div>';
+  if(on&&mine){
+    h+='<div class="card"><div class="card-title">Set it up on the iPhone</div>'
+      +step(1,'Install <a href="'+WG_STORE_URL+'" target="_blank" rel="noopener">Scriptable</a> (free) from the App Store.')
+      +step(2,'Tap <strong>Copy script</strong> below (do this on the iPhone).')
+      +step(3,'Open Scriptable, tap <strong>+</strong>, paste, tap the name at the top and call it <strong>Vismaad</strong>, then tap <strong>Done</strong>.')
+      +step(4,'On the Home Screen, touch and hold an empty spot, tap <strong>Edit</strong> → <strong>Add Widget</strong>, search <strong>Scriptable</strong>, choose the small or medium size, tap <strong>Add Widget</strong>.')
+      +step(5,'Touch and hold the new widget → <strong>Edit Widget</strong> → Script: <strong>Vismaad</strong>. Tap outside to finish. Tapping the widget opens the app in Safari (sign in there once).')
+      +step(6,'Optional: Lock Screen too. Touch and hold the Lock Screen → <strong>Customise</strong> → Lock Screen → add the Scriptable widget → Script: <strong>Vismaad</strong>.')
+      +'<button type="button" id="vc-wg-copy" '+btn+' onclick="vcWgCopy()">📋 Copy script</button>'
+      +'<pre id="vc-wg-script" style="white-space:pre-wrap;word-break:break-all;font-family:ui-monospace,Consolas,monospace;font-size:11px;background:#F2F2F7;border-radius:8px;padding:8px 10px;margin:10px 0 0;max-height:220px;overflow:auto;">'+esc(vcWgScript(mine))+'</pre>'
+      +'</div>';
+  }
+  el.innerHTML=h;
+}
+async function vcWgRefresh(){
+  _vcWgBusy=true;_vcWgOn=null;vcWgRender();
+  const r=await _vcWgCall('widgetStatus');
+  _vcWgBusy=false;
+  if(r&&r.ok){_vcWgOn=!!r.on;if(!r.on)try{localStorage.removeItem('vc_widget_key');}catch(e){}}
+  else _vcWgOn=null;
+  vcWgRender();
+}
+function vcWgMake(){
+  if(_vcWgBusy)return;
+  const go=async()=>{
+    _vcWgBusy=true;_vcWgMsg='Making the key…';_vcWgMsgBad=false;vcWgRender();
+    const r=await _vcWgCall('widgetKey');
+    _vcWgBusy=false;
+    if(r&&r.ok&&typeof r.key==='string'&&WG_KEY_RE.test(r.key)){lsSet('vc_widget_key',r.key);_vcWgOn=true;_vcWgMsg='✅ New key made. Copy the script below into Scriptable.';_vcWgMsgBad=false;}
+    else{_vcWgMsg='Could not make the key. Please check the internet and try again.';_vcWgMsgBad=true;}
+    vcWgRender();
+  };
+  if(_vcWgOn)showConfirmModal('Make a new widget key?','The widget that uses the old key stops showing numbers until you paste the new script into Scriptable.',go);
+  else go();
+}
+function vcWgOff(){
+  if(_vcWgBusy)return;
+  showConfirmModal('Switch the widget off?','The widget on the iPhone stops showing numbers. You can make a new key any time.',async()=>{
+    _vcWgBusy=true;_vcWgMsg='';vcWgRender();
+    const r=await _vcWgCall('widgetOff');
+    _vcWgBusy=false;
+    if(r&&r.ok){_vcWgOn=false;try{localStorage.removeItem('vc_widget_key');}catch(e){}_vcWgMsg='Widget switched off.';_vcWgMsgBad=false;}
+    else{_vcWgMsg='Could not switch it off. Please try again.';_vcWgMsgBad=true;}
+    vcWgRender();
+  });
+}
+function vcWgCopy(){const t=vcWgScript(_vcWgMine());if(!t)return;if(_vcCopyNow(t))toast('✅ Script copied');else toast('⚠️ Select the script and copy it');}
+(function vcWgInit(){
+  const ssp=window.showSubPage;
+  window.showSubPage=function(id){const r=ssp.apply(this,arguments);if(id==='widget'){_vcWgMsg='';try{vcWgRefresh();}catch(e){console.warn('widget',e);}}return r;};
 })();
 </script>
 <!-- v14.63.2: barcode reader for the iPhone scanner, built in so nothing is downloaded. Run only when the scanner opens (see _ensureBarcodeDetector). -->
