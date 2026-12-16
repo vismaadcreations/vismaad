@@ -1,0 +1,49 @@
+# Puts the files in apps-script/ (Code.gs, NightPrint.gs, appsscript.json) live in Google Apps Script whenever they
+# change on main, as a new version of the SAME web-app deployment, so the app's link never changes.
+# Needs one repository secret: GAS_REFRESH_TOKEN (the Google login, Apps Script access only).
+# Run by hand: Actions > Deploy Apps Script > Run workflow (tick "force" to redeploy unchanged files).
+name: Deploy Apps Script
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps-script/**'
+      - '.github/scripts/deploy-apps-script*.mjs'
+      - '.github/workflows/deploy-apps-script.yml'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Redeploy even if nothing changed'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-apps-script
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test the deploy script
+        run: node --test .github/scripts/deploy-apps-script.test.mjs
+      - name: Deploy to Apps Script
+        env:
+          GAS_REFRESH_TOKEN: ${{ secrets.GAS_REFRESH_TOKEN }}
+          # clasp's public OAuth client (Google publishes this secret in the clasp tool; it is not private)
+          GAS_CLIENT_ID: '1072944905499-vm2v2i5dvn0a0d2o4ca36i1vge8cvbn0.apps.googleusercontent.com'
+          GAS_CLIENT_SECRET: 'v6V3fKV_zWU7iw1DrpO1rknX'
+          GAS_SCRIPT_ID: '1bioxYJBZN7z3p8OU2hptvHmmTEAFuZ31XrzQCWL50VE5rfxSfQ0qfQnK'
+          GAS_DEPLOYMENT_ID: 'AKfycbwpfwN3NXnsxyOnYUyiMvEYCLJJaqzFqzuIWMSJ2XLucP6LEHZ4nLhGuuew2HtDmEIgbQ'
+          GAS_FORCE: ${{ inputs.force && 'true' || 'false' }}
+          GAS_DESCRIPTION: ${{ github.sha }}
+        run: node .github/scripts/deploy-apps-script.mjs apps-script
