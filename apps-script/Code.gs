@@ -1,4 +1,7 @@
 // Vismaad Creations — Google Apps Script Backend (CORS-safe version)
+// v10.1 - WIDGET "TO SEND" = LAST 7 DAYS. It counted every bill since 01-Jun-2026 with no tracking number (46),
+//      mostly old bills that will never get one. Now only bills dated today and the 6 days before count. The app's
+//      Home Pending Orders list is unchanged. SETUP: none. Merging to main deploys it.
 // v10 - IPHONE WIDGET (for app v14.94.0). (1) New GET action widget&k=<widget key>: answers ONLY four sets of numbers
 //      for the iPhone home-screen widget (Scriptable): today's sales (bills, total), money received but not billed
 //      (count, total), parcels to send (no tracking number) and India Post parcels not delivered. Never names, phone
@@ -487,6 +490,8 @@ function payNotifyByEmail(ss, newUtr) {
 // The widget key is its own secret: it only opens widgetSummary. Only its fingerprint is stored.
 const WIDGET_PROP = 'WIDGET_KEY_FP';
 const WIDGET_PENDING_FROM = '2026-06-01';   // same cut-off as Pending Orders on the app's Home
+const WIDGET_SEND_DAYS = 7;                 // v10.1: To send counts bills from today and the 6 days before
+function _wDaysBefore(ymd, n) { const d = new Date(ymd + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); }
 const WIDGET_IP_RE = /^[A-Z]{2}\d{9}IN$/;
 function _widgetFp(k) { return sha256Hex('widget:' + k); }
 function widgetNewKey() {
@@ -581,6 +586,7 @@ function widgetNumbers(d, today) {
     if (_wTrue(i.deliveredManual) || _wTrue(i.isShipped) || i.status === 'Shipped') return false;
     if (i.dispatchMethod === 'hand' || i.dispatchMethod === 'walkin') return false;
     if (String(i.invDate || '') < WIDGET_PENDING_FROM) return false;
+    if (String(i.invDate || '') < _wDaysBefore(today, WIDGET_SEND_DAYS - 1)) return false; // v10.1: older ones stay on Home's Pending Orders
     return !String(i.tracking || '').split(',').some(t => t.trim());
   }).length;
   // 4. India Post parcels not delivered
