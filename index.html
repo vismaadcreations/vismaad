@@ -3,10 +3,15 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.90.0
+APP: Vismaad Creations v14.92.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 14-Dec-2026 - v14.90.0: SALES EXPORT SHOWS CREDIT NOTES + WOOL/PASHMINA HSN 511211. No Code.gs change. Upload index.html only.
+LAST_CHANGE: 16-Dec-2026 - v14.92.0: BUG FIX: UPI PAYMENT NOT MATCHED WHEN ITS REFERENCE STARTS WITH 0. Code.gs v9. Upload index.html and paste Code.gs v9 (Deploy > Manage deployments > edit > New version).
+Why: Axis credit ₹2,344.92, reference 081936741918, reached the BankAlerts sheet but Google Sheets kept the reference as the number 81936741918 (11 digits). Only 12-digit references count, so the waiting ₹2,344.92 sale was never matched and no email went out. The SMS reading and the Shortcut were fine.
+(AN1) PAY CORE payUtrFix: a BankAlerts or PayRecs row whose id is U + 12 digits and whose utr is the same digits without the leading 0s gets the full reference back. Used in vcxNorm (bank, payr) and when the phone loads its saved lists, so old rows are fixed too and match on the next sync.
+(AN2) Code.gs v9: safeCell saves text made only of digits and starting with 0 as text (the 0 stays); payNotifyByEmail reads PayRecs and BankAlerts through payUtrFix.
+Tests: test_utr_zero_v792.js (9), test_utr_zero_gs_v9.js (5).
+PREV_CHANGE: 14-Dec-2026 - v14.90.0: SALES EXPORT SHOWS CREDIT NOTES + WOOL/PASHMINA HSN 511211. No Code.gs change. Upload index.html only.
 Why: the November Sales Export showed cancelled INV/2026-27/032 at full value with no sign of its credit note (the export listed bills only), so it overstated sales. And 510810 is a yarn heading (5108); woven wool/pashmina fabric is 5111/5112.
 (AM1) Sales Export: new last column Note on cancelled/returned bills: "Cancelled: reversed by credit note CN/..." or "Cancelled: no credit note". New sheet Credit Notes (dated in the period; GST ones only with "GST bills only"): number, date, bill, customer, reason, amount, taxable, GST, CGST/SGST/IGST.
 (AM2) HSN_OPTIONS and fabric rules: Wool / Pashmina = 511211 (woven, up to 200 g/m2). vcHsnFix511 in syncAll (after the merge) moves products still on 510810 and uploads them in the same sync. Issued bills keep 510810 (shown as custom code; GST pack names it "old code").
@@ -3153,6 +3158,16 @@ function payParseSms(text,acctLast){
   return{ok:true,amount,acct,utr,payer,date,txnAt};
 }
 function payCleanUtr(v){const s=String(v==null?'':v).replace(/[\s-]/g,'');return /^\d{12}$/.test(s)?s:'';}
+// v14.92.0: Google Sheets keeps a reference like 081936741918 as the number 81936741918 (the first 0 is lost).
+// The row id (U + reference) is text and keeps it, so the full reference is read back from there.
+function payUtrFix(r){
+  if(!r||typeof r!=='object')return r;
+  const m=/^U(\d{12})$/.exec(String(r.id==null?'':r.id));
+  if(!m||payCleanUtr(r.utr)===m[1])return r;
+  const d=String(r.utr==null?'':r.utr).trim().replace(/\.0+$/,'');
+  if(!/^\d{1,11}$/.test(d)||d.padStart(12,'0')!==m[1])return r;
+  return Object.assign({},r,{utr:m[1]});
+}
 // v14.77.0: a payment added by hand (cash, Google Pay Business, another account) has the key M<digits>, never a UPI reference
 function payRecKey(v){const s=String(v==null?'':v);return payCleanUtr(s)||(/^M\d{8,20}$/.test(s)?s:'');}
 const PAY_MODES={upi:'UPI (other account)',gpay:'Google Pay Business',cash:'Cash',bank:'Bank transfer',other:'Other'};
@@ -20613,6 +20628,7 @@ function vcxNorm(kind,r){
   _VC_NUM[kind].forEach(k=>{if(o[k]!==undefined)o[k]=parseFloat(o[k])||0;});
   _VC_DATE[kind].forEach(k=>{if(o[k])o[k]=toISODate(o[k])||o[k];});
   if(kind==='sb'&&!o.key)o.key=o.id;
+  if(kind==='bank'||kind==='payr')return payUtrFix(o); // v14.92.0: a reference starting with 0
   return o;
 }
 // v14.49.0: the phone keeps this and last financial year of printed lines (and anything not yet sent).
@@ -21505,7 +21521,7 @@ function vcTrialFromLabelPage(){
 // v14.50.0: UPI PAYMENT CONFIRMATION (Take Payment, bank SMS, Payments page,
 // billing from a payment, midnight check). Calculations live in PAY CORE.
 // ═══════════════════════════════════════════════════════════════════════
-let payClaims=_vcList('vc_pay_claims'),payRecs=_vcList('vc_pay_recs'),bankAlerts=_vcList('vc_bank_alerts');
+let payClaims=_vcList('vc_pay_claims'),payRecs=_vcList('vc_pay_recs').map(payUtrFix),bankAlerts=_vcList('vc_bank_alerts').map(payUtrFix); // v14.92.0
 VCX.payc={sheet:'PayClaims',ls:'vc_pay_claims',get:()=>payClaims,set:v=>{payClaims=v;}};
 VCX.payr={sheet:'PayRecs',ls:'vc_pay_recs',get:()=>payRecs,set:v=>{payRecs=v;}};
 VCX.bank={sheet:'BankAlerts',ls:'vc_bank_alerts',get:()=>bankAlerts,set:v=>{bankAlerts=v;}};
