@@ -3,10 +3,17 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.94.0
+APP: Vismaad Creations v14.95.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 16-Dec-2026 - v14.94.0: NEW: IPHONE HOME-SCREEN WIDGET. Code.gs v10 (deploys automatically on merge).
+LAST_CHANGE: 16-Dec-2026 - v14.95.0: IPHONE WIDGET REDESIGN. Code.gs v11 (deploys automatically on merge). Paste the new script into Scriptable once (More > Tools > iPhone widget > Copy script); the key stays the same.
+Why: the owner found the first widget plain and of little value. "To send" already counts only the last 7 days (Code.gs v10.1, 16-Dec-2026).
+(AQ1) New Scriptable script (vcWgScript): maroon gradient, gold accents, the app's logo (icon-192.png, saved for offline). Small: Today, whole rupees, trend, to bill / to send / waiting. Medium: Today with bills, amount, trend, 7-day bars (today gold), "Needs you" rows. Large: name and time, today, month so far vs the same days of last month, 7-day bars, 4 tiles (to bill with amount, waiting for bank with oldest age, to send, India Post with days since update). Lock Screen: rectangular, inline, circular.
+(AQ2) Trend: today at or above yesterday = "▲ x% vs yesterday"; below = "Yesterday ₹x" (no down arrow while the day is still going); none yesterday = "No sales yesterday". Count 0 = green ✓, more = gold.
+(AQ3) Rows and tiles open their page: #pay = Payments, #send = Home scrolled to Pending Orders, #ip = Tracking (vcWgOpenFromLink, on load and on hash change; the link is cleared after).
+(AQ4) Code.gs v11 adds yday, days (7), month, prevMonth (same day numbers, cut at last month's end), waiting {n, oldestDays}, ipUpdated. Old scripts keep working.
+TESTS: test_widget_v795.js (14: the script in every size, trends, ticks, links, logo, old answers, odd values, the app's links on phone and computer). test_widget_gs_v10.js now 15. test_widget_v794.js 13. Earlier suites still pass.
+PREV_CHANGE: 16-Dec-2026 - v14.94.0: NEW: IPHONE HOME-SCREEN WIDGET. Code.gs v10 (deploys automatically on merge).
 Why: the owner wants today's numbers on the iPhone Home Screen without opening the app. A web app cannot make a real widget, so the free Scriptable app draws it.
 (AP1) More > Tools > iPhone widget (sub-page widget): status, Make widget key / Make a new key (asks first), Switch widget off (asks first), 6 setup steps, Copy script, the script shown. The key is kept on this device only (vc_widget_key): not synced, not in the config backup. A key from the server that is not 48 hex characters is refused.
 (AP2) vcWgScript(key): ready-made Scriptable script with the widget link (SCRIPT_URL?action=widget&k=key). Small: Sales today (bills, amount), To bill, To send, India Post. Medium/large: 2x2 cells. Lock Screen: rectangular, inline, circular. Tap opens the app. Asks for a refresh after 15 min. Offline: last numbers with "Offline · last <time>"; key switched off: "make a new key"; nothing saved: "Could not load". Every number is checked, so odd answers show 0, never raw text.
@@ -23959,24 +23966,24 @@ const WG_KEY_RE=/^[a-f0-9]{48}$/;
 const WG_APP_URL='https://vismaadcreations.github.io/vismaad/';
 const WG_STORE_URL='https://apps.apple.com/app/scriptable/id1405459188';
 let _vcWgOn=null,_vcWgBusy=false,_vcWgMsg='',_vcWgMsgBad=false;
-const WG_SCRIPT_SRC=String.raw`// Vismaad Creations widget for Scriptable (made by the Vismaad app v14.94.0).
+const WG_SCRIPT_SRC=String.raw`// Vismaad Creations widget for Scriptable (made by the Vismaad app v14.95.0).
 // Keep this private: it holds your widget key. It shows numbers only, never customer details.
 const LINK = __LINK__;
 const APP = __APP__;
 const fm = FileManager.local();
 const SAVE = fm.joinPath(fm.documentsDirectory(), "vismaad-widget.json");
+const LOGO = fm.joinPath(fm.documentsDirectory(), "vismaad-logo.png");
 const num = v => { const n = Number(v); return isFinite(n) && n >= 0 && n < 1e9 ? Math.floor(n) : 0; };
-const money = v => {
-  let n = Number(v); if (!isFinite(n) || n < 0 || n >= 1e10) n = 0;
-  const c = Math.round(n * 100); let r = String(Math.floor(c / 100)); const p = String(c % 100).padStart(2, "0");
-  if (r.length > 3) r = r.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ",") + "," + r.slice(-3);
-  return "₹" + r + "." + p;
-};
+const amt = v => { const n = Number(v); return isFinite(n) && n >= 0 && n < 1e10 ? n : 0; };
+const group = r => r.length > 3 ? r.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ",") + "," + r.slice(-3) : r;
+const money = v => { const c = Math.round(amt(v) * 100); return "₹" + group(String(Math.floor(c / 100))) + "." + String(c % 100).padStart(2, "0"); };
+const rupees = v => "₹" + group(String(Math.round(amt(v))));
 const hhmm = v => {
   const d = new Date(v); if (isNaN(d.getTime())) return "";
   let h = d.getHours(); const m = String(d.getMinutes()).padStart(2, "0"); const ap = h < 12 ? "am" : "pm";
   h = h % 12 || 12; return h + ":" + m + " " + ap;
 };
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 let d = null, state = "err";
 try {
   const req = new Request(LINK); req.timeoutInterval = 20;
@@ -23985,56 +23992,161 @@ try {
   else if (j && typeof j === "object" && j.error === "Not allowed") state = "off";
 } catch (e) { state = "err"; }
 if (state === "err" && fm.fileExists(SAVE)) { try { d = JSON.parse(fm.readString(SAVE)); if (d && typeof d === "object") state = "old"; else d = null; } catch (e) { d = null; } }
-const s = d && d.sales && typeof d.sales === "object" ? d.sales : {}, b = d && d.toBill && typeof d.toBill === "object" ? d.toBill : {};
-const V = d ? { salesN: num(s.n), salesAmt: money(s.amt), billN: num(b.n), billAmt: money(b.amt), send: num(d.toSend), ip: num(d.ipPending) } : null;
+let logo = null;
+try { const r = new Request(APP + "icon-192.png"); r.timeoutInterval = 10; logo = await r.loadImage(); fm.writeImage(LOGO, logo); }
+catch (e) { try { if (fm.fileExists(LOGO)) logo = fm.readImage(LOGO); } catch (e2) { logo = null; } }
+const ob = x => x && typeof x === "object" ? x : {};
+let V = null;
+if (d) {
+  const s = ob(d.sales), b = ob(d.toBill), y = ob(d.yday), mo = ob(d.month), pm = ob(d.prevMonth), w = ob(d.waiting);
+  const days = (Array.isArray(d.days) ? d.days : []).slice(-7).map(x => amt(ob(x).amt));
+  const md = /^(\d{4})-(\d{2})-\d{2}$/.exec(String(d.date || ""));
+  const mi = md ? Number(md[2]) - 1 : new Date().getMonth();
+  V = { salesN: num(s.n), sales: amt(s.amt), billN: num(b.n), billAmt: amt(b.amt), send: num(d.toSend), ip: num(d.ipPending),
+    yday: "yday" in d ? amt(y.amt) : null, days: days, month: "month" in d ? amt(mo.amt) : null, prev: amt(pm.amt),
+    waitN: num(w.n), waitOld: num(w.oldestDays), hasWait: "waiting" in d, monthName: MONTHS[mi] || "", prevName: (MONTHS[(mi + 11) % 12] || "").slice(0, 3) };
+  const u = Date.parse(String(d.ipUpdated || ""));
+  V.ipAge = isFinite(u) ? Math.max(0, Math.floor((Date.now() - u) / 86400000)) : null;
+}
+const pct = (a, b) => Math.round((a - b) / b * 100);
+const trend = short => {
+  if (!V || V.yday === null) return "";
+  if (V.yday <= 0) return V.sales > 0 ? "No sales yesterday" : "";
+  if (V.sales >= V.yday) return "▲ " + pct(V.sales, V.yday) + "% vs " + (short ? "yest." : "yesterday");
+  return "Yesterday " + rupees(V.yday);
+};
 const when = d ? hhmm(d.at || d.savedAt) : "";
 const fam = config.widgetFamily || "medium";
-const BLUE = Color.dynamic(new Color("#0071E3"), new Color("#0A84FF"));
-const TEXT = Color.dynamic(new Color("#1C1C1E"), new Color("#FFFFFF"));
-const GREY = Color.dynamic(new Color("#636366"), new Color("#AEAEB2"));
-const AMBER = Color.dynamic(new Color("#B35C00"), new Color("#FF9F0A"));
+const GOLD = new Color("#F0C96B"), WHITE = Color.white(), DIM = new Color("#FFFFFF", 0.72), GREEN = new Color("#7CF29A"), AMBER = new Color("#FFB340");
 const w = new ListWidget();
 w.url = APP;
 w.refreshAfterDate = new Date(Date.now() + 15 * 60000);
 const t = (where, text, size, color, bold) => { const x = where.addText(String(text)); x.font = bold ? Font.boldSystemFont(size) : Font.systemFont(size); x.textColor = color; x.lineLimit = 1; x.minimumScaleFactor = 0.5; return x; };
-const foot = () => state === "old" ? "Offline · last " + when : (when ? "Updated " + when : "");
+const sym = (where, name, size, color) => { const s = SFSymbol.named(name); if (!s) return null; s.applyFont(Font.boldSystemFont(size)); const i = where.addImage(s.image); i.imageSize = new Size(size, size); i.tintColor = color; return i; };
+const logoMark = (where, size) => {
+  if (logo) { const i = where.addImage(logo); i.imageSize = new Size(size, size); i.cornerRadius = size / 4; return; }
+  sym(where, "sparkles", size, GOLD);
+};
+const chip = (where, text, good) => {
+  if (!text) return;
+  const c = where.addStack(); c.setPadding(2, 7, 2, 7); c.cornerRadius = 9;
+  const up = /^▲/.test(text), down = /^▼/.test(text);
+  c.backgroundColor = up ? new Color("#34C759", 0.22) : down ? new Color("#FF453A", 0.22) : new Color("#FFFFFF", 0.14);
+  t(c, text, 11, up ? GREEN : down ? new Color("#FF8A80") : DIM, true);
+};
+const count = (where, n, size) => n > 0 ? t(where, String(n), size, GOLD, true) : t(where, "✓", size, GREEN, true);
+const bars = (h, width) => {
+  const xs = V.days.length === 7 ? V.days : [0, 0, 0, 0, 0, 0, V.sales];
+  const max = Math.max.apply(null, xs.concat([1]));
+  const dc = new DrawContext(); dc.size = new Size(width, h); dc.opaque = false; dc.respectScreenScale = true;
+  const gap = 5, bw = (width - gap * 6) / 7;
+  xs.forEach((v, i) => {
+    const bh = Math.max(3, Math.round((h - 2) * v / max));
+    const p = new Path(); p.addRoundedRect(new Rect(i * (bw + gap), h - bh, bw, bh), 3, 3);
+    dc.addPath(p); dc.setFillColor(i === 6 ? GOLD : new Color("#FFFFFF", 0.25)); dc.fillPath();
+  });
+  return dc.getImage();
+};
+const dayLetters = where => {
+  const row = where.addStack(); row.layoutHorizontally();
+  const base = Date.parse(String(d.date || "") + "T12:00:00Z");
+  for (let k = 6; k >= 0; k--) {
+    const dt = new Date((isFinite(base) ? base : Date.now()) - k * 86400000);
+    t(row, "SMTWTFS"[dt.getDay()], 9, DIM, false);
+    if (k) row.addSpacer();
+  }
+};
 if (fam.indexOf("accessory") === 0) {
-  if (!V) t(w, state === "off" ? "Vismaad: make a new key" : "Vismaad: could not load", 12, TEXT, false);
-  else if (fam === "accessoryInline") t(w, V.salesAmt + " · bill " + V.billN + " · send " + V.send, 12, TEXT, false);
-  else if (fam === "accessoryCircular") { t(w, String(V.send), 18, TEXT, true); t(w, "to send", 9, TEXT, false); }
+  if (!V) t(w, state === "off" ? "Vismaad: make a new key" : "Vismaad: could not load", 12, WHITE, false);
+  else if (fam === "accessoryInline") t(w, rupees(V.sales) + " · bill " + V.billN + " · send " + V.send, 12, WHITE, false);
+  else if (fam === "accessoryCircular") { t(w, String(V.billN + V.send), 18, WHITE, true); t(w, "to do", 9, WHITE, false); }
   else {
-    t(w, "Sales " + V.salesAmt + " (" + V.salesN + ")", 13, TEXT, true);
-    t(w, "To bill " + V.billN + " · To send " + V.send, 12, TEXT, false);
-    t(w, "India Post " + V.ip + (state === "old" ? " · offline" : ""), 12, TEXT, false);
+    const tr = V.yday > 0 && V.sales >= V.yday ? " ▲" + pct(V.sales, V.yday) + "%" : "";
+    t(w, rupees(V.sales) + " today" + tr, 13, WHITE, true);
+    t(w, V.billN + " to bill · " + V.send + " to send", 12, WHITE, false);
+    t(w, (V.hasWait ? V.waitN + " waiting for bank" : "India Post " + V.ip) + (state === "old" ? " · offline" : ""), 12, WHITE, false);
   }
 } else {
-  w.backgroundColor = Color.dynamic(new Color("#FFFFFF"), new Color("#1C1C1E"));
-  w.setPadding(12, 14, 12, 14);
-  const head = w.addStack(); head.layoutHorizontally(); head.centerAlignContent();
-  t(head, "Vismaad", 12, BLUE, true); head.addSpacer();
-  if (fam !== "small" && V) t(head, foot(), 10, state === "old" ? AMBER : GREY, false);
-  w.addSpacer(6);
+  const g = new LinearGradient(); g.colors = [new Color("#7A1E3A"), new Color("#4A0F24")]; g.locations = [0, 1];
+  g.startPoint = new Point(0, 0); g.endPoint = new Point(1, 1);
+  w.backgroundGradient = g;
+  w.setPadding(14, 15, 14, 15);
   if (!V) {
-    if (state === "off") { t(w, "Widget key switched off", 14, TEXT, true); w.addSpacer(4); t(w, "Make a new key in the app: More › Tools › iPhone widget", 11, GREY, false).lineLimit = 3; }
-    else { t(w, "Could not load", 14, TEXT, true); w.addSpacer(4); t(w, "No internet? It tries again soon. Tap to open the app.", 11, GREY, false).lineLimit = 3; }
-  } else if (fam === "small") {
-    t(w, "Sales today · " + V.salesN, 11, GREY, false);
-    t(w, V.salesAmt, 18, TEXT, true);
-    w.addSpacer(4);
-    [["To bill", V.billN], ["To send", V.send], ["India Post", V.ip]].forEach(r => {
-      const row = w.addStack(); row.layoutHorizontally(); t(row, r[0], 12, GREY, false); row.addSpacer(); t(row, r[1], 12, TEXT, true);
-    });
+    const hd = w.addStack(); hd.layoutHorizontally(); hd.centerAlignContent(); logoMark(hd, 22); hd.addSpacer(7); t(hd, "Vismaad", 13, WHITE, true);
     w.addSpacer();
-    t(w, foot(), 9, state === "old" ? AMBER : GREY, false);
+    if (state === "off") { t(w, "Widget key switched off", 15, WHITE, true); w.addSpacer(4); t(w, "Make a new key in the app: More › Tools › iPhone widget", 11, DIM, false).lineLimit = 3; }
+    else { t(w, "Could not load", 15, WHITE, true); w.addSpacer(4); t(w, "No internet? It tries again soon. Tap to open the app.", 11, DIM, false).lineLimit = 3; }
+    w.addSpacer();
+  } else if (fam === "small") {
+    const hd = w.addStack(); hd.layoutHorizontally(); hd.centerAlignContent(); logoMark(hd, 22); hd.addSpacer(7); t(hd, "Today", 13, WHITE, true);
+    w.addSpacer(6);
+    t(w, rupees(V.sales), 26, WHITE, true);
+    w.addSpacer(3);
+    chip(w, trend(true));
+    w.addSpacer();
+    const mini = w.addStack(); mini.layoutHorizontally();
+    [[V.billN, "to bill"], [V.send, "to send"], [V.hasWait ? V.waitN : V.ip, V.hasWait ? "waiting" : "India Post"]].forEach((x, i) => {
+      if (i) mini.addSpacer();
+      const c = mini.addStack(); c.layoutVertically(); c.centerAlignContent(); count(c, x[0], 17); t(c, x[1], 10, DIM, false);
+    });
+    if (state === "old") { w.addSpacer(4); t(w, "Offline · " + when, 9, AMBER, false); }
   } else {
-    const cell = (row, label, big, sub) => { const c = row.addStack(); c.layoutVertically(); t(c, label, 11, GREY, false); t(c, big, 20, TEXT, true); t(c, sub, 10, GREY, false); return c; };
-    const r1 = w.addStack(); r1.layoutHorizontally();
-    cell(r1, "Sales today", V.salesAmt, V.salesN + " bill" + (V.salesN === 1 ? "" : "s")); r1.addSpacer();
-    cell(r1, "To bill", String(V.billN), V.billAmt);
-    w.addSpacer(8);
-    const r2 = w.addStack(); r2.layoutHorizontally();
-    cell(r2, "To send", String(V.send), "parcel" + (V.send === 1 ? "" : "s") + ", no tracking"); r2.addSpacer();
-    cell(r2, "India Post", String(V.ip), "not delivered");
+    const row = (where, icon, color, label, n, url, sub, big) => {
+      const r = where.addStack(); r.url = APP + url;
+      if (big) {
+        r.layoutVertically(); r.backgroundColor = new Color("#FFFFFF", 0.08); r.cornerRadius = 14; r.setPadding(9, 10, 9, 10); r.size = new Size(163, 0);
+        const top = r.addStack(); top.layoutHorizontally(); top.centerAlignContent(); sym(top, icon, 11, color); top.addSpacer(5); t(top, label, 11, DIM, false); top.addSpacer();
+        count(r, n, 20); t(r, sub, 10, DIM, false);
+      } else {
+        r.layoutHorizontally(); r.centerAlignContent();
+        const ic = r.addStack(); ic.size = new Size(22, 22); ic.cornerRadius = 7; ic.backgroundColor = color; ic.centerAlignContent(); sym(ic, icon, 12, WHITE);
+        r.addSpacer(8); t(r, label, 13, WHITE, false); r.addSpacer(); count(r, n, 15);
+      }
+      return r;
+    };
+    const ITEMS = [
+      ["indianrupeesign", new Color("#34C759"), "To bill", V.billN, "#pay", money(V.billAmt) + " received"],
+      ["hourglass", new Color("#0A84FF"), "Waiting for bank", V.waitN, "#pay", V.waitN ? "oldest " + V.waitOld + " day" + (V.waitOld === 1 ? "" : "s") : "none waiting"],
+      ["shippingbox.fill", new Color("#FF9F0A"), "To send", V.send, "#send", "no tracking yet"],
+      ["envelope.fill", new Color("#BF5AF2"), "India Post", V.ip, "#ip", V.ipAge === null ? "not delivered" : V.ipAge === 0 ? "updated today" : "updated " + V.ipAge + " day" + (V.ipAge === 1 ? "" : "s") + " ago"]
+    ].filter(x => x[2] !== "Waiting for bank" || V.hasWait);
+    if (fam === "medium") {
+      const body = w.addStack(); body.layoutHorizontally();
+      const left = body.addStack(); left.layoutVertically();
+      const hd = left.addStack(); hd.layoutHorizontally(); hd.centerAlignContent(); logoMark(hd, 22); hd.addSpacer(7);
+      t(hd, "Today · " + V.salesN + " bill" + (V.salesN === 1 ? "" : "s"), 12, WHITE, true);
+      left.addSpacer(4); t(left, money(V.sales), 24, WHITE, true); left.addSpacer(3); chip(left, trend(false));
+      left.addSpacer();
+      left.addImage(bars(40, 150)).imageSize = new Size(150, 40);
+      dayLetters(left);
+      body.addSpacer(14);
+      const right = body.addStack(); right.layoutVertically();
+      t(right, state === "old" ? "Offline · " + when : "Needs you", 11, state === "old" ? AMBER : DIM, false);
+      ITEMS.forEach(x => { right.addSpacer(5); row(right, x[0], x[1], x[2], x[3], x[4], x[5], false); });
+      right.addSpacer();
+    } else {
+      const hd = w.addStack(); hd.layoutHorizontally(); hd.centerAlignContent(); logoMark(hd, 22); hd.addSpacer(7);
+      t(hd, "Vismaad Creations", 13, WHITE, true); hd.addSpacer(); t(hd, (state === "old" ? "Offline · " : "") + when, 10, state === "old" ? AMBER : DIM, false);
+      w.addSpacer(8);
+      const top = w.addStack(); top.layoutHorizontally(); top.bottomAlignContent();
+      const l = top.addStack(); l.layoutVertically();
+      t(l, "Today · " + V.salesN + " bill" + (V.salesN === 1 ? "" : "s"), 11, DIM, false); t(l, money(V.sales), 26, WHITE, true); chip(l, trend(false));
+      top.addSpacer();
+      if (V.month !== null) {
+        const r = top.addStack(); r.layoutVertically();
+        t(r, V.monthName + " so far", 11, DIM, false); t(r, rupees(V.month), 18, WHITE, true);
+        if (V.prev > 0) { const p = pct(V.month, V.prev); chip(r, (p >= 0 ? "▲ " : "▼ ") + Math.abs(p) + "% vs " + V.prevName); }
+      }
+      w.addSpacer(10);
+      w.addImage(bars(56, 330)).imageSize = new Size(330, 56);
+      dayLetters(w);
+      w.addSpacer(10);
+      for (let i = 0; i < ITEMS.length; i += 2) {
+        const gr = w.addStack(); gr.layoutHorizontally();
+        ITEMS.slice(i, i + 2).forEach((x, k) => { if (k) gr.addSpacer(8); row(gr, x[0], x[1], x[2], x[3], x[4], x[5], true); });
+        if (i + 2 < ITEMS.length) w.addSpacer(8);
+      }
+    }
   }
 }
 if (config.runsInWidget) Script.setWidget(w); else await w.presentMedium();
@@ -24069,7 +24181,7 @@ function vcWgRender(){
     :'Widget is not set up yet.';
   const step=(n,h)=>'<div style="display:flex;gap:10px;margin:10px 0;"><div style="flex:0 0 24px;height:24px;border-radius:12px;background:#0071E3;color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;">'+n+'</div><div style="min-width:0;flex:1;font-size:14px;line-height:1.45;">'+h+'</div></div>';
   let h='<div class="card"><div class="card-title">iPhone home-screen widget</div>'
-    +'<div style="font-size:14px;line-height:1.5;color:#1c1c1e;">Shows on your Home Screen: <strong>today\'s sales</strong>, <strong>money received but not billed</strong>, <strong>parcels to send</strong> (no tracking number yet) and <strong>India Post parcels not delivered</strong>. Tap it to open the app.</div>'
+    +'<div style="font-size:14px;line-height:1.5;color:#1c1c1e;">Shows on your Home Screen, in maroon and gold with your logo: <strong>today\'s sales</strong> against yesterday, the last 7 days as bars and (large size) this month against last month. Under <strong>Needs you</strong>: money received but not billed, sales waiting for the bank, parcels to send (last 7 days, no tracking number yet) and India Post parcels not delivered. Tapping a row opens that page in the app.</div>'
     +'<div id="vc-wg-status" style="font-size:14px;font-weight:600;margin-top:12px;">'+esc(status)+'</div>'
     +'<div id="vc-wg-msg" role="status" style="font-size:13px;margin-top:6px;color:'+(_vcWgMsgBad?'#c0392b':'#248a3d')+';">'+esc(_vcWgMsg)+'</div>'
     +'<button type="button" id="vc-wg-make" '+btn+(_vcWgBusy?' disabled':'')+' onclick="vcWgMake()">🔑 '+(on?'Make a new key':'Make widget key')+'</button>'
@@ -24123,9 +24235,27 @@ function vcWgOff(){
   });
 }
 function vcWgCopy(){const t=vcWgScript(_vcWgMine());if(!t)return;if(_vcCopyNow(t))toast('✅ Script copied');else toast('⚠️ Select the script and copy it');}
+// v14.95.0: the widget's rows open a page: #pay = Payments, #ip = Tracking, #send = Home's Pending Orders
+function vcWgOpenFromLink(){
+  const h=String(location.hash||'');
+  const to={'#pay':'pay','#ip':'ip','#send':'send'}[h];
+  if(!to)return false;
+  try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}
+  setTimeout(()=>{
+    try{
+      if(to==='pay')showSubPage('payments');
+      else if(to==='ip')showSubPage('tracking');
+      else{closeSubPage();showPage('dash',document.getElementById('bnav-dash')||undefined);
+        setTimeout(()=>{const el=document.getElementById('dash-orders');if(el)el.scrollIntoView({block:'start',behavior:'smooth'});},150);}
+    }catch(e){console.warn('widget link',e);}
+  },400);
+  return true;
+}
 (function vcWgInit(){
   const ssp=window.showSubPage;
   window.showSubPage=function(id){const r=ssp.apply(this,arguments);if(id==='widget'){_vcWgMsg='';try{vcWgRefresh();}catch(e){console.warn('widget',e);}}return r;};
+  if(document.readyState==='complete')vcWgOpenFromLink();else window.addEventListener('load',vcWgOpenFromLink);
+  window.addEventListener('hashchange',vcWgOpenFromLink);
 })();
 </script>
 <!-- v14.63.2: barcode reader for the iPhone scanner, built in so nothing is downloaded. Run only when the scanner opens (see _ensureBarcodeDetector). -->

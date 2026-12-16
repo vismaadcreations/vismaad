@@ -1,4 +1,7 @@
 // Vismaad Creations — Google Apps Script Backend (CORS-safe version)
+// v11 - WIDGET REDESIGN (for app v14.95.0). The widget link also answers: sales yesterday, sales for each of the last
+//      7 days, this month so far and the same days of last month, sales waiting for the bank (count, oldest in days)
+//      and when India Post results were last brought in. Still numbers only. SETUP: none. Merging to main deploys it.
 // v10.1 - WIDGET "TO SEND" = LAST 7 DAYS. It counted every bill since 01-Jun-2026 with no tracking number (46),
 //      mostly old bills that will never get one. Now only bills dated today and the 6 days before count. The app's
 //      Home Pending Orders list is unchanged. SETUP: none. Merging to main deploys it.
@@ -512,7 +515,8 @@ function widgetSummary(k) {
   if (!widgetAllowed(k)) return { error: 'Not allowed' };
   const today = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd');
   const n = widgetNumbers(widgetData(), today);
-  return { ok: true, date: today, at: new Date().toISOString(), sales: n.sales, toBill: n.toBill, toSend: n.toSend, ipPending: n.ipPending };
+  return { ok: true, date: today, at: new Date().toISOString(), sales: n.sales, toBill: n.toBill, toSend: n.toSend, ipPending: n.ipPending,
+    yday: n.yday, days: n.days, month: n.month, prevMonth: n.prevMonth, waiting: n.waiting, ipUpdated: n.ipUpdated }; // v11
 }
 // Rows of one tab as objects. Dates in invDate become yyyy-MM-dd. A missing tab is empty.
 function _widgetRows(ss, name) {
@@ -601,7 +605,40 @@ function widgetNumbers(d, today) {
     });
   });
   const ipPending = Object.keys(seen).filter(t => seen[t] === 1).length;
-  return { sales: sales, toBill: { n: billN, amt: billC / 100 }, toSend: toSend, ipPending: ipPending };
+  // v11: 5. sales by day (today and the 6 days before), yesterday, this month so far, the same days of last month
+  const sumOf = (from, to) => { const xs = active.filter(i => { const d = String(i.invDate || '').slice(0, 10); return d >= from && d <= to; }); return { n: xs.length, amt: xs.reduce((s, i) => s + _wCents(i.grandTotal), 0) / 100 }; };
+  const days = [];
+  for (let k = 6; k >= 0; k--) { const dd = _wDaysBefore(today, k); days.push({ d: dd, amt: sumOf(dd, dd).amt }); }
+  const yday = sumOf(_wDaysBefore(today, 1), _wDaysBefore(today, 1));
+  const y = +today.slice(0, 4), m = +today.slice(5, 7), dnum = +today.slice(8, 10);
+  const py = m === 1 ? y - 1 : y, pm = m === 1 ? 12 : m - 1;
+  const pmLast = new Date(Date.UTC(py, pm, 0)).getUTCDate();
+  const p2 = v => ('0' + v).slice(-2);
+  const month = sumOf(today.slice(0, 8) + '01', today);
+  const prevMonth = sumOf(py + '-' + p2(pm) + '-01', py + '-' + p2(pm) + '-' + p2(Math.min(dnum, pmLast)));
+  // 6. waiting for the bank: a sale with a QR, not cancelled, not billed, not marked paid, and its money (all parts) not in yet
+  let wN = 0, wOld = 0;
+  const todayMs = Date.parse(today + 'T12:00:00Z');
+  claims.forEach(c => {
+    if (c.status === 'cancelled' || c.invId || c.paidMark) return;
+    const got = (byClaim[String(c.id)] || []).map(p => p.amount);
+    if (got.length && payParts(c).length && _payCovered(c, got)) return;
+    if (got.length && !payParts(c).length) { // paid in parts with no split QR: waiting only while short (as in toBill above)
+      const want = _wCents(c.amount) + _wCents(c.cash), sum = got.reduce((s, x) => s + x, 0);
+      if (_wTrue(c.partsDone) || !want || sum >= want - 1000) return;
+    }
+    wN++;
+    const t = Date.parse(c.createdAt || '');
+    if (isFinite(t)) wOld = Math.max(wOld, Math.max(0, Math.floor((todayMs - t) / 86400000)));
+  });
+  // 7. when India Post results were last brought in (same as vcIpLastUpdate in the app)
+  let ipUpdated = '';
+  (d.Tracking || []).forEach(t => {
+    if (!t || !WIDGET_IP_RE.test(String(t.id || '').trim().toUpperCase()) || t.source === 'track123') return;
+    const u = String(t.updatedAt || ''); if (u > ipUpdated) ipUpdated = u;
+  });
+  return { sales: sales, toBill: { n: billN, amt: billC / 100 }, toSend: toSend, ipPending: ipPending,
+    yday: yday, days: days, month: month, prevMonth: prevMonth, waiting: { n: wN, oldestDays: wOld }, ipUpdated: ipUpdated };
 }
 
 // ── v6: the catalogue route ──────────────────────────────────
