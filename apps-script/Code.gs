@@ -1,4 +1,11 @@
 // Vismaad Creations — Google Apps Script Backend (CORS-safe version)
+// v10 - IPHONE WIDGET (for app v14.94.0). (1) New GET action widget&k=<widget key>: answers ONLY four sets of numbers
+//      for the iPhone home-screen widget (Scriptable): today's sales (bills, total), money received but not billed
+//      (count, total), parcels to send (no tracking number) and India Post parcels not delivered. Never names, phone
+//      numbers, addresses, bill numbers or references. (2) The widget key is made, checked and switched off from the
+//      app by a signed-in device (actions widgetKey, widgetStatus, widgetOff). Only its fingerprint is kept, in Script
+//      Properties (WIDGET_KEY_FP); a new key switches the old one off. The key cannot read or change any sheet.
+//      SETUP: none. Merging to main deploys it.
 // v9 - UPI REFERENCE STARTING WITH 0 (for app v14.92.0). Google Sheets stored a reference like 081936741918 as the
 //      number 81936741918, so the payment was never matched and no email was sent. (1) Text made only of digits
 //      and starting with 0 is now saved as text (the 0 stays). (2) Old rows that already lost the 0 are read back
@@ -476,6 +483,121 @@ function payNotifyByEmail(ss, newUtr) {
   return true;
 }
 
+// ── v10: IPHONE WIDGET ───────────────────────────────────────
+// The widget key is its own secret: it only opens widgetSummary. Only its fingerprint is stored.
+const WIDGET_PROP = 'WIDGET_KEY_FP';
+const WIDGET_PENDING_FROM = '2026-06-01';   // same cut-off as Pending Orders on the app's Home
+const WIDGET_IP_RE = /^[A-Z]{2}\d{9}IN$/;
+function _widgetFp(k) { return sha256Hex('widget:' + k); }
+function widgetNewKey() {
+  const key = newKeyText();
+  PropertiesService.getScriptProperties().setProperty(WIDGET_PROP, _widgetFp(key));
+  return { ok: true, key: key };
+}
+function widgetSwitchOff() {
+  PropertiesService.getScriptProperties().deleteProperty(WIDGET_PROP);
+  return { ok: true, on: false };
+}
+function widgetAllowed(k) {
+  if (typeof k !== 'string' || !/^[a-f0-9]{48}$/.test(k)) return false;
+  const fp = PropertiesService.getScriptProperties().getProperty(WIDGET_PROP);
+  return !!fp && sameSecret(_widgetFp(k), fp);
+}
+function widgetSummary(k) {
+  if (!widgetAllowed(k)) return { error: 'Not allowed' };
+  const today = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd');
+  const n = widgetNumbers(widgetData(), today);
+  return { ok: true, date: today, at: new Date().toISOString(), sales: n.sales, toBill: n.toBill, toSend: n.toSend, ipPending: n.ipPending };
+}
+// Rows of one tab as objects. Dates in invDate become yyyy-MM-dd. A missing tab is empty.
+function _widgetRows(ss, name) {
+  const sh = ss.getSheetByName(name);
+  if (!sh) return [];
+  const data = sh.getDataRange().getValues();
+  if (data.length < 2) return [];
+  const h = data[0].map(String);
+  return data.slice(1).map(r => {
+    const o = {};
+    h.forEach((k, i) => { const v = r[i]; o[k] = v === null || v === undefined ? '' : (v instanceof Date ? (k === 'invDate' ? toYMD(v) : v.toISOString()) : String(v)); });
+    return o;
+  });
+}
+function widgetData() {
+  const ss = SpreadsheetApp.openById(SHEET_ID);
+  const d = {};
+  ['Invoices', 'DeletedIds', 'Tracking', 'PayClaims', 'PayRecs', 'BankAlerts'].forEach(n => { d[n] = _widgetRows(ss, n); });
+  d.Invoices.forEach(inv => { inv.invDate = toYMD(inv.invDate); });
+  d.PayRecs = d.PayRecs.map(payUtrFix); d.BankAlerts = d.BankAlerts.map(payUtrFix);
+  return d;
+}
+function _wCents(v) { const n = parseFloat(v); return isFinite(n) && n > 0 && n <= 10000000 ? Math.round((n + 1e-9) * 100) : 0; }
+function _wTrue(v) { return v === true || v === 'true' || v === 'TRUE'; }
+// Same rules as the app: sales = bills dated today that are not cancelled or returned; to bill = "Received, not billed"
+// on the Payments page (PAY CORE payView), plus bank credits the app would link to a waiting sale; to send = the
+// "No Tracking" group of Pending Orders; India Post = vcIpPending.
+function widgetNumbers(d, today) {
+  const gone = {}; (d.DeletedIds || []).forEach(r => { if (r && r.id !== '') gone[String(r.id)] = 1; });
+  const invs = (d.Invoices || []).filter(i => i && String(i.id || '') !== '' && !gone[String(i.id)] && !i.deletedAt);
+  const active = invs.filter(i => (String(i.invoiceStatus || '').trim() || 'Active') === 'Active');
+  // 1. today's sales
+  const sold = active.filter(i => String(i.invDate || '').slice(0, 10) === today);
+  const sales = { n: sold.length, amt: sold.reduce((s, i) => s + _wCents(i.grandTotal), 0) / 100 };
+  // 2. received, not billed
+  const claims = (d.PayClaims || []).filter(c => c && String(c.id || '') !== '');
+  const recs = d.PayRecs || [], alerts = d.BankAlerts || [];
+  const rm = {}, link = {}; // like _payRecMap, but hand-added payments (M + digits) count too, as in the app (payRecKey)
+  recs.forEach(r => { const s = String(r && r.utr == null ? '' : r && r.utr); const u = payCleanUtr(s) || (/^M\d{8,20}$/.test(s) ? s : ''); if (u) rm[u] = Object.assign(rm[u] || {}, r); });
+  payMatch(alerts, recs, claims).forEach(l => { link[l.utr] = l.claimId; });
+  const pays = {};
+  alerts.forEach(a => { const u = a && payCleanUtr(a.utr); if (u) pays[u] = { utr: u, amount: _wCents(a.amount) }; });
+  Object.keys(rm).forEach(u => { if (!pays[u] && _wCents(rm[u].amount) > 0) pays[u] = { utr: u, amount: _wCents(rm[u].amount) }; });
+  const known = {}; claims.forEach(c => { known[String(c.id)] = c; });
+  const byClaim = {};
+  let billN = 0, billC = 0;
+  Object.keys(pays).forEach(u => {
+    const r = rm[u] || {}, p = pays[u];
+    if (_wTrue(r.notSale)) return;
+    const cid = String(r.claimId || link[u] || '');
+    if (cid && known[cid]) { (byClaim[cid] = byClaim[cid] || []).push(p); return; }
+    if (r.invId) return;
+    billN++; billC += p.amount;
+  });
+  claims.forEach(c => {
+    const ps = byClaim[String(c.id)] || [];
+    if (c.invId) return;
+    if (c.status === 'cancelled' && !ps.length) return;
+    const got = ps.map(p => p.amount);
+    if (payParts(c).length && !c.paidMark && !_payCovered(c, got)) return;      // split sale, not all parts in
+    if (!ps.length && !c.paidMark) return;                                       // still waiting for the bank
+    if (!payParts(c).length && ps.length && !c.paidMark && !_wTrue(c.partsDone)) { // paid in parts, not all in yet
+      const want = _wCents(c.amount) + _wCents(c.cash), sum = got.reduce((s, x) => s + x, 0);
+      if (want && sum < want - 1000) return;
+    }
+    if (ps.some(p => (rm[p.utr] || {}).invId)) return;
+    billN++; billC += ps.length ? got.reduce((s, x) => s + x, 0) : (c.paidMark && _wCents(c.cash) && !ps.length ? _wCents(c.amount) + _wCents(c.cash) : _wCents(c.amount));
+  });
+  // 3. parcels to send
+  const toSend = active.filter(i => {
+    if (_wTrue(i.deliveredManual) || _wTrue(i.isShipped) || i.status === 'Shipped') return false;
+    if (i.dispatchMethod === 'hand' || i.dispatchMethod === 'walkin') return false;
+    if (String(i.invDate || '') < WIDGET_PENDING_FROM) return false;
+    return !String(i.tracking || '').split(',').some(t => t.trim());
+  }).length;
+  // 4. India Post parcels not delivered
+  const st = {}; (d.Tracking || []).forEach(t => { if (t && t.id) st[String(t.id).trim().toUpperCase()] = String(t.status || ''); });
+  const seen = {};
+  active.forEach(i => {
+    if (_wTrue(i.deliveredManual)) return;
+    String(i.tracking || '').split(',').forEach(t => {
+      t = t.trim().toUpperCase();
+      if (!WIDGET_IP_RE.test(t) || seen[t]) return;
+      seen[t] = /^\s*delivered\s*$/i.test(st[t] || '') ? 2 : 1;
+    });
+  });
+  const ipPending = Object.keys(seen).filter(t => seen[t] === 1).length;
+  return { sales: sales, toBill: { n: billN, amt: billC / 100 }, toSend: toSend, ipPending: ipPending };
+}
+
 // ── v6: the catalogue route ──────────────────────────────────
 function handleCatalogue(params, action) {
   if (params.sheetId !== CATALOGUE_SHEET_ID) return { error: 'This sheet cannot be opened here' };
@@ -550,6 +672,7 @@ function doGet(e) {
   try {
     // Public: only these need no sign-in
     if (action === 'ping')              result = { ok: true, ts: Date.now() };
+    else if (action === 'widget')       result = widgetSummary(params.k); // v10: own key, numbers only
     else if (action === 'requestCode')  result = withLock(() => requestCode(params.email));
     else if (action === 'verifyCode')   result = withLock(() => verifyCode(params.email, params.code, params.device));
     else if (params.sheetId)            result = handleCatalogue(params, action); // v6: checked and limited inside
@@ -571,6 +694,9 @@ function mainAction(action, sheet, params) {
   if (action === 'signOut')       return signOut(params.t);
   if (action === 'readAll')       return readAllSheets();                                        // v3
   if (action === 'archivePreGst') return withLock(() => archivePreGst(params.cutoff));           // v3 · v4 locked
+  if (action === 'widgetKey')     return withLock(() => widgetNewKey());                       // v10
+  if (action === 'widgetStatus')  return { ok: true, on: !!PropertiesService.getScriptProperties().getProperty(WIDGET_PROP) };
+  if (action === 'widgetOff')     return withLock(() => widgetSwitchOff());                    // v10
   if (['read', 'write', 'writeBatch', 'delete', 'clearSheet'].indexOf(action) < 0) return { error: 'Unknown action: ' + action };
   if (!sheet || typeof sheet !== 'string' || sheet.length > 100) return { error: 'No sheet given' };
   if (isPrivateTab(sheet)) return { error: 'This tab cannot be used here' };
