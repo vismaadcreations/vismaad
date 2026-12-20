@@ -3,10 +3,16 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.96.0
+APP: Vismaad Creations v14.97.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 20-Dec-2026 - v14.96.0: BUG FIX: ORDER SLIP DID NOT PRINT ON THE PHONE AFTER ADDING A SUIT. No Code.gs change.
+LAST_CHANGE: 20-Dec-2026 - v14.97.0: SIMPLER CUSTOMER BILL, ORDER SLIP ON ONE PAGE LIKE THE BILL, SPLIT QR PART RECEIVED SHOWN. No Code.gs change.
+Why: customers found HSN, Taxable and the GST Summary confusing; the order slip came out on 2 pages; when one part of a split QR came in nothing obvious showed it.
+(AS1) buildInvoiceHTML: a GST bill for a customer without a GSTIN is the simple bill: table #, Description, Qty, Price, Amount (no HSN / Taxable columns, no FY line, no Intra-State badge); one big TOTAL box with amount in words; every tax value Rule 46 needs in one small grey line: Prices include GST, Taxable value, CGST+SGST 2.5% or IGST 5%, Shipping (SAC 9965) taxable + 9%/18%, HSN, Place of supply (code), Reverse charge: No. All 3 copies, slips, PDFs and the GST pack use it. A buyer with a GSTIN (reseller) keeps the full layout. Bill of Supply unchanged apart from the Total box.
+(AS2) Order slip: the payment QR (96 px) sits beside the Total box instead of under everything, so the slip is as tall as the bill (one A4 page with 8 suits and a logo).
+(AS3) Split QR: payPartProgress / payPartNews (PAY CORE). A pop-up when a part comes in (once per part; vc_part_seen on this device, first run remembers quietly), a gold "₹x of ₹y received · waiting for ₹z" line on the Waiting row, and a Part paid box on Home's Payments card.
+TESTS: test_bill_simple_v797.js (26: layout, every Rule 46 value, IGST, shipping, sums, discounts, reseller layout, Bill of Supply, 3 copies, lost items, escaping, slip QR beside total, 1-page slip/bill with 5 and 8 suits, 390px, part news, Home and Payments). Earlier suites still pass.
+PREV_CHANGE: 20-Dec-2026 - v14.96.0: BUG FIX: ORDER SLIP DID NOT PRINT ON THE PHONE AFTER ADDING A SUIT. No Code.gs change.
 Why: the owner made a slip with 4 suits, added a 5th and tapped Print Order Slip (no bill yet): nothing printed; Generate invoice printed. The slip waited about 0.3 s for the UPI QR picture before printing, and iPhone only prints / opens Safari straight after a tap.
 (AR1) vcMakeOrderSlip is no longer async: the QR canvas is read at once (it is drawn straight away), so the print starts inside the tap.
 (AR2) Printing again from the same form updates the open slip (same id) instead of saving a second open slip. A billed or dropped slip is never reopened; after a new bill (form reset) a new slip is made.
@@ -3900,6 +3906,22 @@ function _payWants(c,got,ac){
   const left=parts.slice();got.forEach(a=>{const i=left.indexOf(a);if(i>=0)left.splice(i,1);});
   return left.indexOf(ac)>=0;
 }
+// v14.97.0: split sale progress in rupees (what came in, the price, what is left)
+function payPartProgress(c){
+  const of=_payCents(c&&c.price),got=((c&&c._pays)||[]).reduce((s,p)=>{const v=_payCents(p&&p.amount);return s+(isFinite(v)&&v>0?v:0);},0);
+  if(!isFinite(of)||of<=0)return{got:0,of:0,left:0};
+  return{got:got/100,of:of/100,left:Math.max(0,of-got)/100};
+}
+// v14.97.0: which split sales got a new part since last time. seen = {claimId: parts in}; null the first time (remember quietly).
+function payPartNews(waiting,seen){
+  const first=!seen||typeof seen!=='object',next={},news=[];
+  (waiting||[]).forEach(c=>{
+    if(!c||!c.id||!(c._of>0)||!(c._got>0))return;
+    const id=String(c.id);next[id]=c._got;
+    if(!first&&c._got>(parseInt(seen[id])||0)){const pr=payPartProgress(c);news.push({id,text:'💳 Part '+c._got+' of '+c._of+' received: '+_payInr(pr.got)+' of '+_payInr(pr.of)+' in. Waiting for '+_payInr(pr.left)+'.'});}
+  });
+  return{news,seen:next};
+}
 function _payPartsGot(c,got){
   const left=payParts(c).map(_payCents);let n=0;
   got.forEach(a=>{const i=left.indexOf(a);if(i>=0){left.splice(i,1);n++;}});
@@ -7043,6 +7065,8 @@ function resetInvoiceForm(opts){
 function buildInvoiceHTML(data){
   // isGST flag determines Tax Invoice vs Bill of Supply
   const gstMode=data.isGST===true||data.isGST==='true';
+  // v14.97.0: customers without a GSTIN get the simple bill (tax values in one small line). A buyer with a GSTIN keeps the full layout.
+  const _full=gstMode&&!!String(data.custGstin||'').trim(),_simple=gstMode&&!_full;
 
   const storedGrand=parseFloat(data.grandTotal)||0;
   const storedShipping=parseFloat(data.shipping)||0;
@@ -7102,11 +7126,11 @@ function buildInvoiceHTML(data){
     return'<tr style="border-bottom:1px solid #e2d4bc;">'
       +'<td style="padding:6px 8px;">'+(i+1)+'</td>'
       +'<td style="padding:6px 8px;"><strong>'+esc(it.desc||'Unstitched Suit')+'</strong>'+(_itemVarLabel(it)?' ('+esc(_itemVarLabel(it))+')':'')+(it.prodNo?'<span style="font-size:10px;color:#888;"> #'+it.prodNo+'</span>':'')+'</td>'
-      +(gstMode?'<td style="padding:6px 8px;">'+esc(it.hsn||'540754')+'</td>':'')
+      +(_full?'<td style="padding:6px 8px;">'+esc(it.hsn||'540754')+'</td>':'')
       +'<td style="padding:6px 8px;text-align:center;">'+(it.qty||1)+'</td>'
       +'<td style="padding:6px 8px;text-align:right;">'+f(it.unitPrice||0)+'</td>'
       +_discTd(_lineDisc[i])
-      +(gstMode?'<td style="padding:6px 8px;text-align:right;">'+f(lineTax)+'</td>':'')
+      +(_full?'<td style="padding:6px 8px;text-align:right;">'+f(lineTax)+'</td>':'')
       +'<td style="padding:6px 8px;text-align:right;font-weight:600;">'+f(lineIncl)+'</td>'
       +'</tr>';
   }).join('');
@@ -7114,15 +7138,15 @@ function buildInvoiceHTML(data){
     ?'<tr style="border-bottom:1px solid #e2d4bc;">'
       +'<td style="padding:6px 8px;">'+(validItems.length+1)+'</td>'
       +'<td style="padding:6px 8px;"><strong>Shipping Charges</strong>'+(data.tracking?'<br/><span style="font-size:10px;color:#888;">'+esc(data.tracking)+'</span>':'')+'</td>'
-      +(gstMode?'<td style="padding:6px 8px;">9965</td>':'')
+      +(_full?'<td style="padding:6px 8px;">9965</td>':'')
       +'<td style="padding:6px 8px;text-align:center;">1</td>'
       +'<td style="padding:6px 8px;text-align:right;">'+f(storedShipping)+'</td>'
       +_discTd(0)
-      +(gstMode?'<td style="padding:6px 8px;text-align:right;">'+f(displayShipTaxable)+'</td>':'')
+      +(_full?'<td style="padding:6px 8px;text-align:right;">'+f(displayShipTaxable)+'</td>':'')
       +'<td style="padding:6px 8px;text-align:right;font-weight:600;">'+f(storedShipping)+'</td>'
       +'</tr>'
     :'';
-  const discColspan=(gstMode?6:4)+(_showDisc?1:0);
+  const discColspan=(_full?6:4)+(_showDisc?1:0);
   // H3: discount shown above GST summary (pre-tax deduction)
   // v14.50.0: the UPI paise adjustment is part of the discount figure but printed on its own line
   const _qrAdj=_qrAdj0,_cpnAmt=Math.max(0,Math.min(Math.round((storedDiscount-_qrAdj-_lineDiscSum)*100)/100,parseFloat(data.cpnAmt)||0)); // v14.67.0
@@ -7156,6 +7180,19 @@ function buildInvoiceHTML(data){
       +'<div style="font-size:11px;color:#555;">'+(data.tracking?'🔍 <strong>'+esc(data.tracking)+'</strong><br/>':'')+(data.dispatchDate?'📅 '+fd(data.dispatchDate):'')+'</div>';
   }
 
+  // v14.97.0: one big Total box (the order slip's payment QR sits beside it, so the slip is as tall as the bill)
+  const _totalBox='<div style="display:flex;gap:12px;align-items:stretch;margin-bottom:12px;">'
+    +(data.slip&&data.slipQr?'<div style="text-align:center;flex-shrink:0;"><img data-slip-qr src="'+esc(data.slipQr)+'" style="width:96px;height:96px;display:block;"/><div style="font-size:9px;color:#555;">Scan to pay</div></div>':'')
+    +'<div data-bill-total style="flex:1;background:#f5e6c8;border-radius:6px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">'
+    +'<div style="font-size:10px;color:#5c3d1e;flex:1;min-width:140px;">Amount in words: <strong>'+vcBillWords(displayGrand,numberToWords)+'</strong></div>'
+    +'<div style="text-align:right;"><div style="font-size:10px;font-weight:700;letter-spacing:1px;color:#5c3d1e;">TOTAL</div><div data-bill-total-amt style="font-size:22px;font-weight:700;color:#5c3d1e;line-height:1.1;">'+f(displayGrand)+'</div></div></div></div>';
+  // v14.97.0: every tax value GST Rule 46 needs, in one small line (simple bill only)
+  const _r2=n=>Math.round(n*100)/100,_pos=esc(data.custState||'—')+' ('+getStateCode(data.custState||'')+')';
+  const _tx=(base,rate,tax)=>_isIntra?'CGST '+(rate/2)+'% '+f(_r2(tax/2))+' · SGST '+(rate/2)+'% '+f(_r2(tax/2)):'IGST '+rate+'% '+f(_r2(tax));
+  const _taxLine='<div style="font-size:9.5px;color:#777;line-height:1.5;margin-bottom:10px;">Prices include GST. Taxable value '+f(displaySuitTaxable)+' · '+_tx(displaySuitTaxable,5,displaySuitGST)
+    +(storedShipping>0?' · Shipping (SAC 9965) taxable '+f(displayShipTaxable)+' · '+_tx(displayShipTaxable,18,displayShipGST):'')
+    +' · HSN '+hsnSuit+' · Place of supply: '+_pos+' · Reverse charge: No</div>';
+
   return`<div style="font-family:'DM Sans',sans-serif;font-size:12px;color:#1a1208;background:#fff;padding:20px;">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;">
       <div>
@@ -7169,10 +7206,10 @@ function buildInvoiceHTML(data){
         <div style="font-size:16px;font-weight:700;color:#5c3d1e;text-transform:uppercase;letter-spacing:1.5px;">${data.slip?'Order Slip':(gstMode?'Tax Invoice':'Bill of Supply')}</div>${!data.slip&&gstMode&&data.copyLabel?'<div style="font-size:10px;font-weight:700;letter-spacing:.5px;margin-top:2px;">'+esc(data.copyLabel)+'</div>':''}
         ${data.slip?'':'<div style="font-size:12px;color:#555;margin-top:3px;"><strong>'+(gstMode?'Invoice No.':'Bill No.')+':</strong> '+esc(data.invNo)+'</div>'}
         <div style="font-size:12px;color:#555;${data.slip?'margin-top:3px;':''}"><strong>Date:</strong> ${fd(data.invDate)}</div>
-        ${data.slip?'':'<div style="font-size:12px;color:#555;"><strong>FY:</strong> '+esc(data.fy||'')+'</div>'}
-        ${gstMode?'<div style="font-size:11px;color:#555;margin-top:4px;"><strong>Place of Supply:</strong> '+esc(data.custState||'—')+' ('+getStateCode(data.custState||'')+')</div>':''}
-        ${gstMode?'<div style="font-size:11px;color:#555;"><strong>Reverse Charge:</strong> No</div>':''}
-        ${gstMode?'<div style="margin-top:5px;display:inline-block;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:600;background:'+(_isIntra?'#dff0d8':'#e8f4fd')+';color:'+(_isIntra?'#27ae60':'#2980b9')+';">'+(_isIntra?'Intra-State (Punjab)':'Inter-State')+'</div>':''}
+        ${data.slip||!_full?'':'<div style="font-size:12px;color:#555;"><strong>FY:</strong> '+esc(data.fy||'')+'</div>'}
+        ${_full?'<div style="font-size:11px;color:#555;margin-top:4px;"><strong>Place of Supply:</strong> '+esc(data.custState||'—')+' ('+getStateCode(data.custState||'')+')</div>':''}
+        ${_full?'<div style="font-size:11px;color:#555;"><strong>Reverse Charge:</strong> No</div>':''}
+        ${_full?'<div style="margin-top:5px;display:inline-block;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:600;background:'+(_isIntra?'#dff0d8':'#e8f4fd')+';color:'+(_isIntra?'#27ae60':'#2980b9')+';">'+(_isIntra?'Intra-State (Punjab)':'Inter-State')+'</div>':''}
       </div>
     </div>
     <hr style="border:none;border-top:2px solid #5c3d1e;margin:12px 0;"/>
@@ -7190,25 +7227,26 @@ function buildInvoiceHTML(data){
       <thead><tr style="background:#5c3d1e;color:#fff;">
         <th style="padding:7px 8px;font-size:10px;text-align:left;">#</th>
         <th style="padding:7px 8px;font-size:10px;text-align:left;">Description</th>
-        ${gstMode?'<th style="padding:7px 8px;font-size:10px;text-align:left;">HSN</th>':''}
+        ${_full?'<th style="padding:7px 8px;font-size:10px;text-align:left;">HSN</th>':''}
         <th style="padding:7px 8px;font-size:10px;text-align:center;">Qty</th>
-        <th style="padding:7px 8px;font-size:10px;text-align:right;">Unit (₹)</th>
+        <th style="padding:7px 8px;font-size:10px;text-align:right;">${_full?'Unit (₹)':'Price (₹)'}</th>
         ${_showDisc?'<th style="padding:7px 8px;font-size:10px;text-align:right;">Disc (₹)</th>':''}
-        ${gstMode?'<th style="padding:7px 8px;font-size:10px;text-align:right;">Taxable</th>':''}
+        ${_full?'<th style="padding:7px 8px;font-size:10px;text-align:right;">Taxable</th>':''}
         <th style="padding:7px 8px;font-size:10px;text-align:right;">Amount</th>
       </tr></thead>
       <tbody>${itemRows}${shipRow}${discRow}</tbody>
-      <tfoot><tr style="background:#f5e6c8;">
-        <td colspan="${(gstMode?5:4)+(_showDisc?1:0)}" style="padding:7px 8px;text-align:right;font-weight:700;">${gstMode?'Grand Total':'Total Amount'}</td>
-        ${gstMode?'<td style="padding:7px 8px;text-align:right;color:#888;">'+f(displayTaxable)+'</td>':''}
+      ${_full?`<tfoot><tr style="background:#f5e6c8;">
+        <td colspan="${5+(_showDisc?1:0)}" style="padding:7px 8px;text-align:right;font-weight:700;">Grand Total</td>
+        <td style="padding:7px 8px;text-align:right;color:#888;">${f(displayTaxable)}</td>
         <td style="padding:7px 8px;text-align:right;font-weight:700;font-size:13px;color:#5c3d1e;">${f(displayGrand)}</td>
-      </tr></tfoot>
+      </tr></tfoot>`:''}
     </table>
-    <div style="background:#f5e6c8;border-radius:5px;padding:7px 10px;font-size:11px;color:#5c3d1e;font-weight:600;margin-bottom:12px;">
+    ${_full?`<div style="background:#f5e6c8;border-radius:5px;padding:7px 10px;font-size:11px;color:#5c3d1e;font-weight:600;margin-bottom:12px;">
       Amount in Words: <strong>${vcBillWords(displayGrand,numberToWords)}</strong>
-    </div>
+    </div>`:_totalBox}
     ${payPaidLine(data)?'<div style="font-size:11px;color:#1a1208;margin:-6px 0 12px;font-weight:600;">'+esc(payPaidLine(data))+'</div>':''}
-    ${gstMode?`<div style="background:#f9f5ee;border:1px solid #e2d4bc;border-radius:5px;padding:9px 12px;margin-bottom:12px;">
+    ${_simple?_taxLine:''}
+    ${_full?`<div style="background:#f9f5ee;border:1px solid #e2d4bc;border-radius:5px;padding:9px 12px;margin-bottom:12px;">
       <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#888;margin-bottom:6px;">GST Summary</div>
       <table style="width:100%;font-size:11px;border-collapse:collapse;">
         <tr><th style="text-align:left;padding:2px 8px;color:#888;font-size:9px;">Tax</th><th style="text-align:left;padding:2px 8px;color:#888;font-size:9px;">HSN/SAC</th><th style="text-align:left;padding:2px 8px;color:#888;font-size:9px;">Taxable</th><th style="text-align:left;padding:2px 8px;color:#888;font-size:9px;">Rate</th><th style="text-align:left;padding:2px 8px;color:#888;font-size:9px;">Tax Amt</th></tr>
@@ -7219,7 +7257,7 @@ function buildInvoiceHTML(data){
       ${data.slip?'<div></div>':'<div style="font-size:10px;color:#888;font-style:italic;max-width:60%;">This is a computer-generated '+(gstMode?'invoice':'bill')+' and does not require a physical signature.</div>'}
       <div style="text-align:right;"><div style="font-size:10px;color:#888;">For Vismaad Creations</div></div>
     </div>
-    ${data.slip?(data.slipQr?'<div style="text-align:center;margin:12px 0 4px;"><img src="'+esc(data.slipQr)+'" style="width:120px;height:120px;"/><div style="font-size:11px;color:#555;">Scan to pay ₹'+_sbMoney(displayGrand)+'</div></div>':'')+'<div style="text-align:center;font-size:12px;font-weight:600;margin-top:10px;">Tax invoice to follow</div>':''}
+    ${data.slip?'<div style="text-align:center;font-size:12px;font-weight:600;margin-top:10px;">Tax invoice to follow</div>':''}
     <div style="text-align:center;margin-top:14px;font-size:10px;color:#aaa;padding-top:12px;border-top:1px solid #e2d4bc;">
       Thank you for shopping with Vismaad Creations!
     </div>
@@ -21626,6 +21664,14 @@ function vcPayRefresh(){
   try{vcPayCard();}catch(e){console.warn(e);}
   try{vcPayLinkCard();}catch(e){console.warn(e);}
   try{vcPayPromptCheck();}catch(e){console.warn(e);} // v14.52.0
+  try{vcPayPartCheck();}catch(e){console.warn(e);} // v14.97.0
+}
+// v14.97.0: a pop-up as soon as one part of a split QR comes in (once per part, also when the other phone matched it)
+function vcPayPartCheck(){
+  let seen=null;try{seen=JSON.parse(localStorage.getItem('vc_part_seen')||'null');}catch(e){seen=null;}
+  const r=payPartNews(vcPayViewNow().waiting,seen);
+  try{localStorage.setItem('vc_part_seen',JSON.stringify(r.seen));}catch(e){}
+  if(r.news.length)toast(r.news.map(n=>n.text).join(' '),8000);
 }
 let _vcPayPullAt=0,_vcPayPulling=null;
 function vcPayPull(force){
@@ -22501,7 +22547,9 @@ function _payWaitHead(c){
   if(!p.length&&_cash){const _u=Math.max(0,Math.round(((c._paid||0)-_cash)*100)/100);return esc(_payInr((parseFloat(c.amount)||0)+_cash))+' <span style="font-weight:400;color:#636366;font-size:12px;">'+esc(_payInr(_cash))+' cash in'+(_u>0?', '+esc(_payInr(_u))+' UPI in':'')+', waiting for '+esc(_payInr(c.amount))+' UPI</span>';}
   if(!p.length&&c._paid)return esc(_payInr(c.amount))+' <span style="font-weight:400;color:#636366;font-size:12px;">'+esc(_payInr(c._paid))+' received in '+c._pays.length+(c._pays.length===1?' payment':' payments')+'</span>'; // v14.77.0
   if(!p.length)return esc(_payInr(c.amount));
-  return esc(_payInr(c.price))+' <span style="font-weight:400;color:#636366;font-size:12px;">in '+p.length+' parts: '+p.map(x=>esc(_payInr(x))).join(' + ')+(c._got?' · '+c._got+' of '+c._of+' received':'')+'</span>';
+  const _pr=c._got?payPartProgress(c):null; // v14.97.0
+  return esc(_payInr(c.price))+' <span style="font-weight:400;color:#636366;font-size:12px;">in '+p.length+' parts: '+p.map(x=>esc(_payInr(x))).join(' + ')+(c._got?' · '+c._got+' of '+c._of+' received':'')+'</span>'
+    +(_pr?'<div style="font-size:13px;font-weight:600;color:#8F5E00;margin-top:2px;">🟡 '+esc(_payInr(_pr.got))+' of '+esc(_payInr(_pr.of))+' received · waiting for '+esc(_payInr(_pr.left))+'</div>':'');
 }
 // ═══ v14.66.0 SAVED ADDRESSES BY PHONE NUMBER, RESELLER TAG, CHECK ADDRESS WITH THE CUSTOMER ═══
 // Calculations live in ADDR CORE. Reseller tags sync through the CustTags sheet (made by Code.gs on first write).
@@ -22710,6 +22758,9 @@ function vcPayCard(){
   el.style.display=any?'block':'none';if(!any)return;
   let h='<div class="card-title">💳 Payments</div>'
     +'<div style="display:flex;gap:16px;font-size:14px;margin-bottom:10px;flex-wrap:wrap;"><span>⏳ Waiting: <strong>'+v.waiting.length+'</strong></span><span>✅ Received, not billed: <strong>'+v.toBill.length+'</strong></span></div>';
+  const _pp=v.waiting.filter(c=>c._of>0&&c._got>0); // v14.97.0: split sales with some parts in
+  if(_pp.length)h+='<div style="background:#fff8e1;border:1px solid #f5c26b;border-radius:10px;padding:10px 12px;font-size:13px;color:#7a5200;margin-bottom:10px;line-height:1.6;"><strong>Part paid ('+_pp.length+')</strong><br/>'
+    +_pp.slice(0,10).map(c=>{const pr=payPartProgress(c);return esc(_payInr(pr.got))+' of '+esc(_payInr(pr.of))+' received ('+c._got+' of '+c._of+' parts)'+(c.phone?' · '+esc(c.phone):'')+' · waiting for '+esc(_payInr(pr.left));}).join('<br/>')+'</div>';
   if(old.length)h+='<div style="background:#fde8e8;border:1px solid #e6b0aa;border-radius:10px;padding:10px 12px;font-size:13px;color:#C0392B;margin-bottom:10px;line-height:1.6;"><strong>Not billed from earlier days ('+old.length+')</strong><br/>'
     +old.slice(0,10).map(r=>esc(_payInr(r.paid))+' · '+esc(fmtDate(r.date))+(r.utrs.length?' · Ref '+esc(r.utrs.join(', ')):'')+' · '+r.days+(r.days===1?' day':' days')+' old').join('<br/>')+(old.length>10?'<br/>and '+(old.length-10)+' more':'')+'</div>';
   const unc=payUnchecked(v);
