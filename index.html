@@ -3,10 +3,16 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.95.0
+APP: Vismaad Creations v14.96.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 16-Dec-2026 - v14.95.0: IPHONE WIDGET REDESIGN. Code.gs v11 (deploys automatically on merge). Paste the new script into Scriptable once (More > Tools > iPhone widget > Copy script); the key stays the same.
+LAST_CHANGE: 20-Dec-2026 - v14.96.0: BUG FIX: ORDER SLIP DID NOT PRINT ON THE PHONE AFTER ADDING A SUIT. No Code.gs change.
+Why: the owner made a slip with 4 suits, added a 5th and tapped Print Order Slip (no bill yet): nothing printed; Generate invoice printed. The slip waited about 0.3 s for the UPI QR picture before printing, and iPhone only prints / opens Safari straight after a tap.
+(AR1) vcMakeOrderSlip is no longer async: the QR canvas is read at once (it is drawn straight away), so the print starts inside the tap.
+(AR2) Printing again from the same form updates the open slip (same id) instead of saving a second open slip. A billed or dropped slip is never reopened; after a new bill (form reset) a new slip is made.
+(AR3) Bill / slip footer: folded-hands emoji removed.
+TESTS: test_slip_v796.js (12: prints inside the tap on computer and iPhone home-screen app, real button tap, QR kept, reprint updates one slip, reset, Bill then reprint, dropped slip, no UPI ID, no price, HTML in name, no emoji). test_split_v783.js 16 and test_pdf_pages_v791.js 3 still pass.
+PREV_CHANGE: 16-Dec-2026 - v14.95.0: IPHONE WIDGET REDESIGN. Code.gs v11 (deploys automatically on merge). Paste the new script into Scriptable once (More > Tools > iPhone widget > Copy script); the key stays the same.
 Why: the owner found the first widget plain and of little value. "To send" already counts only the last 7 days (Code.gs v10.1, 16-Dec-2026).
 (AQ1) New Scriptable script (vcWgScript): maroon gradient, gold accents, the app's logo (icon-192.png, saved for offline). Small: Today, whole rupees, trend, to bill / to send / waiting. Medium: Today with bills, amount, trend, 7-day bars (today gold), "Needs you" rows. Large: name and time, today, month so far vs the same days of last month, 7-day bars, 4 tiles (to bill with amount, waiting for bank with oldest age, to send, India Post with days since update). Lock Screen: rectangular, inline, circular.
 (AQ2) Trend: today at or above yesterday = "▲ x% vs yesterday"; below = "Yesterday ₹x" (no down arrow while the day is still going); none yesterday = "No sales yesterday". Count 0 = green ✓, more = gold.
@@ -7215,7 +7221,7 @@ function buildInvoiceHTML(data){
     </div>
     ${data.slip?(data.slipQr?'<div style="text-align:center;margin:12px 0 4px;"><img src="'+esc(data.slipQr)+'" style="width:120px;height:120px;"/><div style="font-size:11px;color:#555;">Scan to pay ₹'+_sbMoney(displayGrand)+'</div></div>':'')+'<div style="text-align:center;font-size:12px;font-weight:600;margin-top:10px;">Tax invoice to follow</div>':''}
     <div style="text-align:center;margin-top:14px;font-size:10px;color:#aaa;padding-top:12px;border-top:1px solid #e2d4bc;">
-      Thank you for shopping with Vismaad Creations! 🙏
+      Thank you for shopping with Vismaad Creations!
     </div>
   </div>`;
 }
@@ -21332,25 +21338,26 @@ function vcSlipsRender(){
   c.style.display=open.length?'block':'none';
   c.innerHTML='<div class="card-title">🧾 Open Order Slips ('+open.length+')</div>'+open.map(s=>'<div class="list-row"><div><div class="list-main">₹'+esc(_sbMoney(s.total))+(s.custName?' · '+esc(s.custName):'')+'</div><div class="list-sub">'+esc(fmtDate(s.date))+' · no bill yet</div></div><div style="display:flex;gap:6px;"><button class="btn btn-o btn-sm" onclick="vcSlipLoad(\''+_vcIdArg(s.id)+'\')">Bill</button><button class="btn btn-d btn-sm" onclick="vcSlipDrop(\''+_vcIdArg(s.id)+'\')">Drop</button></div></div>').join('');
 }
-async function vcMakeOrderSlip(){
+function vcMakeOrderSlip(){ // v14.96.0: no waiting before the print, so iPhone prints straight from the tap
   const ship=parseFloat(document.getElementById('shipping')?.value)||0,_dp=formDiscParts(),disc=_dp.total; // v14.61.0
   const t=slipTotals(items,ship,disc);
   if(!t){toast('⚠️ Add at least one suit with price');return;}
   const custName=(document.getElementById('c-name')?.value||'').trim().slice(0,80);
   const _cpnS=vcCpnFormFinal(); // v14.67.0
-  const rec={id:uid(),date:today(),custName,status:'open',invNo:'',shipping:ship,discount:_dp.overall,cpnId:_cpnS?String(_cpnS.id):'',cpnCode:_cpnS?_cpnS.code:'',cpnAmt:_cpnS?_cpnS.amt:0,total:t.total, /* v14.61.0: overall only, suit discounts ride on itemsArr */ itemsArr:items.filter(i=>(parseFloat(i.unitPrice)||0)>0).map(i=>({...i}))};
+  // v14.96.0: printing again after a change updates the open slip on this form instead of adding a second one
+  const _old=_vcActiveSlip?orderSlips.find(x=>String(x.id)===String(_vcActiveSlip)&&x.status==='open'):null;
+  const rec={id:_old?_old.id:uid(),date:today(),custName,status:'open',invNo:'',shipping:ship,discount:_dp.overall,cpnId:_cpnS?String(_cpnS.id):'',cpnCode:_cpnS?_cpnS.code:'',cpnAmt:_cpnS?_cpnS.amt:0,total:t.total, /* v14.61.0: overall only, suit discounts ride on itemsArr */ itemsArr:items.filter(i=>(parseFloat(i.unitPrice)||0)>0).map(i=>({...i}))};
   vcxStore('slip',rec);vcxPush();
   _vcActiveSlip=rec.id;
   vcSlipsRender();
   let qr='';
   try{
     if(!S.upiId){toast('⚠️ No payment QR on this slip. Add your UPI ID in Settings to include one.',5000);throw new Error('no UPI');} // v14.49.0
-    await ensureQRLib();
+    if(!window.QRCode)throw new Error('QR library missing');
     const tmp=document.createElement('div');tmp.style.cssText='position:fixed;left:-9999px;top:0;';document.body.appendChild(tmp);
     new QRCode(tmp,{text:upiUrl(S.upiId,S.upiName||'',t.total>0?t.total.toFixed(2):''),width:160,height:160,colorDark:'#1a1208',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});
-    await new Promise(r=>setTimeout(r,300));
-    const cv=tmp.querySelector('canvas'),im=tmp.querySelector('img');
-    qr=cv?cv.toDataURL('image/png'):(im?im.src:'');
+    const cv=tmp.querySelector('canvas'),im=tmp.querySelector('img'); // the canvas is drawn at once
+    qr=cv?cv.toDataURL('image/png'):(im&&/^data:/.test(im.src)?im.src:'');
     tmp.remove();
   }catch(e){qr='';}
   // v14.65.0: same layout as the bill (full A4 width, HSN, per-article discount, GST breakup); headed Order Slip, no bill number
