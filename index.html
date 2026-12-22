@@ -3,10 +3,17 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.97.0
+APP: Vismaad Creations v14.98.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 20-Dec-2026 - v14.97.0: SIMPLER CUSTOMER BILL, ORDER SLIP ON ONE PAGE LIKE THE BILL, SPLIT QR PART RECEIVED SHOWN. No Code.gs change.
+LAST_CHANGE: 22-Dec-2026 - v14.98.0: CUSTOMER CATALOGUE OPENS ON A 3D SUIT RAIL; SUIT PHOTOS NO LONGER LOST. Needs Code.gs v12 (deploys itself).
+(AT1) BUG FIX: vcNormVariants (v14.74.1) kept only photos saved as plain text, so every photo was dropped when the app opened and the next save removed it from the sheet. vcPhotoOk now keeps photo records with a clean https link. vcPhotoRestore puts back the photos lost from 234, 288, 305, 323, 326, 327 (once per device, only empty colours whose file still exists).
+(AT2) catalogue.html v2.0.0 + catalogue-rail.js + assets/lib/three-0.158.0.min.js: suit rail, list one tap away, Buy Now names the colour.
+(AT3) Inventory > Edit > a colour > Fabric area: a box over plain fabric in its photo (variant.area {p,x,y,w,h} or {off:true}). FABRIC_AREAS holds the 17 colours already uploaded (same list in catalogue.html).
+(AT4) vcCatKeep: after a sync, products already in the catalogue get their new stock, price, name and photos there (it used to change only when the product was edited, so sold suits stayed in stock). Fills in the WhatsApp number in CatSettings if it is empty, so Buy Now shows.
+(AT5) More > Reports > Catalogue visits: opens, suits seen in 3D, Buy Now taps. Numbers only, kept 62 days.
+TESTS: test_catalogue_v798.js, test_catalogue_app_v798.js, test_catalogue_gs_v12.js.
+PREV_CHANGE: 20-Dec-2026 - v14.97.0: SIMPLER CUSTOMER BILL, ORDER SLIP ON ONE PAGE LIKE THE BILL, SPLIT QR PART RECEIVED SHOWN. No Code.gs change.
 Why: customers found HSN, Taxable and the GST Summary confusing; the order slip came out on 2 pages; when one part of a split QR came in nothing obvious showed it.
 (AS1) buildInvoiceHTML: a GST bill for a customer without a GSTIN is the simple bill: table #, Description, Qty, Price, Amount (no HSN / Taxable columns, no FY line, no Intra-State badge); one big TOTAL box with amount in words; every tax value Rule 46 needs in one small grey line: Prices include GST, Taxable value, CGST+SGST 2.5% or IGST 5%, Shipping (SAC 9965) taxable + 9%/18%, HSN, Place of supply (code), Reverse charge: No. All 3 copies, slips, PDFs and the GST pack use it. A buyer with a GSTIN (reseller) keeps the full layout. Bill of Supply unchanged apart from the Total box.
 (AS2) Order slip: the payment QR (96 px) sits beside the Total box instead of under everything, so the slip is as tall as the bill (one A4 page with 8 suits and a logo).
@@ -2024,6 +2031,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
       <button type="button" class="ui-row" onclick="showSubPage('pl')"><span class="ui-ico" style="background:#34C759;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5h16M7 16v-5M12 16V7M17 16v-8"/></svg></span><span class="ui-lbl">P&amp;L Report</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="showSubPage('courierspend')"><span class="ui-ico" style="background:#FF9500;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7h11v9h-11zM13.5 10h4l3 3v3h-7"/><circle cx="6.5" cy="17.5" r="1.6"/><circle cx="17" cy="17.5" r="1.6"/></svg></span><span class="ui-lbl">Courier Spend</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="showSubPage('dsreport')"><span class="ui-ico" style="background:#AF52DE;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5 12 3.5l8.5 4v9L12 20.5l-8.5-4z"/><path d="M3.5 7.5 12 11.5l8.5-4M12 11.5v9"/></svg></span><span class="ui-lbl">DS Report</span><span class="ui-chev" aria-hidden="true">›</span></button>
+      <button type="button" id="vc-cv-row" class="ui-row" onclick="showSubPage('catvisits')"><span class="ui-ico" style="background:#C9933A;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="ui-lbl">Catalogue visits</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="showSubPage('export')"><span class="ui-ico" style="background:#30B0C7;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg></span><span class="ui-lbl">Export to Excel</span><span class="ui-chev" aria-hidden="true">›</span></button>
   </div>
   <div class="ui-group-h">Tools</div>
@@ -4175,10 +4183,17 @@ let invoices  = (function(){const v=lsGet('vc_inv',[]);return Array.isArray(v)?v
 invoices.forEach(function(_iv){ if(_iv&&_iv.courierOverride&&typeof _iv.courierOverride==='string'){ try{const _o=JSON.parse(_iv.courierOverride);_iv.courierOverride=(_o&&typeof _o==='object')?_o:{};}catch(e){_iv.courierOverride={};} } });
 let inventory = lsGet('vc_stk',[]);
 // v14.74.1: variants are always a list of records, each with a photos list, whatever is saved
+// v14.98.0: a photo is a record {id, githubPath, fullUrl, thumbUrl} with a web link. v14.74.1 kept only plain text here, so every
+// photo was dropped each time the app opened, and saving the product then removed them from the sheet.
+function vcPhotoOk(ph){
+  if(!ph||typeof ph!=='object'||Array.isArray(ph))return false;
+  const bad=x=>x!=null&&(typeof x!=='string'||/["'<>`\s\\]/.test(x)),link=x=>typeof x==='string'&&/^https:\/\//i.test(x);
+  return !bad(ph.fullUrl)&&!bad(ph.thumbUrl)&&!bad(ph.githubPath)&&(ph.id==null||/^[\w-]{1,60}$/.test(String(ph.id)))&&(link(ph.fullUrl)||link(ph.thumbUrl))&&(!ph.fullUrl||link(ph.fullUrl))&&(!ph.thumbUrl||link(ph.thumbUrl));
+}
 function vcNormVariants(v){
   if(typeof v==='string'){try{v=JSON.parse(v);}catch(e){return[];}}
   if(!Array.isArray(v))return[];
-  return v.filter(x=>x&&typeof x==='object'&&!Array.isArray(x)).map(x=>Object.assign({},x,{photos:Array.isArray(x.photos)?x.photos.filter(ph=>typeof ph==='string'&&ph):[]}));
+  return v.filter(x=>x&&typeof x==='object'&&!Array.isArray(x)).map(x=>Object.assign({},x,{photos:Array.isArray(x.photos)?x.photos.filter(vcPhotoOk):[]}));
 }
 if(!Array.isArray(inventory))inventory=[];
 inventory.forEach(p=>{if(p&&typeof p==='object'&&p.variants!==undefined)p.variants=vcNormVariants(p.variants);});
@@ -4958,7 +4973,8 @@ function flattenProduct(p){
     // Strip large base64 blobs — only store githubPath and thumbUrl (small relative URLs)
     const slim=flat.variants.map(v=>({
       id:v.id,label:v.label,price:v.price,qty:v.qty,
-      photos:(v.photos||[]).map(ph=>({id:ph.id,githubPath:ph.githubPath,fullUrl:ph.fullUrl,thumbUrl:ph.thumbUrl}))
+      photos:(v.photos||[]).map(ph=>({id:ph.id,githubPath:ph.githubPath,fullUrl:ph.fullUrl,thumbUrl:ph.thumbUrl})),
+      ...(v.area?{area:v.area}:{}) // v14.98.0: plain-fabric area for the catalogue's suit rail
     }));
     flat.variants=JSON.stringify(slim);
   }
@@ -5632,6 +5648,7 @@ async function syncAll(manual){
     // (fires here — after remote PopupState is merged — so seen-list is always up to date)
     setTimeout(()=>{checkFollowupPopup();checkReviewPopup();},800);
     setTimeout(checkDupInvNos,1400); // v14.25.0 H4
+    setTimeout(()=>{vcPhotoRestore().then(()=>vcCatKeep()).catch(e=>console.warn('catalogue',e));},3000); // v14.98.0: customer catalogue follows stock and prices
     setTimeout(()=>{try{updateGstStartFromInvoices(false);}catch(e){}},1600); // v14.47.0
   }catch(e){
     setSyncStatus('err');
@@ -5699,7 +5716,8 @@ function showSubPage(id){
     coupons:'🎟 Coupons', // v14.67.0
     printwait:'🖨 Waiting to print', // v14.77.0 (was Night printing)
     reelcheck:'🎬 Reels to check', // v14.77.0
-    widget:'📱 iPhone widget' // v14.94.0
+    widget:'📱 iPhone widget', // v14.94.0
+    catvisits:'👀 Catalogue visits' // v14.98.0
   };
   if(titleEl)titleEl.textContent=titles[id]||id;
   content.innerHTML=buildSubPage(id);
@@ -5712,6 +5730,7 @@ function showSubPage(id){
   if(id==='dsreport')renderDSReport();
   if(id==='courierspend')setCourierSpendPeriod('thismonth');
   if(id==='stockcount')scInitPage(); // v14.46.0
+  if(id==='catvisits')vcCvRefresh(); // v14.98.0
   if(id==='coupons'){vcCpnRenderPage();vcCpnFresh().then(ok=>{if(ok)vcCpnRenderPage();}).catch(()=>{});} // v14.67.0; v14.80.0: then the latest from the sheet
 }
 function closeSubPage(){
@@ -10739,6 +10758,7 @@ function buildSubPage(id){
   if(id==='printwait')return buildPrintWaitPage(); // v14.77.0
   if(id==='reelcheck')return buildReelCheckPage(); // v14.77.0
   if(id==='widget')return buildWidgetPage(); // v14.94.0
+  if(id==='catvisits')return'<div id="vc-cv"></div>'; // v14.98.0
   return '<p>Coming soon</p>';
 }
 // ═══════════════════════════════════════════
@@ -17272,6 +17292,7 @@ function renderVariantsList(p) {
           <span>Add Photo</span>
         </div>
       </div>
+      ${(v.photos||[]).length?`<button type="button" class="btn btn-o btn-sm" style="width:100%;min-height:44px;margin-top:8px;" onclick="vcFabOpen('${v.id}')">${vcFabArea(v)?'✅ Fabric area marked · change':'✂️ Mark fabric area for the suit rail'}</button>`:''}
       <div id="vupload-progress-${v.id}" class="photo-upload-progress" style="display:none;"><div class="photo-upload-progress-bar" id="vpbar-${v.id}" style="width:0%;"></div></div>
       <div id="vupload-msg-${v.id}" style="font-size:11px;color:#888;margin-top:4px;display:none;"></div>
     </div>`;
@@ -17860,6 +17881,7 @@ async function deleteVariantPhoto(variantId, photoId) {
     v.photos = v.photos.filter(x => x.id !== photoId);
     saveStk();
     gsWriteConfirmed(SHEETS.inventory, flattenProduct(p)).then(ok=>{if(!ok)toast('⚠️ Product saved locally but sheet sync failed — tap sync to retry');});
+    pushProductToCatalogueSheet(p); // v14.98.0
     renderVariantsList(p);
     toast('🗑 Photo deleted');
   }, null);
@@ -18248,7 +18270,8 @@ function buildCatalogueRow(p) {
   const inStock = availableVariants.length > 0 || ((p.variants || []).length === 0 && (parseInt(p.qty) || 0) > 0);
   const variants = availableVariants.map(v => ({
     id: v.id, label: v.label, price: v.price, qty: v.qty,
-    photos: (v.photos || []).map(ph => ({thumbUrl: ph.thumbUrl, fullUrl: ph.fullUrl}))
+    photos: (v.photos || []).map(ph => ({thumbUrl: ph.thumbUrl, fullUrl: ph.fullUrl})),
+    ...(vcFabArea(v) ? {area: vcFabArea(v)} : {}) // v14.98.0
   }));
   return {
     id: String(p.prodNo),
@@ -18263,12 +18286,12 @@ function buildCatalogueRow(p) {
   };
 }
 
-function gsWriteToCatalogueSheet(sheetId, data) {
+function gsWriteToCatalogueSheet(sheetId, data, tab) {
   return new Promise(resolve => {
     const flat = {...data};
     const payload = JSON.stringify(flat);
     const cb = '_cat' + Date.now() + Math.floor(Math.random() * 9999);
-    const url = SCRIPT_URL + '?action=write&sheet=Catalogue&sheetId=' + encodeURIComponent(sheetId) + '&data=' + encodeURIComponent(payload) + '&callback=' + cb + _gsT();
+    const url = SCRIPT_URL + '?action=write&sheet=' + (tab || 'Catalogue') + '&sheetId=' + encodeURIComponent(sheetId) + '&data=' + encodeURIComponent(payload) + '&callback=' + cb + _gsT();
     const s = document.createElement('script');
     const timer = setTimeout(() => { delete window[cb]; try{document.head.removeChild(s);}catch{} resolve(false); }, 15000);
     window[cb] = (res) => { clearTimeout(timer); delete window[cb]; try{document.head.removeChild(s);}catch{} vcAuthCheck(res); resolve(!(res && res.error)); };
@@ -18277,6 +18300,148 @@ function gsWriteToCatalogueSheet(sheetId, data) {
   });
 }
 
+// ═══════════════════════════════════════════
+// v14.98.0 CUSTOMER CATALOGUE: fabric area, stock kept up to date, visit counts
+// ═══════════════════════════════════════════
+// Plain-fabric area of the photos uploaded before 22-Dec-2026, by colour id: [photo, left, top, width, height] as parts of the photo.
+// v.area = {p: photo id, x, y, w, h} marked by hand wins. Keep the same as catalogue.html.
+const FABRIC_AREAS={v17804163103383254:['p17804189162034794',0.1,0.74,0.6,0.24],
+  v17804189235256052:['p17804189439662892',0.7,0.57,0.28,0.2],
+  v17804189495500720:['p17804189632309912',0.1,0.74,0.6,0.24],
+  v17804189694110928:['p17804189853193932',0.05,0.56,0.85,0.24],
+  v1794423329380000215:['p1794423433394000844',0.39,0.4,0.11,0.37],
+  v1794423439272000517:['p1794423461691000505',0.385,0.42,0.1,0.35],
+  v1797140074492000531:['p1797140124247000160',0.3884,0.4256,0.1518,0.3329],
+  v1797140138478000452:['p1797140146292000395',0.385,0.4256,0.13,0.3329],
+  v1797140156976000621:['p1797140165417000582',0.4884,0.4087,0.0968,0.3739],
+  v1795262114501000196:['p1795262256747000420',0.4796,0.3835,0.1044,0.3055],
+  v1795262264078000431:['p1795262279954000966',0.4796,0.3835,0.1044,0.3055],
+  v1795144917048000657:['p1795144926594000791',0.4065,0.3705,0.0796,0.3967],
+  v1795144962356000844:['p1795144971556000855',0.4065,0.3705,0.0796,0.3967],
+  v1795145011476000120:['p1795145018294000530',0.4065,0.3705,0.0796,0.3967],
+  v1794423194368000236:['p1794423214512000370',0.42,0.389,0.08,0.3785],
+  v1794423217179000759:['p1794423232121000547',0.42,0.389,0.08,0.3785],
+  v1794423239042000332:['p1794423258168000794',0.42,0.389,0.08,0.3785]};
+function _vcFabOk(a){return !!a&&['x','y','w','h'].every(k=>typeof a[k]==='number'&&isFinite(a[k]))&&a.x>=0&&a.y>=0&&a.w>=.02&&a.h>=.02&&a.x+a.w<=1.001&&a.y+a.h<=1.001;}
+// The area of one colour with the photo's link, or null (then the rail shows the photo itself)
+function vcFabArea(v){
+  const phs=(v&&Array.isArray(v.photos)?v.photos:[]).filter(p=>p&&p.fullUrl);if(!phs.length)return null;
+  if(v.area&&v.area.off)return null;
+  if(_vcFabOk(v.area)){const ph=phs.find(p=>p.id===v.area.p);if(ph)return{url:ph.fullUrl,x:v.area.x,y:v.area.y,w:v.area.w,h:v.area.h};}
+  const d=Object.prototype.hasOwnProperty.call(FABRIC_AREAS,v.id)?FABRIC_AREAS[v.id]:null;if(!d)return null;
+  const ph=phs.find(p=>String(p.fullUrl).indexOf(d[0]+'_full')>=0);
+  return ph?{url:ph.fullUrl,x:d[1],y:d[2],w:d[3],h:d[4]}:null;
+}
+let _vcFab=null; // {v,photo,x,y,w,h,img}
+function vcFabOpen(variantId){
+  const p=inventory.find(x=>parseInt(x.prodNo)===_editingProdNo),v=p&&(p.variants||[]).find(x=>x.id===variantId);
+  const phs=v?(v.photos||[]).filter(x=>x&&x.fullUrl):[];if(!phs.length)return;
+  const a=vcFabArea(v),ph=(a&&phs.find(x=>x.fullUrl===a.url))||phs[0];
+  _vcFab=Object.assign({p,v,phs,ph},a?{x:a.x,y:a.y,w:a.w,h:a.h}:{x:.36,y:.4,w:.2,h:.3});
+  let m=document.getElementById('vc-fab-modal');
+  if(!m){m=document.createElement('div');m.className='modal-bg';m.id='vc-fab-modal';m.style.zIndex='310';document.body.appendChild(m);}
+  m.innerHTML='<div class="modal" role="dialog" aria-label="Fabric area"><div class="modal-title">Fabric area</div>'
+    +'<div style="font-size:14px;line-height:1.45;margin-bottom:10px;">Move the box over plain fabric, away from hands and face. Drag its corner to change the size. Include the bottom border if it shows.</div>'
+    +(phs.length>1?'<div id="vc-fab-phs" style="display:flex;gap:8px;overflow-x:auto;margin-bottom:10px;"></div>':'')
+    +'<div style="display:flex;gap:12px;align-items:flex-start;"><div id="vc-fab-wrap" style="position:relative;flex:1 1 auto;min-width:0;max-width:340px;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden;border-radius:10px;background:#eee;">'
+    +'<img id="vc-fab-img" alt="Suit photo" draggable="false" style="width:100%;display:block;pointer-events:none;"/>'
+    +'<div id="vc-fab-box" style="position:absolute;border:2px solid #fff;outline:2px solid #0071E3;box-shadow:0 0 0 2000px rgba(0,0,0,.45);cursor:move;touch-action:none;"><div id="vc-fab-grip" style="position:absolute;right:-16px;bottom:-16px;width:36px;height:36px;border-radius:18px;background:#0071E3;border:3px solid #fff;cursor:nwse-resize;touch-action:none;"></div></div></div>'
+    +'<div style="flex:0 0 88px;text-align:center;font-size:12px;color:#636366;"><canvas id="vc-fab-prev" width="176" height="264" style="width:88px;height:132px;border-radius:8px;background:#eee;"></canvas>On the rail</div></div>'
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;"><button type="button" class="btn btn-p" id="vc-fab-save" style="flex:2 1 140px;min-height:44px;">Save</button><button type="button" class="btn btn-o" id="vc-fab-none" style="flex:1 1 110px;min-height:44px;">Show photo only</button><button type="button" class="btn btn-o" id="vc-fab-cancel" style="flex:1 1 80px;min-height:44px;">Cancel</button></div></div>';
+  const $=id=>document.getElementById(id),img=$('vc-fab-img');
+  img.onload=_vcFabDraw;img.onerror=()=>toast('⚠️ Photo did not load. Check the internet.');
+  if($('vc-fab-phs'))phs.forEach(x=>{const b=document.createElement('button');b.type='button';b.style.cssText='border:none;padding:0;background:none;flex:none;cursor:pointer;';const t=new Image();t.src=x.thumbUrl||x.fullUrl;t.alt='Use this photo';t.style.cssText='width:56px;height:70px;object-fit:cover;border-radius:8px;display:block;';b.appendChild(t);b.onclick=()=>{_vcFab.ph=x;img.src=x.fullUrl;_vcFabDraw();};$('vc-fab-phs').appendChild(b);});
+  img.src=ph.fullUrl;
+  let d=null;const wrap=$('vc-fab-wrap');
+  wrap.onpointerdown=e=>{const b=wrap.getBoundingClientRect(),f=_vcFab,g=e.target.id==='vc-fab-grip',x=(e.clientX-b.left)/b.width,y=(e.clientY-b.top)/b.height;
+    if(!g&&(x<f.x||x>f.x+f.w||y<f.y||y>f.y+f.h)){f.x=Math.min(1-f.w,Math.max(0,x-f.w/2));f.y=Math.min(1-f.h,Math.max(0,y-f.h/2));}
+    d={g,x,y,f:{x:f.x,y:f.y,w:f.w,h:f.h}};try{wrap.setPointerCapture(e.pointerId);}catch(err){}e.preventDefault();_vcFabDraw();};
+  wrap.onpointermove=e=>{if(!d)return;const b=wrap.getBoundingClientRect(),dx=(e.clientX-b.left)/b.width-d.x,dy=(e.clientY-b.top)/b.height-d.y,f=_vcFab;
+    if(d.g){f.w=Math.min(1-f.x,Math.max(.04,d.f.w+dx));f.h=Math.min(1-f.y,Math.max(.04,d.f.h+dy));}
+    else{f.x=Math.min(1-f.w,Math.max(0,d.f.x+dx));f.y=Math.min(1-f.h,Math.max(0,d.f.y+dy));}_vcFabDraw();};
+  wrap.onpointerup=wrap.onpointercancel=()=>{d=null;};
+  $('vc-fab-cancel').onclick=vcFabClose;
+  $('vc-fab-none').onclick=()=>_vcFabSave({off:true});
+  $('vc-fab-save').onclick=()=>{const f=_vcFab,k=n=>Math.round(n*1e4)/1e4;_vcFabSave({p:f.ph.id,x:k(f.x),y:k(f.y),w:k(f.w),h:k(f.h)});};
+  m.classList.add('open');_vcFabDraw();
+}
+function vcFabClose(){const m=document.getElementById('vc-fab-modal');if(m){m.classList.remove('open');m.innerHTML='';}_vcFab=null;}
+function _vcFabDraw(){
+  const f=_vcFab,b=document.getElementById('vc-fab-box'),c=document.getElementById('vc-fab-prev'),img=document.getElementById('vc-fab-img');if(!f||!b)return;
+  b.style.left=f.x*100+'%';b.style.top=f.y*100+'%';b.style.width=f.w*100+'%';b.style.height=f.h*100+'%';
+  const g=c&&c.getContext('2d');if(!g||!img.naturalWidth)return;
+  // same mirrored layout as catalogue-rail.js
+  const W=176,H=264,sw=f.w*img.naturalWidth,sh=f.h*img.naturalHeight,r=sh/sw,cols=Math.min(6,Math.max(2,Math.round(W*r/H))),tw=W/cols,t0=tw*r,once=t0>H*.72&&t0<H*1.45,th=once?H:t0,rows=once?1:Math.ceil(H/t0);
+  for(let i=0;i<rows;i++)for(let k=0;k<cols;k++){g.save();g.translate(k*tw+(k%2?tw:0),i*th+(i%2?th:0));g.scale(k%2?-1:1,i%2?-1:1);g.drawImage(img,f.x*img.naturalWidth,f.y*img.naturalHeight,sw,sh,0,0,tw+.6,th+.6);g.restore();}
+}
+function _vcFabSave(area){
+  const f=_vcFab;if(!f)return;const p=_prodByNo(f.p.prodNo),v=p&&(p.variants||[]).find(x=>x.id===f.v.id); // read again: a sync may have replaced the record
+  if(!v){vcFabClose();toast('⚠️ This colour was removed');return;}
+  v.area=area;p.updatedAt=new Date().toISOString();saveStk();
+  gsWriteConfirmed(SHEETS.inventory,flattenProduct(p)).then(ok=>{if(!ok)toast('⚠️ Saved on this phone, but the sheet did not confirm. Tap sync to retry');});
+  pushProductToCatalogueSheet(p);vcFabClose();renderVariantsList(p);
+  toast(area.off?'✅ The rail will show the photo':'✅ Fabric area saved');
+}
+// ── Put back the photos lost between 02-Dec and 22-Dec-2026 (see vcPhotoOk). Once per device, after a sync, and only for a
+// colour that has no photo at all and whose picture file still exists. ──
+const PHOTO_RESTORE={'234':['v17804163103383254','v17804189235256052','v17804189495500720','v17804189694110928'],'288':['v1794423329380000215','v1794423439272000517'],
+  '305':['v1797140074492000531','v1797140138478000452','v1797140156976000621'],'323':['v1795262114501000196','v1795262264078000431'],
+  '326':['v1795144917048000657','v1795144962356000844','v1795145011476000120'],'327':['v1794423194368000236','v1794423217179000759','v1794423239042000332']};
+function _vcPicExists(u){return new Promise(res=>{const i=new Image(),t=setTimeout(()=>res(null),20000);i.onload=()=>{clearTimeout(t);res(true);};i.onerror=()=>{clearTimeout(t);res(false);};i.src=u;});}
+async function vcPhotoRestore(){
+  if(lsGet('vc_photo_restore_v1',null)||!vcAuthToken())return 0;
+  let n=0,unsure=false;
+  for(const no of Object.keys(PHOTO_RESTORE)){const p0=_prodByNo(no);if(!p0||!Array.isArray(p0.variants))continue;const found=[];
+    for(const id of PHOTO_RESTORE[no]){const v=p0.variants.find(x=>x.id===id);if(!v||(v.photos||[]).length)continue;
+      const ph=FABRIC_AREAS[id][0],base='assets/products/'+no+'/'+id+'/'+ph,root='https://raw.githubusercontent.com/'+GITHUB_OWNER+'/'+GITHUB_REPO+'/'+GITHUB_BRANCH+'/';
+      const ok=await _vcPicExists(root+base+'_thumb.jpg');if(ok===true)found.push([id,{id:ph,githubPath:base+'_full.jpg',thumbPath:base+'_thumb.jpg',fullUrl:root+base+'_full.jpg',thumbUrl:root+base+'_thumb.jpg'}]);else if(!navigator.onLine||ok===null)unsure=true;}
+    const p=_prodByNo(no);if(!found.length||!p)continue; // read again: a sync may have replaced the record meanwhile
+    let k=0;found.forEach(([id,ph])=>{const v=(p.variants||[]).find(x=>x.id===id);if(v&&!(v.photos||[]).length){v.photos=[ph];k++;}});
+    if(k){n+=k;p.updatedAt=new Date().toISOString();saveStk();if(!await gsWriteConfirmed(SHEETS.inventory,flattenProduct(p)))unsure=true;}
+  }
+  if(!unsure)lsSet('vc_photo_restore_v1',new Date().toISOString());
+  if(n){toast('📷 '+n+' lost suit photo'+(n>1?'s':'')+' put back',5000);if(_editingProdNo){const p=_prodByNo(_editingProdNo);if(p)renderVariantsList(p);}}
+  return n;
+}
+// ── The customer catalogue follows stock, price and name changes. Only products already in the catalogue are updated. ──
+let _vcCatAt=0;
+function _vcCatRead(tab){return new Promise(res=>{const cb='_vccat_'+Date.now()+'_'+Math.floor(Math.random()*1e6),s=document.createElement('script');
+  const done=d=>{clearTimeout(tm);delete window[cb];try{s.remove();}catch(e){}res(d&&Array.isArray(d.rows)?d.rows:null);},tm=setTimeout(()=>done(null),25000);
+  window[cb]=done;s.onerror=()=>done(null);s.src=SCRIPT_URL+'?action=read&sheet='+tab+'&sheetId='+encodeURIComponent(S.catSheetId)+'&callback='+cb;document.head.appendChild(s);});}
+// What the row should say now. A photo list is never emptied here: only deleting a photo or saving the product does that.
+function vcCatRowNow(p,old){
+  const row=buildCatalogueRow(p),was=vcNormRowVariants(old&&old.variants),now=vcNormRowVariants(row.variants);
+  now.forEach(v=>{if(!(v.photos||[]).length){const o=was.find(x=>x.id===v.id&&(x.photos||[]).length);if(o){v.photos=o.photos;if(o.area&&!v.area)v.area=o.area;}}});
+  row.variants=JSON.stringify(now);return row;
+}
+function vcNormRowVariants(v){if(typeof v==='string'){try{v=JSON.parse(v);}catch(e){return[];}}return Array.isArray(v)?v.filter(x=>x&&typeof x==='object'&&!Array.isArray(x)):[];}
+function vcCatDiffers(row,old){return['name','fabric','sellPrice','inStock','reelUrl'].some(k=>String(row[k]==null?'':row[k])!==String(old[k]==null?'':old[k]))||row.variants!==JSON.stringify(vcNormRowVariants(old.variants));}
+async function vcCatKeep(force){
+  if(!S.catSheetId||!vcAuthToken())return 0;
+  if(!force&&Date.now()-_vcCatAt<60000)return 0;_vcCatAt=Date.now();
+  const rows=await _vcCatRead('Catalogue');if(!rows)return 0;let n=0;
+  for(const old of rows){const p=_prodByNo(old.prodNo||old.id);if(!p)continue;const row=vcCatRowNow(p,old);
+    if(vcCatDiffers(row,old)&&await gsWriteToCatalogueSheet(S.catSheetId,Object.assign({},old,row)))n++;}
+  // Buy Now needs the WhatsApp number: fill it in once if the catalogue has none
+  const wa=String(S.waNumber||S.phone||'').replace(/\D/g,'');
+  if(wa.length>=10){const st=await _vcCatRead('CatSettings');if(st){const cur=st.find(r=>r.id==='cat_settings'||r.type==='settings')||{};
+    if(!String(cur.waNumber||'').trim())await gsWriteToCatalogueSheet(S.catSheetId,Object.assign({},cur,{id:cur.id||'cat_settings',waNumber:wa.length===10?'91'+wa:wa}),'CatSettings');}}
+  return n;
+}
+// ── Visit counts ──
+function vcCvSum(days,from,to){const t=[0,0,0];Object.keys(days||{}).forEach(d=>{if(d>=from&&d<=to&&Array.isArray(days[d]))for(let i=0;i<3;i++)t[i]+=Number(days[d][i])||0;});return t;}
+function vcCvHtml(days){
+  const iso=k=>{const d=new Date(Date.now()+330*60000-k*86400000);return d.toISOString().slice(0,10);};
+  const rows=[['Today',vcCvSum(days,iso(0),iso(0))],['Last 7 days',vcCvSum(days,iso(6),iso(0))],['7 days before that',vcCvSum(days,iso(13),iso(7))],['Last 30 days',vcCvSum(days,iso(29),iso(0))]];
+  return'<div class="card"><div class="card-title">Catalogue visits</div><table style="width:100%;min-width:0;table-layout:fixed;border-collapse:collapse;font-size:15px;"><thead><tr><th style="text-align:left;padding:8px 4px;font-size:13px;background:none;width:34%;"></th>'+['Opened','Suits seen in 3D','Buy Now taps'].map(h=>'<th style="text-align:right;padding:8px 4px;font-size:13px;color:#636366;background:none;white-space:normal;vertical-align:bottom;">'+h+'</th>').join('')+'</tr></thead><tbody>'
+    +rows.map(r=>'<tr style="border-top:1px solid #E5E5EA;"><td style="padding:10px 4px;">'+r[0]+'</td>'+r[1].map(n=>'<td style="text-align:right;padding:10px 4px;font-weight:600;">'+n+'</td>').join('')+'</tr>').join('')
+    +'</tbody></table><div style="font-size:13px;color:#636366;margin-top:10px;line-height:1.45;">One phone counts once a day. Phones and browsers signed in to this app are not counted. No names or numbers are collected.</div></div>';
+}
+async function vcCvRefresh(){
+  const el=document.getElementById('vc-cv');if(!el)return;el.innerHTML='<div class="card">Loading…</div>';
+  const r=await _vcWgCall('catCounts'),now=document.getElementById('vc-cv');if(!now)return;
+  now.innerHTML=r&&r.ok&&r.days&&typeof r.days==='object'?vcCvHtml(r.days):'<div class="card">Could not load the counts. Check the internet and open this page again.</div>';
+}
 // Push a single product to catalogue sheet silently (called after product save)
 function pushProductToCatalogueSheet(p) {
   const catSheetId = S.catSheetId || '';
