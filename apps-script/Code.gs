@@ -1,4 +1,12 @@
 // Vismaad Creations — Google Apps Script Backend (CORS-safe version)
+// v16 - CHANGES-ONLY READS (for app v15.13.0). (1) Every row saved through upsertRecords (all app saves, POST saves and
+//      bank SMS) gets the sheet's own time in column srvUpdatedAt (kept as text; whatever a device sends is replaced).
+//      (2) readAll takes an optional since (ISO time): then only rows saved after it are returned, except Settings,
+//      PopupState and DeletedIds, which always come whole. It also answers now (the sheet's time) and delta. A bad or
+//      future since is ignored, so the whole sheet comes back. (3) New signed-in action changes&tabs=A,B,C[&since=]:
+//      the same for up to 20 named tabs in one call (the app used 12 separate reads). Sign-in tabs are refused, names
+//      must be plain words. Rows typed into the sheet by hand have no sheet time: the app's daily full read picks them up.
+//      SETUP: none. Merging to main deploys it.
 // v15 - WEEKLY BACKUP OF THE WHOLE SHEET (for app v15.12.0). Every Sunday about 3 am (India) every tab of the main sheet is
 //      copied into a backup spreadsheet in the owner's Google Drive, named "Vismaad backup dd-Mon-yyyy hh:mm". 8 copies
 //      are kept: after the 8th, the oldest copy is written over, so Drive never fills up. Each copy is checked (same tabs,
@@ -892,7 +900,8 @@ function doGet(e) {
 // Everything below needs a signed-in device
 function mainAction(action, sheet, params) {
   if (action === 'signOut')       return signOut(params.t);
-  if (action === 'readAll')       return readAllSheets();                                        // v3
+  if (action === 'readAll')       return readAllSheets(validSince(params.since));                // v3 · v16 since
+  if (action === 'changes')       return readChanges(params.tabs, validSince(params.since));      // v16
   if (action === 'archivePreGst') return withLock(() => archivePreGst(params.cutoff));           // v3 · v4 locked
   if (action === 'widgetKey')     return withLock(() => widgetNewKey());                       // v10
   if (action === 'widgetStatus')  return { ok: true, on: !!PropertiesService.getScriptProperties().getProperty(WIDGET_PROP) };
@@ -958,13 +967,53 @@ function doPost(e) {
 // Each sheet's rows use the exact same serialization as action=read, so the
 // client parses them identically. A sheet that errors returns [] rather than
 // failing the whole payload.
-function readAllSheets() {
+function readAllSheets(since) {
+  const now = new Date().toISOString(); // v16: taken before reading, so nothing saved during the read is skipped next time
   const sheets = {};
   ALL_SHEETS.forEach(name => {
-    try { sheets[name] = readSheet(name).rows; }
+    try { sheets[name] = rowsSince(name, since); }
     catch (err) { sheets[name] = []; }
   });
-  return { ok: true, sheets: sheets };
+  return { ok: true, sheets: sheets, now: now, delta: !!since };
+}
+
+// ── v16: changes-only reads ──────────────────────────────────
+const SRV_COL = 'srvUpdatedAt';
+const ALWAYS_WHOLE = ['Settings', 'PopupState', 'DeletedIds'];
+const CHANGES_MAX_TABS = 20;
+// A since the app may use: an exact ISO time, not in the future. Anything else = '' (whole sheet).
+function validSince(v) {
+  const s = String(v === undefined || v === null ? '' : v);
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(s)) return '';
+  const t = new Date(s).getTime();
+  if (!isFinite(t) || t > Date.now() + 60000) return '';
+  return new Date(t).toISOString();
+}
+function _srvMs(v) {
+  if (v instanceof Date) return v.getTime();
+  const t = Date.parse(String(v || ''));
+  return isFinite(t) ? t : 0;
+}
+function rowsSince(name, since) {
+  const rows = readSheet(name).rows;
+  if (!since || ALWAYS_WHOLE.indexOf(name) >= 0) return rows;
+  const after = new Date(since).getTime();
+  return rows.filter(r => _srvMs(r[SRV_COL]) > after);
+}
+function readChanges(tabs, since) {
+  const list = String(tabs === undefined || tabs === null ? '' : tabs).split(',').map(x => x.trim());
+  if (!list.length || list.length > CHANGES_MAX_TABS) return { error: 'Give 1 to ' + CHANGES_MAX_TABS + ' tabs' };
+  for (let i = 0; i < list.length; i++) {
+    if (!/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(list[i])) return { error: 'Not a tab name' };
+    if (isPrivateTab(list[i])) return { error: 'This tab cannot be used here' };
+  }
+  const now = new Date().toISOString();
+  const sheets = {};
+  list.forEach(name => {
+    if (Object.prototype.hasOwnProperty.call(sheets, name)) return;
+    try { sheets[name] = rowsSince(name, since); } catch (err) { sheets[name] = []; }
+  });
+  return { ok: true, sheets: sheets, now: now, full: !since };
 }
 
 // ── v3: Archive pre-GST rows ─────────────────────────────────
@@ -1076,6 +1125,9 @@ function writeBatch(sheetName, records) {
 // as v4: the key is 'id' when the sheet has that column, otherwise 'prodNo'; the FIRST row whose key
 // matches is overwritten, otherwise a new row is added at the bottom.
 function upsertRecords(sheetName, records) {
+  // v16: the sheet's own save time on every row (a device cannot set it), for changes-only reads
+  const _stamp = new Date().toISOString();
+  records = (records || []).map(r => (r && typeof r === 'object' && !Array.isArray(r)) ? Object.assign({}, r, { srvUpdatedAt: _stamp }) : r);
   const ss = SpreadsheetApp.openById(SHEET_ID);
   const sh = getOrCreateSheet(ss, sheetName);
 
