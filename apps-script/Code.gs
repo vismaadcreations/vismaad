@@ -1,4 +1,9 @@
 // Vismaad Creations — Google Apps Script Backend (CORS-safe version)
+// v13 - CUSTOMER LINKS (for app v15.2.0). Public GET actions track&k= (tracking page) and gift&k= (scratch card). k is
+//      <bill or coupon id>.<16 characters>, signed with a secret kept in Script Properties (LINK_SECRET), so a link cannot
+//      be guessed and a wrong one is refused before any sheet is opened. They answer first name, parcel and coupon facts
+//      only: never phone, address, bill number, prices or postage. linkKey (signed-in devices only) gives the app the
+//      secret so it can write the links; it is made once. SETUP: none. Merging to main deploys it.
 // v12 - CATALOGUE COUNTS (for app v14.98.0). Public GET action catHit&k=open|view|buy adds 1 to today's number for the customer
 //      catalogue; catCounts (signed-in devices only) reads the last 62 days. Nothing about the visitor is received or
 //      kept, each number stops at 3000 a day, and no sheet is touched. SETUP: none. Merging to main deploys it.
@@ -738,6 +743,94 @@ function catHit(kind) {
   } finally { lock.releaseLock(); }
 }
 
+// ── v13: customer links ──────────────────────────────────────
+const LINK_PROP = 'LINK_SECRET';
+const LINK_CACHE_SECONDS = 60;
+const LINK_MIN_ORDER = 1500;                // same as CPN_MIN_ORDER in the app
+const LINK_NOT_FOUND = { ok: false, state: 'notfound' };
+function linkKey() {
+  const p = PropertiesService.getScriptProperties();
+  let k = p.getProperty(LINK_PROP);
+  if (!/^[a-f0-9]{48}$/.test(String(k || ''))) { k = newKeyText(); p.setProperty(LINK_PROP, k); }
+  return { ok: true, key: k };
+}
+// Same rule as _vcLink in the app
+function linkSig(secret, kind, id) { return sha256Hex('link:' + secret + ':' + kind + ':' + id).slice(0, 16); }
+function linkId(kind, k) {
+  const m = /^([A-Za-z0-9_-]{1,40})\.([a-f0-9]{16})$/.exec(typeof k === 'string' ? k : '');
+  const secret = m && PropertiesService.getScriptProperties().getProperty(LINK_PROP);
+  return secret && sameSecret(linkSig(secret, kind, m[1]), m[2]) ? m[1] : '';
+}
+function linkAnswer(kind, k) {
+  const id = linkId(kind, k);
+  if (!id) return LINK_NOT_FOUND;
+  const cache = CacheService.getScriptCache(), ck = 'link:' + kind + ':' + id;
+  const hit = cache.get(ck);
+  if (hit) { try { return JSON.parse(hit); } catch (e) {} }
+  const ss = SpreadsheetApp.openById(SHEET_ID);
+  const res = kind === 't' ? linkTrack(ss, id) : linkGift(ss, id);
+  try { cache.put(ck, JSON.stringify(res), LINK_CACHE_SECONDS); } catch (e) {}
+  return res;
+}
+// Rows of a tab by id, reading only the id column and the rows that match
+function linkRows(ss, tab, ids) {
+  const sh = ss.getSheetByName(tab), out = {};
+  if (!sh || sh.getLastRow() < 2) return out;
+  const h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String), col = h.indexOf('id');
+  if (col < 0) return out;
+  const keys = sh.getRange(2, col + 1, sh.getLastRow() - 1, 1).getValues().map(r => r[0]);
+  ids.forEach(id => {
+    const up = String(id).toUpperCase();
+    let at = keys.findIndex(v => String(v).trim().toUpperCase() === up);
+    if (at < 0 && /^\d{16,}$/.test(up)) { // Google Sheets keeps 15 digits of a long number: take the one row that rounds to it
+      const near = [];
+      keys.forEach((v, i) => { if (/^\d{16,}$/.test(String(v)) && Math.abs(Number(v) - Number(up)) < Math.pow(10, up.length - 15)) near.push(i); });
+      if (near.length === 1) at = near[0];
+    }
+    if (at < 0) return;
+    const row = sh.getRange(at + 2, 1, 1, h.length).getValues()[0], o = {};
+    h.forEach((k, i) => { o[k] = row[i] === null || row[i] === undefined ? '' : row[i]; });
+    out[id] = o;
+  });
+  return out;
+}
+function linkFirstName(v) {
+  const w = String(v || '').replace(/[^\p{L}\p{M}\s.'-]/gu, ' ').trim().split(/\s+/).filter(x => !/^(mr|mrs|ms|miss|dr|smt|shri|sri|s|sardar|sardarni|m\/s)\.?$/i.test(x));
+  return (w[0] || '').slice(0, 30);
+}
+function linkIso(v) { const d = v instanceof Date ? v : new Date(String(v || '')); return isNaN(d.getTime()) ? '' : d.toISOString(); }
+function linkText(v) { return v instanceof Date ? '' : String(v === undefined || v === null ? '' : v).trim().slice(0, 80); }
+function linkTrack(ss, id) {
+  const inv = linkRows(ss, 'Invoices', [id])[id];
+  if (!inv) return LINK_NOT_FOUND;
+  if (String(inv.invoiceStatus || 'Active') !== 'Active') return { ok: false, state: 'closed' };
+  const nos = String(inv.tracking || '').split(',').map(x => x.trim().toUpperCase()).filter(x => /^[A-Z0-9-]{5,30}$/.test(x)).slice(0, 12);
+  const rows = nos.length ? linkRows(ss, 'Tracking', nos) : {};
+  let ov = {}; try { ov = JSON.parse(String(inv.courierOverride || '{}')) || {}; } catch (e) {}
+  const manual = _wTrue(inv.deliveredManual);
+  return { ok: true, name: linkFirstName(inv.custName), sent: toYMD(inv.dispatchDate), via: linkText(inv.dispatchMethod),
+    manual: manual, manualOn: manual ? toYMD(inv.deliveredManualOn) : '',
+    parcels: nos.map(no => {
+      const t = rows[no] || {};
+      let scans = []; try { scans = JSON.parse(String(t.scans || '[]')); } catch (e) {}
+      scans = (Array.isArray(scans) ? scans : []).filter(x => Array.isArray(x) && linkIso(x[0]) && x[1]).slice(-20).map(x => [linkIso(x[0]), linkText(x[1]), linkText(x[2])]);
+      const ev = linkText(t.lastEventDetail) || linkText(t.lastEvent), at = linkIso(t.lastEventTime);
+      if (!scans.length && ev && at) scans = [[at, ev, linkText(t.lastEventLocation)]];
+      return { no: no, via: linkText(ov[no]), status: linkText(t.status), booked: toYMD(t.bookedOn), from: linkText(t.bookedAt), to: linkText(t.destination),
+        scans: scans, delivered: toYMD(t.deliveredOn), updated: linkIso(t.updatedAt) };
+    }) };
+}
+function linkGift(ss, id) {
+  const c = linkRows(ss, 'Coupons', [id])[id];
+  if (!c) return LINK_NOT_FOUND;
+  const st = String(c.status || ''), code = String(c.code || ''), amt = Number(c.amount);
+  if (st === 'used' || st === 'reserved') return { ok: false, state: 'used' };
+  if (st !== 'active' || !/^VC-S?\d{2,3}-[A-Z2-9]{4}$/.test(code) || !(amt > 0 && amt <= 500)) return { ok: false, state: 'closed' };
+  const exp = c.sentAt ? toYMD(c.expDate) : '', today = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd');
+  if (exp && today > exp) return { ok: false, state: 'expired' };
+  return { ok: true, name: linkFirstName(c.name), code: code, amount: amt, min: LINK_MIN_ORDER, exp: exp };
+}
+
 // ── Entry point ──────────────────────────────────────────────
 function doGet(e) {
   const params   = e.parameter || {};
@@ -751,6 +844,8 @@ function doGet(e) {
     else if (action === 'requestCode')  result = withLock(() => requestCode(params.email));
     else if (action === 'verifyCode')   result = withLock(() => verifyCode(params.email, params.code, params.device));
     else if (action === 'catHit')       result = catHit(params.k); // v12: public counter, numbers only
+    else if (action === 'track')        result = linkAnswer('t', params.k); // v13: signed link, one bill's parcels
+    else if (action === 'gift')         result = linkAnswer('g', params.k); // v13: signed link, one coupon
     else if (params.sheetId)            result = handleCatalogue(params, action); // v6: checked and limited inside
     else if (!Object.prototype.hasOwnProperty.call(params, 't')) {
       // An app version from before sign-in. No callback, so it times out and treats this as a failed sync.
@@ -773,6 +868,7 @@ function mainAction(action, sheet, params) {
   if (action === 'widgetKey')     return withLock(() => widgetNewKey());                       // v10
   if (action === 'widgetStatus')  return { ok: true, on: !!PropertiesService.getScriptProperties().getProperty(WIDGET_PROP) };
   if (action === 'catCounts')     return { ok: true, days: catCountsRead() };                   // v12
+  if (action === 'linkKey')       return withLock(() => linkKey());                            // v13
   if (action === 'widgetOff')     return withLock(() => widgetSwitchOff());                    // v10
   if (['read', 'write', 'writeBatch', 'delete', 'clearSheet'].indexOf(action) < 0) return { error: 'Unknown action: ' + action };
   if (!sheet || typeof sheet !== 'string' || sheet.length > 100) return { error: 'No sheet given' };
