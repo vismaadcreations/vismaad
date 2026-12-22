@@ -1,5 +1,5 @@
 // Vismaad Creations — Google Apps Script Backend (CORS-safe version)
-// v15 - WEEKLY BACKUP OF THE WHOLE SHEET (for app v15.10.0). Every Sunday about 3 am (India) every tab of the main sheet is
+// v15 - WEEKLY BACKUP OF THE WHOLE SHEET (for app v15.11.0). Every Sunday about 3 am (India) every tab of the main sheet is
 //      copied into a backup spreadsheet in the owner's Google Drive, named "Vismaad backup dd-Mon-yyyy hh:mm". 8 copies
 //      are kept: after the 8th, the oldest copy is written over, so Drive never fills up. Each copy is checked (same tabs,
 //      same rows and columns) before it counts. Failure = email to the owner (unless the day's email allowance is nearly
