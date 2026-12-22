@@ -1,4 +1,5 @@
 // Vismaad Creations — Google Apps Script Backend (CORS-safe version)
+// v13.1 - gift also answers how many days the coupon lasts (special coupons: 30, 60 or 90), for app v15.3.0.
 // v13 - CUSTOMER LINKS (for app v15.2.0). Public GET actions track&k= (tracking page) and gift&k= (scratch card). k is
 //      <bill or coupon id>.<16 characters>, signed with a secret kept in Script Properties (LINK_SECRET), so a link cannot
 //      be guessed and a wrong one is refused before any sheet is opened. They answer first name, parcel and coupon facts
@@ -828,7 +829,8 @@ function linkGift(ss, id) {
   if (st !== 'active' || !/^VC-S?\d{2,3}-[A-Z2-9]{4}$/.test(code) || !(amt > 0 && amt <= 500)) return { ok: false, state: 'closed' };
   const exp = c.sentAt ? toYMD(c.expDate) : '', today = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd');
   if (exp && today > exp) return { ok: false, state: 'expired' };
-  return { ok: true, name: linkFirstName(c.name), code: code, amount: amt, min: LINK_MIN_ORDER, exp: exp };
+  return { ok: true, name: linkFirstName(c.name), code: code, amount: amt, min: LINK_MIN_ORDER, exp: exp,
+    days: _wTrue(c.special) && [30, 60, 90].indexOf(Number(c.days)) >= 0 ? Number(c.days) : 30 }; // v13.1
 }
 
 // ── Entry point ──────────────────────────────────────────────

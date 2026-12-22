@@ -3,10 +3,16 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.2.1
+APP: Vismaad Creations v15.3.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 22-Dec-2026 - v15.2.1: TWO LOW SECURITY FIXES (owner approved). No Code.gs change. Upload index.html only.
+LAST_CHANGE: 22-Dec-2026 - v15.3.0: SCRATCH CARD ONLY IN THE COUPON MESSAGE. Code.gs v13.1 (deploys itself).
+Why: the owner checks and sends coupons by hand and wants them apart from delivered messages.
+(AZ1) Delivered messages never carry a coupon (the v15.2.0 line, its note and the Create button in the delivered pop-up and list are gone).
+(AZ2) Coupon message (Send, Resend, Copy; normal and special): "a gift for your next order" and "Scratch to see it: <link>" in place of the amount and code. A device that does not have the link key yet sends the old text with the code.
+(AZ3) Scratch page: a special coupon not yet dated in the sheet shows its own 30 / 60 / 90 days.
+TESTS: test_links_app_v801.js, test_links_gs_v13.js, test_links_pages_v801.js updated.
+PREV_CHANGE: 22-Dec-2026 - v15.2.1: TWO LOW SECURITY FIXES (owner approved). No Code.gs change. Upload index.html only.
 (AY1) Home page, Pending Orders: the bill number and date are shown as plain text (code hidden in a bill number could run).
 (AY2) Dropship Report, Export Excel: text starting with = + - @ is saved as plain text, so it cannot act as a formula.
 TESTS: test_ds_sec_v803.js (2), test_ds_shipping_v801.js (16).
@@ -3577,11 +3583,11 @@ function cpnPaidByBank(q,recs,alerts){
   return left.length===0;
 }
 // ── messages ──
-function cpnMsgEarn(c,name){
+function cpnMsgEarn(c,name,link){ // v15.3.0: with a link, the amount and code stay hidden until the customer scratches
   const nm=String(name===undefined||name===null?'':name).replace(/[\r\n\t]+/g,' ').replace(/\s+/g,' ').trim().slice(0,60);
-  const intro=cpnIsSpecial(c)?'You are one of our special customers, and we are grateful for your support. Here is a special '+cpnInr(c&&c.amount)+' off your next order.' // v14.82.0
-    :'Thank you for shopping with Vismaad Creations! As a thank you, here is '+cpnInr(c&&c.amount)+' off your next order.';
-  return(nm?'Hi '+nm+',':'Hi,')+'\n\n'+intro+'\n\nCode: '+String(c&&c.code||'')
+  const intro=cpnIsSpecial(c)?'You are one of our special customers, and we are grateful for your support. Here is a special '+(link?'gift for':cpnInr(c&&c.amount)+' off')+' your next order.' // v14.82.0
+    :'Thank you for shopping with Vismaad Creations! As a thank you, here is '+(link?'a gift for':cpnInr(c&&c.amount)+' off')+' your next order.';
+  return(nm?'Hi '+nm+',':'Hi,')+'\n\n'+intro+'\n\n'+(link?'Scratch to see it: '+link:'Code: '+String(c&&c.code||''))
     +'\nValid till '+cpnDmy(_cpnIso(c&&c.expDate))+' on orders of '+cpnInr(CPN_MIN_ORDER)+' or more.\nJust share this code when you order.\n\nVismaad Creations';
 }
 function cpnMsgPay(baseMsg,listPrice,amt,code){
@@ -12722,7 +12728,7 @@ function getFestivalMessage(festKey,custName,approx,inv,trackNo,trackIndex,total
     }else{
       deliveryLine='We noticed that your order has been delivered'+(daysEarlyLine||'.');
     }
-    return 'Hi '+custName+',\n\n'+deliveryLine+' We hope you are happy with your purchase! Do let us know if you have any questions or need any assistance.\n\n'+_vcGiftLine(inv,trackNo)+'Vismaad Creations';
+    return 'Hi '+custName+',\n\n'+deliveryLine+' We hope you are happy with your purchase! Do let us know if you have any questions or need any assistance.\n\nVismaad Creations';
   }
   const msg=msgs[festKey];
   if(typeof msg==='function')return msg(custName,inv); // safety fallback
@@ -13006,7 +13012,6 @@ function vcSendDeliveredMsg(invId,trackNo){
   if(!num){toast('⚠️ No phone number on this bill');return;}
   const msgText=getFestivalMessage('delivery_review',inv.custName||'',undefined,inv,e.trackNo,e.trackIndex,e.totalTracks);
   window.open('https://wa.me/'+num+'?text='+encodeURIComponent(msgText),'_blank');
-  vcGiftSent(inv.id,e.trackNo); // v15.2.0
   if(phone)logMsg(phone,'delivery_review_'+e.trackNo,new Date().getFullYear(),'');
 }
 
@@ -13143,7 +13148,6 @@ function checkReviewPopup(){
     actionable.push({invId:String(inv.id),inv,phone,productName,msgKey,trackNo:t,trackIndex,totalTracks});
   });
   if(!actionable.length)return;
-  try{vcCpnScan();}catch(e){} // v15.2.0: a coupon just earned by this delivery shows in the pop-up
   if(!deliveryPromptsHere()){
     // v14.39.1: nothing is marked as handled here — the phone picks these up
     const sig=actionable.map(a=>a.trackNo).sort().join(',');
@@ -13187,11 +13191,10 @@ function showReviewPopup(){
       <div style="font-size:12px;color:#888;">${esc(inv.invNo)} · ${fmtDate(inv.invDate)}${esc(pkgLabel)}</div>
       <div style="font-size:12px;color:var(--brown);margin-top:4px;">📦 ${esc(productName)}</div>
       <div style="font-size:11px;color:#888;margin-top:2px;">${_isManualReviewKey(trackNo)?'✅ Marked delivered manually':'Tracking: '+esc(trackNo)}</div>
-      ${_vcGiftNote(inv,trackNo,'popup')}
     </div>
     <div style="display:flex;flex-direction:column;gap:8px;">
       <a href="https://wa.me/${num}?text=${encodeURIComponent(msgText)}" target="_blank"
-        onclick="vcGiftSent('${_jsq(inv.id)}','${_jsq(trackNo)}');logMsg('${_jsq(phone)}','${_jsq(msgKey)}',${yr},'');_reviewPopupIdx++;showReviewPopup();"
+        onclick="logMsg('${_jsq(phone)}','${_jsq(msgKey)}',${yr},'');_reviewPopupIdx++;showReviewPopup();"
         class="btn btn-g" style="min-height:48px;text-decoration:none;text-align:center;">💬 Send Delivery Message</a>
       <div style="display:flex;gap:8px;">
         <button class="btn btn-o" style="flex:1;min-height:44px;" onclick="logMsg('${_jsq(phone)}','${_jsq(msgKey)}',${yr},'');_reviewPopupIdx++;showReviewPopup();">✓ Already Sent</button>
@@ -13609,11 +13612,10 @@ async function renderOutreachPage(){
           <div class="list-sub">${esc(inv.invNo)} · ${fmtDate(inv.invDate)}${esc(pkgLabel)}</div>
           <div style="font-size:12px;color:var(--brown);margin-top:2px;">📦 ${esc(productName)}</div>
           ${trackNo?`<div style="font-size:11px;color:#888;margin-top:1px;">${_isManualReviewKey(trackNo)?'✅ Marked delivered manually':esc(trackNo)}</div>`:''}
-          ${_vcGiftNote(inv,trackNo,'list')}
         </div>
         <div style="display:flex;flex-direction:column;gap:4px;flex-shrink:0;">
           <a href="https://wa.me/${num}?text=${encodeURIComponent(msgText)}" target="_blank"
-            onclick="vcGiftSent('${_jsq(inv.id)}','${_jsq(trackNo)}');logMsg('${_jsq(phone)}','${_jsq(msgKey)}',${yr},'');setTimeout(()=>renderOutreachPage(),600);"
+            onclick="logMsg('${_jsq(phone)}','${_jsq(msgKey)}',${yr},'');setTimeout(()=>renderOutreachPage(),600);"
             class="btn btn-g btn-sm" style="min-height:40px;text-decoration:none;text-align:center;">💬 Send</a>
           <button class="btn btn-o btn-sm" style="min-height:34px;font-size:11px;"
             onclick="logMsg('${_jsq(phone)}','${_jsq(msgKey)}',${yr},'');renderOutreachPage();renderOutreachWidget();">✓ Already sent</button>
@@ -13795,7 +13797,6 @@ function bulkSendReviews(){
     const num=vcIntlDigits((inv&&(inv.custWhatsapp||inv.custPhone))||phone)||phone; // v14.71.0: foreign numbers keep their code
     const msgText=getFestivalMessage('delivery_review',inv.custName||'',undefined,inv,trackNo,trackIndex,totalTracks);
     logMsg(phone,msgKey,yr,'');
-    vcGiftSent(inv.id,trackNo); // v15.2.0
     window.open('https://wa.me/'+num+'?text='+encodeURIComponent(msgText),'_blank');
     idx++;
     if(idx<list.length){
@@ -19511,41 +19512,6 @@ function _vcLink(kind,id){
 }
 function vcTrackLink(inv){return inv?_vcLink('t',inv.id):'';}
 function _vcFollowLine(link,many){return link?'Follow your parcel'+(many?'s':'')+' here: '+link+'\n':'';}
-// The coupon this bill earned, when it can go inside this delivered message: created, still good, and not
-// shared yet (or shared by this very message, so sending it again keeps the line).
-function vcGiftFor(inv,trackNo){
-  if(!inv||!_vcLinkKey())return null;
-  return vcCpnList().find(c=>String(c.invId||'')===String(inv.id)&&!cpnIsSpecial(c)&&c.code&&cpnState(c,today())==='active'
-    &&(!c.sentAt||(c.giftTrk&&String(c.giftTrk)===String(trackNo||''))))||null;
-}
-function _vcGiftLine(inv,trackNo){
-  try{const c=vcGiftFor(inv,trackNo),l=c?_vcLink('g',c.id):'';return l?'A small thank-you gift is waiting for you. Scratch to see it: '+l+'\n\n':'';}catch(e){return'';}
-}
-// Called as the delivered message opens in WhatsApp: the coupon's days start, as with its own Send button
-function vcGiftSent(invId,trackNo){
-  try{
-    const c=vcGiftFor(invoices.find(i=>String(i.id)===String(invId)),trackNo);if(!c||c.sentAt)return;
-    _vcCpnStartClock(c.id);
-    vcCpnSet(c.id,{sentAt:new Date().toISOString(),giftTrk:String(trackNo||'')});vcxPush();_vcCpnRefreshPage();
-  }catch(e){console.warn('gift',e);}
-}
-// Shown with a delivered message: what the coupon will do, or a button to create it first
-function _vcGiftNote(inv,trackNo,where){
-  try{
-    const c=vcGiftFor(inv,trackNo);
-    if(c)return'<div style="font-size:13px;color:#1b6b3a;margin-top:6px;">🎟 '+esc(cpnInr(c.amount))+' scratch card is in this message</div>';
-    if(!_vcLinkKey())return'';
-    const o=vcCpnList().find(x=>String(x.invId||'')===String(inv.id)&&x.status==='offered');if(!o)return'';
-    return'<div style="font-size:13px;margin-top:6px;">🎟 Earned a '+esc(cpnInr(o.amount))+' coupon. Create it first to add the scratch card.</div>'
-      +'<button type="button" class="btn btn-o" style="min-height:44px!important;width:auto;margin-top:6px;padding:0 16px;font-size:14px;" onclick="vcGiftCreate(\''+_vcIdArg(o.id)+'\',\''+where+'\')">Create coupon</button>';
-  }catch(e){return'';}
-}
-async function vcGiftCreate(id,where){
-  const n=await _vcCpnMake(id);
-  if(n)toast('🎟 '+n.code+' created. It is now in the message.',5000);
-  if(where==='popup')showReviewPopup();else renderOutreachPage();
-}
-
 // Build tracking instruction text for WhatsApp messages (initial dispatch)
 function buildTrackingMessage(trackNos,custName,dispatchDate,dispatchMethod,courierOverride,link){
   const multiPkg=trackNos.length>1;
@@ -23675,21 +23641,15 @@ function vcCpnPrompt(){
   m.classList.add('open');
 }
 function vcCpnPromptClose(){const m=document.getElementById('vc-cpn-modal');if(m)m.classList.remove('open');try{vcCpnDash();}catch(e){}_vcCpnRefreshPage();}
-// Makes the code for a waiting coupon. Returns it, or null when it was not made. v15.2.0: split out of vcCpnCreate.
-async function _vcCpnMake(id){
-  if(_vcCpnBusy)return null;_vcCpnBusy=true;
-  try{if(!(await vcCpnFreshOrAsk()))return null;}finally{_vcCpnBusy=false;}
-  const c=vcCpnGet(id);if(!c||c.status!=='offered'){toast('This coupon was already decided on the other phone'+(c&&c.code?': '+c.code:''),6000);return null;}
+async function vcCpnCreate(id){
+  if(_vcCpnBusy)return;_vcCpnBusy=true;
+  try{if(!(await vcCpnFreshOrAsk())){vcCpnPrompt();return;}}finally{_vcCpnBusy=false;}
+  const c=vcCpnGet(id);if(!c||c.status!=='offered'){toast('This coupon was already decided on the other phone'+(c&&c.code?': '+c.code:''),6000);vcCpnPrompt();_vcCpnRefreshPage();return;}
   const code=cpnMakeCode(c.amount,vcCpnRand,vcCpnList().map(x=>x.code).filter(Boolean));
   const n=vcCpnSet(id,{status:'active',code,expDate:'',activeAt:new Date().toISOString(),by:_payWho()});vcxPush(); // v14.73.0: 30 days start when shared
-  _vcCpnRefreshPage();
-  return n;
-}
-async function vcCpnCreate(id){
-  if(_vcCpnBusy)return;
-  const n=await _vcCpnMake(id);
   vcCpnPrompt();
-  if(n)_vcCpnMadeBox(n);else _vcCpnRefreshPage();
+  _vcCpnMadeBox(n);
+  _vcCpnRefreshPage();
 }
 function _vcCpnMadeBox(n,boxId){
   const box=document.getElementById(boxId||'vc-cpn-made');
@@ -23729,7 +23689,7 @@ async function vcCpnSkip(id){
   vcCpnSet(id,{status:'skipped',skippedAt:new Date().toISOString(),by:_payWho()});vcxPush();
   if(open)vcCpnPrompt();try{vcCpnDash();}catch(e){}_vcCpnRefreshPage();
 }
-function vcCpnMsgOf(c){return cpnMsgEarn(c,c.name);}
+function vcCpnMsgOf(c){return cpnMsgEarn(c,c.name,_vcLink('g',c.id));} // v15.3.0: no link on this device yet = the message with the code
 function vcCpnSend(id){
   const c=_vcCpnStartClock(id);if(!c||!c.code)return;
   const ph=String(c.phones||'').split(',')[0];
