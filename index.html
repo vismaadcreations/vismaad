@@ -3,10 +3,14 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.14.0
+APP: Vismaad Creations v15.15.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.14.0: NEW: WHAT TO BUY REPORT AND INTEREST IN EACH SUIT. Code.gs v17 and catalogue v2.1.0 (both deploy themselves). Nothing to set up.
+LAST_CHANGE: 23-Dec-2026 - v15.15.0: NEW: SAY THE BILL (WALK-IN). Nothing to set up. Code.gs unchanged.
+(BK1) Walk-in bill page: "🎤 Say the bill" box. Say or type e.g. "145 and 146, cash 2400" or "145 red 1850 UPI"; Fill the bill puts the suits (list price, colour, quantity "x2" / "2 pieces"), a spoken price (lower than list goes in Price after discount, else Price), cash (amount, or the bill total for plain "cash"), UPI note and a mobile number into the form. It shows what it understood, suits not found, sold-out suits, a colour it could not match, and cash that differs from the bill. Nothing is saved until the owner taps Generate as usual (vcVbParse, vcVbFill).
+(BK2) iPhone home-screen apps cannot use web speech (Apple), so on iPhone the keyboard mic types into the box; the app's own 🎤 Speak button shows only where the browser offers speech (Android Chrome, laptop Chrome/Edge), language en-IN. At most 500 characters and 20 suits; all shown text is escaped.
+(BK3) Fix: What to buy tab buttons now show which one is chosen (used class names that do not exist).
+PREV_CHANGE: 23-Dec-2026 - v15.14.0: NEW: WHAT TO BUY REPORT AND INTEREST IN EACH SUIT. Code.gs v17 and catalogue v2.1.0 (both deploy themselves). Nothing to set up.
 (BJ1) More > Reports > What to buy: suits received in the chosen time (last month, 3, 6, 12 months or all), grouped by fabric, price band (under ₹1,000, ₹1,000–1,499, ₹1,500–1,999, ₹2,000 and up) or supplier. Each shows bought, sold (with %), left, average days to sell, profit a piece and money tied up in unsold stock. "Buy more" (3+ bought, 60%+ sold, sells within 45 days, makes a profit) and "Go slow" (under 30% sold with stock 45+ days old, or selling at a loss) picks at the top; "not set" groups are never picked. Price is the bill line less its discount and its share of any bill discount, shipping left out; on GST bills price and cost are without GST. No cost price: 20% estimate (PL_EST_MARKUP), marked "est.". Cancelled, returned and dropship lines are not sales. Follows the GST-era view (vcWtbData, vcWtbRender).
 (BJ2) Catalogue visits: new "Interest in each suit" card (catSuits, last 62 days): each suit's 3D views and Buy Now taps, pieces left or sold out, days in stock. Flagged ⚑ and listed first: in stock, 30+ days old, no sale in 30 days and views + 3 x Buy Now taps of 10 or more. Server numbers are cleaned before showing (vcCsRows, vcCsHtml).
 (BJ3) The catalogue sends only the suit number with a 3D view or a Buy Now tap (p=); nothing about the visitor. Code.gs keeps per-suit counts in one Script Property a day (at most 250 suits, 3000 a suit a day, 62 days).
@@ -809,6 +813,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--ink);f
 #page-invoice.vc-walk .vc-on-walk{display:inline;}
 #page-invoice.vc-walk .vc-on-online{display:none;}
 #page-invoice.vc-walk:not(.vc-all) .vc-ow{display:none!important;}
+#page-invoice:not(.vc-walk) #vc-vb{display:none!important;} /* v15.15.0 Say the bill: walk-in only */
 #page-invoice.vc-walk:not(.vc-all) .item-row:not(.vc-hand) .vc-hd{display:none!important;}
 #page-invoice.vc-walk:not(.vc-all) .item-row:not(.vc-ns-open) .vc-ns{display:none!important;}
 #page-invoice.vc-walk:not(.vc-all) .vc-r1{grid-template-columns:1fr;}
@@ -1795,6 +1800,16 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
     <div class="vc-mode-sw" role="group" aria-label="Bill type"><!-- v14.69.0 -->
       <button type="button" id="vc-mode-walk" class="vc-mode-b" aria-pressed="true" onclick="vcFormMode('walk')">🏪 Walk-in</button>
       <button type="button" id="vc-mode-online" class="vc-mode-b" aria-pressed="false" onclick="vcFormMode('online')">📦 Online</button>
+    </div>
+    <div class="card" id="vc-vb"><!-- v15.15.0 Say the bill -->
+      <div class="card-title">🎤 Say the bill</div>
+      <textarea id="vc-vb-text" rows="2" maxlength="500" autocomplete="off" aria-label="Say or type the bill" placeholder='e.g. "145 and 146, cash 2400" or "145 red 1850 UPI"' style="width:100%;box-sizing:border-box;min-height:64px;font-size:16px;"></textarea>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+        <button type="button" id="vc-vb-mic" class="btn btn-o" aria-pressed="false" style="display:none;width:auto;padding:0 16px;" onclick="vcVbMic()">🎤 Speak</button>
+        <button type="button" id="vc-vb-go" class="btn btn-p" style="width:auto;padding:0 16px;" onclick="vcVbGo()">Fill the bill</button>
+      </div>
+      <div id="vc-vb-hint" style="font-size:13px;color:#636366;margin-top:6px;">Tap the box, then the mic on your keyboard, and speak. Then tap Fill the bill.</div>
+      <div id="vc-vb-out" aria-live="polite" style="font-size:14px;word-break:break-word;"></div>
     </div>
 
   <!-- Invoice details -->
@@ -6586,6 +6601,133 @@ function removeItem(id){
   recalcAutoShipping();
   renderItems();
 }
+// ═══ v15.15.0 SAY THE BILL (walk-in) ═══
+// The owner says or types the bill ("145 and 146, cash 2400", "145 red 1850 UPI"). vcVbParse works out suits,
+// colours, quantities, prices, cash/UPI and a mobile number; vcVbFill puts them in the bill form. Nothing is saved:
+// the owner checks the bill and saves it as usual. iPhone home-screen apps cannot use web speech (Apple), so there
+// the keyboard's own mic types into the box; the app's mic button shows only where the browser offers speech.
+const VB_MAX_CHARS=500,VB_MAX_SUITS=20;
+const VB_WORDNUM={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,ek:1,do:2,teen:3,char:4,panj:5};
+const VB_PRICEW=new Set(['rs','rupees','rupee','rupaye','inr','for','at','price','rate','@']);
+const VB_CASHW=new Set(['cash','nakad','nagad','nakd']),VB_UPIW=new Set(['upi','gpay','googlepay','phonepe','paytm','online','qr','bhim','scan']);
+const VB_SEPW=new Set(['and','aur','te','plus','also','then']);
+const VB_PCW=new Set(['piece','pieces','pcs','pc','pis']);
+const VB_FILL=new Set(['the','a','of','suit','suits','number','no','num','product','item','rest','baki','baaki','balance','remaining','by','in','paid','pay','payment','please','bill','total','is','was','with','and','aur','te','plus','also','then','ok','okay','google','colour','color','design','x','×','qty','quantity','customer','sold','sale','take','taken','received','mila','mile','ji','hai','da','di','ka','ki']);
+function vcVbParse(text,stock){
+  const out={items:[],cash:null,upi:false,phone:'',notes:[],said:''};
+  let s=String(text==null?'':text).slice(0,VB_MAX_CHARS);out.said=s;
+  s=s.toLowerCase().replace(/₹/g,' rs ').replace(/\/-/g,' ').replace(/#/g,' ').replace(/(?<![\d,])(\d{1,2})((?:,\d{2})*),(\d{3})(?![\d])/g,(m,a,b,c)=>a+b.replace(/,/g,'')+c).replace(/google\s+pay/g,'gpay').replace(/phone\s*pe\b/g,'phonepe');
+  const ph=s.match(/(?:\+?91[\s-]?)?(?<!\d)([6-9]\d{4})[\s-]?(\d{5})(?!\d)/);
+  if(ph){out.phone=ph[1]+ph[2];s=s.replace(ph[0],' ');}
+  s=s.replace(/\b(phone|mobile|mob|contact)\b/g,' ');
+  s=s.replace(/(\d)\s*(?:x|×)\s*(\d{1,2})(?!\d)/g,'$1 x$2').replace(/(^|\s)(?:x|×)\s*(\d{1,2})(?!\d)/g,'$1x$2');
+  const toks=s.replace(/[,&+;!?]/g,' , ').replace(/\.(?!\d)/g,' , ').split(/\s+/).filter(Boolean).map(t=>VB_WORDNUM[t]!=null?String(VB_WORDNUM[t]):t);
+  const byNo=new Map();(Array.isArray(stock)?stock:[]).forEach(p=>{const n=p&&parseInt(p.prodNo);if(n>0&&!byNo.has(n))byNo.set(n,p);});
+  const isNum=t=>/^\d{1,7}(\.\d{1,2})?$/.test(t);
+  let last=null,sep=true,pendQty=0,words=[];
+  const closeWords=()=>{
+    if(!last||!words.length){words=[];return;}
+    const w=words.filter(x=>!VB_FILL.has(x)&&!VB_PRICEW.has(x)&&!VB_PCW.has(x)&&/^\p{L}+$/u.test(x));words=[];if(!w.length)return;
+    const vars=Array.isArray(last.p.variants)?last.p.variants:[];
+    let best=null,bestLen=0;
+    vars.forEach(v=>{if(!v||typeof v!=='object')return;const lw=String(v.label||'').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+      if(lw.length&&lw.every(x=>w.includes(x))&&lw.length>bestLen){best=v;bestLen=lw.length;}});
+    if(best){last.variantId=best.id;last.variantLabel=String(best.label||'');}
+    else if(!last.variantId)out.notes.push('Colour "'+w.slice(0,3).join(' ')+'" not found for #'+last.prodNo+'.');
+  };
+  for(let i=0;i<toks.length;i++){
+    const t=toks[i],prev=toks[i-1]||'',next=toks[i+1]||'';
+    if(t===','||VB_SEPW.has(t)){closeWords();sep=true;continue;}
+    if(VB_CASHW.has(t)){closeWords();if(out.cash===null)out.cash='all';continue;}
+    if(VB_UPIW.has(t)){closeWords();out.upi=true;continue;}
+    let m=t.match(/^x(\d{1,2})$/);
+    if(m){if(last)last.qty=Math.min(VB_MAX_SUITS,Math.max(1,parseInt(m[1])));continue;}
+    if(isNum(t)){
+      const n=parseFloat(t);
+      // what comes before wins: "cash 2400", "for 1850", "upi 1000"; then "2 pieces"; then a known suit number; then "2400 cash", "1850 rs"
+      if(VB_CASHW.has(prev)&&!VB_PCW.has(next)){if(n>0)out.cash=n;continue;}
+      if(VB_PRICEW.has(prev)){if(last&&n>0)last.price=n;continue;}
+      if(VB_UPIW.has(prev)){out.upi=true;continue;}
+      if(VB_PCW.has(next)){const q=Math.min(VB_MAX_SUITS,Math.max(1,Math.floor(n)));if(toks[i+2]==='of'||!last)pendQty=q;else last.qty=q;i++;continue;}
+      const no=Number.isInteger(n)&&n<=99999?n:0;
+      if(!(no&&byNo.has(no))){
+        if(VB_CASHW.has(next)){if(n>0)out.cash=n;continue;}
+        if(next==='rs'||next==='rupees'||next==='rupee'||next==='rupaye'){if(last&&n>0)last.price=n;continue;}
+      }
+      if(no&&byNo.has(no)){
+        closeWords();
+        if(out.items.length>=VB_MAX_SUITS)continue;
+        const p=byNo.get(no);last={prodNo:no,name:String(p.name||''),qty:pendQty||1,price:null,variantId:null,variantLabel:null,p};pendQty=0;sep=false;out.items.push(last);
+        if((parseInt(p.qty)||0)<=0)out.notes.push('#'+no+' is sold out in your stock list.');
+        continue;
+      }
+      if(last&&!sep&&last.price==null&&n>=50){last.price=n;continue;}
+      if(no&&no<100000&&t.length<=5)out.notes.push('Suit #'+no+' not found in your stock list.');
+      continue;
+    }
+    if(last&&!sep)words.push(t);
+  }
+  closeWords();
+  if(!out.items.length){out.cash=null;out.upi=false;}
+  out.items=out.items.map(x=>({prodNo:x.prodNo,name:x.name,qty:x.qty,price:x.price,variantId:x.variantId,variantLabel:x.variantLabel}));
+  return out;
+}
+function _vcVbTotal(){try{const ship=parseFloat(document.getElementById('shipping')?.value)||0;return calcTotals(items,ship,formDiscParts().total).grandIncl||0;}catch(e){return 0;}}
+function _vcVbInr(n){return'₹'+(Math.round(n*100)/100).toLocaleString('en-IN');}
+function vcVbFill(r){
+  if(!r||!Array.isArray(r.items))return;
+  const added=[];
+  r.items.forEach(x=>{
+    let it=items.find(i=>!i.prodNo&&!(parseFloat(i.unitPrice)>0));
+    if(!it){addItem();it=items[items.length-1];}
+    const id=it.id;
+    updateItem(id,'prodNo',String(x.prodNo));lookupProduct(id,String(x.prodNo),true);
+    if(x.qty>1)updateItem(id,'qty',String(x.qty));
+    if(x.variantId)selectInvoiceVariant(id,x.variantId,x.variantLabel);
+    const list=parseFloat(it.unitPrice)||0;
+    if(x.price!=null){if(list>0&&x.price<list)updateItem(id,'afterPrice',String(x.price));else updateItem(id,'unitPrice',String(x.price));}
+    added.push({x,it,list});
+  });
+  renderItems();
+  items.forEach(i=>{const p=_prodByNo(i.prodNo);if(p)try{renderVariantDropdown(i.id,p);}catch(e){}});
+  try{recalcAutoShipping();}catch(e){}recalc();
+  if(r.phone){const pe=document.getElementById('c-phone');if(pe&&!String(pe.value||'').replace(/\D/g,'')){pe.value=r.phone;try{pe.dispatchEvent(new Event('input',{bubbles:true}));}catch(e){}}}
+  const total=_vcVbTotal();let cash=null;
+  if(r.items.length&&r.cash!=null){cash=r.cash==='all'?(r.upi?null:total):Math.max(0,Number(r.cash)||0);
+    if(cash!=null){const ce=document.getElementById('vc-pay-cash');if(ce){ce.value=String(cash);vcPayCashInput(ce);}else{_vcPayCash=payCashAmt(cash);recalc();}}}
+  const o=document.getElementById('vc-vb-out');if(!o)return;
+  const lines=added.map(a=>{const x=a.x,price=x.price!=null?x.price:a.list;
+    return'<li>#'+x.prodNo+(x.name?' · '+esc(vcBillDesc(x.name)):'')+(x.variantLabel?' · '+esc(x.variantLabel):'')+(x.qty>1?' · ×'+x.qty:'')+(price>0?' · '+_vcVbInr(price)+(x.price!=null&&a.list>0&&x.price<a.list?' (list '+_vcVbInr(a.list)+')':''):'')+'</li>';});
+  const pay=[];if(cash!=null)pay.push('Cash '+_vcVbInr(cash));if(r.upi)pay.push(cash!=null?'rest '+_vcVbInr(Math.max(0,total-cash))+' by UPI: link the payment when it arrives':'UPI: link the payment when it arrives');
+  const warn=r.notes.slice(0,6).map(n=>'<li>'+esc(n)+'</li>');
+  if(cash!=null&&!r.upi&&Math.abs(cash-total)>=1)warn.push('<li>Cash '+_vcVbInr(cash)+' but the bill is '+_vcVbInr(total)+'. Check the prices.</li>');
+  o.innerHTML=(lines.length?'<div style="font-weight:600;margin-top:10px;">Understood</div><ul style="margin:4px 0 0 18px;padding:0;">'+lines.join('')+'</ul>'
+      +(pay.length?'<div style="margin-top:4px;">'+pay.join(', ')+'</div>':'')+(r.phone?'<div style="margin-top:4px;">Phone '+esc(r.phone)+'</div>':''):'<div style="margin-top:10px;">No suit number heard. Say the suit numbers, e.g. "145 and 146, cash 2400".</div>')
+    +(warn.length?'<ul style="margin:6px 0 0 18px;padding:0;color:#8A4B00;">'+warn.join('')+'</ul>':'')
+    +(lines.length?'<div style="margin-top:6px;color:#636366;font-size:13px;">Check the bill below, then save it as usual.</div>':'');
+  try{vcTabSaveSoon();}catch(e){}
+}
+function vcVbGo(){const b=document.getElementById('vc-vb-text');if(!b)return;vcVbFill(vcVbParse(b.value,inventory));}
+function _vcVbIos(){const u=navigator.userAgent||'';return/iP(hone|ad|od)/.test(u)||(/Macintosh/.test(u)&&(navigator.maxTouchPoints||0)>1);}
+function _vcVbSR(){return _vcVbIos()?null:(window.SpeechRecognition||window.webkitSpeechRecognition||null);}
+function vcVbSetup(){
+  const m=document.getElementById('vc-vb-mic'),h=document.getElementById('vc-vb-hint');if(!m||!h)return;
+  const ok=!!_vcVbSR();m.style.display=ok?'':'none';
+  h.textContent=ok?'Tap 🎤 and speak, or type. Then check the bill and save.':'Tap the box, then the mic on your keyboard, and speak. Then tap Fill the bill.';
+}
+let _vcVbRec=null;
+function vcVbMic(){
+  const SR=_vcVbSR(),o=document.getElementById('vc-vb-out'),m=document.getElementById('vc-vb-mic');if(!SR)return;
+  if(_vcVbRec){try{_vcVbRec.stop();}catch(e){}return;}
+  let r;try{r=new SR();}catch(e){if(o)o.textContent='This browser cannot listen. Use the keyboard mic.';return;}
+  _vcVbRec=r;r.lang='en-IN';r.interimResults=false;r.maxAlternatives=1;
+  if(m){m.textContent='■ Stop';m.setAttribute('aria-pressed','true');}
+  r.onresult=e=>{try{const t=String(e.results[0][0].transcript||'').slice(0,VB_MAX_CHARS);const b=document.getElementById('vc-vb-text');if(b)b.value=t;vcVbGo();}catch(err){console.warn(err);}};
+  r.onerror=e=>{const er=e&&e.error;if(o)o.textContent=er==='not-allowed'||er==='service-not-allowed'?'The microphone is not allowed. Allow it in the browser settings, or use the keyboard mic.':er==='no-speech'?'Nothing heard. Tap 🎤 and try again.':'Could not listen. Try again or type it.';};
+  r.onend=()=>{_vcVbRec=null;if(m){m.textContent='🎤 Speak';m.setAttribute('aria-pressed','false');}};
+  try{r.start();}catch(e){_vcVbRec=null;if(m)m.textContent='🎤 Speak';if(o)o.textContent='Could not listen. Try again or type it.';}
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{try{vcVbSetup();}catch(e){}});else{try{vcVbSetup();}catch(e){}}
 // ═══ v14.69.0 WALK-IN / ONLINE BILL FORM ═══
 // Walk-in (the default) shows only Name, Phone and each suit's Product No., Qty, Price and Price after discount.
 // Everything else is hidden, not removed: it is still filled in and saved, and "Show all fields" or Online shows it.
@@ -19284,7 +19426,7 @@ function vcWtbRender(){
   const gv=vcGstViewOn(),d=vcWtbData(vcViewInvs(),inventory,{months:_wtbMonths,eraStart:gv?gstEraStart():''});
   const by=_wtbBy,tabs=[['fabric','Fabric'],['band','Price'],['supplier','Supplier']];
   const ctl='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">'
-    +'<div style="display:flex;gap:6px;flex-wrap:wrap;">'+tabs.map(t=>'<button type="button" class="btn '+(t[0]===by?'btn-primary':'btn-secondary')+'" style="width:auto;padding:0 14px;" data-wtb-by="'+t[0]+'" onclick="_wtbBy=\''+t[0]+'\';vcWtbRender()">'+t[1]+'</button>').join('')+'</div>'
+    +'<div style="display:flex;gap:6px;flex-wrap:wrap;">'+tabs.map(t=>'<button type="button" class="btn '+(t[0]===by?'btn-p':'btn-o')+'" style="width:auto;padding:0 14px;" data-wtb-by="'+t[0]+'" onclick="_wtbBy=\''+t[0]+'\';vcWtbRender()">'+t[1]+'</button>').join('')+'</div>'
     +'<select id="vc-wtb-range" aria-label="Stock received in" style="width:auto;min-width:150px;" onchange="_wtbMonths=this.value;vcWtbRender()">'+[['1','Last month'],['3','Last 3 months'],['6','Last 6 months'],['12','Last 12 months'],['all','All time']].map(o=>'<option value="'+o[0]+'"'+(o[0]===_wtbMonths?' selected':'')+'>Received: '+o[1]+'</option>').join('')+'</select></div>';
   const note=gv?'<div style="font-size:13px;color:#636366;margin-bottom:8px;">GST era only (from '+esc(fmtDate(gstEraStart()))+').</div>':'';
   if(!d.count){el.innerHTML='<div class="card">'+ctl+note+'<div style="color:#636366;">No stock received in this time. Try a longer range.</div></div>';return;}
@@ -19328,7 +19470,7 @@ function vcCsHtml(r){
       +'<div style="flex:1;min-width:0;"><div style="font-weight:600;word-break:break-word;">'+(x.flag?'⚑ ':'')+'#'+x.no+(x.name?' · '+esc(x.name):'')+'</div>'
       +'<div style="font-size:13px;color:#636366;">'+st(x)+(x.age!==null?' · '+x.age+' day'+(x.age===1?'':'s')+' in stock':'')+'</div></div>'
       +'<div style="text-align:right;font-size:13px;white-space:nowrap;"><div><b>'+x.views+'</b> views</div><div><b>'+x.buys+'</b> Buy Now</div></div></div>').join('')
-    +(rows.length>show.length?'<button type="button" class="btn btn-secondary" style="margin-top:8px;" onclick="_csAll=true;vcCvRefresh()">Show all '+rows.length+'</button>':'')
+    +(rows.length>show.length?'<button type="button" class="btn btn-o" style="margin-top:8px;" onclick="_csAll=true;vcCvRefresh()">Show all '+rows.length+'</button>':'')
     +'<div style="font-size:12px;color:#636366;margin-top:10px;line-height:1.45;">Last 62 days. Views are suits opened in the 3D rail; Buy Now counts taps, not orders. ⚑ means in stock 30+ days, no sale in 30 days, and views + 3 × Buy Now is 10 or more.</div></div>';
 }
 async function vcCvRefresh(){
