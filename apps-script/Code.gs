@@ -1,4 +1,7 @@
 // Vismaad Creations — Google Apps Script Backend (CORS-safe version)
+// v12 - CATALOGUE COUNTS (for app v14.98.0). Public GET action catHit&k=open|view|buy adds 1 to today's number for the customer
+//      catalogue; catCounts (signed-in devices only) reads the last 62 days. Nothing about the visitor is received or
+//      kept, each number stops at 3000 a day, and no sheet is touched. SETUP: none. Merging to main deploys it.
 // v11 - WIDGET REDESIGN (for app v14.95.0). The widget link also answers: sales yesterday, sales for each of the last
 //      7 days, this month so far and the same days of last month, sales waiting for the bank (count, oldest in days)
 //      and when India Post results were last brought in. Still numbers only. SETUP: none. Merging to main deploys it.
@@ -706,6 +709,35 @@ function handleCatalogue(params, action) {
   return { error: 'Unknown action for catalogue sheet: ' + action };
 }
 
+// ── v12: catalogue counts ────────────────────────────────────
+// The public catalogue page adds 1 to today's opens, 3D views or Buy Now taps. Nothing about the visitor is
+// received or kept. Kept 62 days in Script Properties, never in the sheets. Each number stops at CAT_DAY_MAX a day,
+// and it uses its own lock, so nobody can fill the storage or hold up the app's saves from outside.
+const CAT_KINDS = ['open', 'view', 'buy'];
+const CAT_PROP = 'CAT_COUNTS';
+const CAT_KEEP_DAYS = 62;
+const CAT_DAY_MAX = 3000;
+function catCountsRead() {
+  let d = {};
+  try { d = JSON.parse(PropertiesService.getScriptProperties().getProperty(CAT_PROP) || '{}'); } catch (e) { d = {}; }
+  return d && typeof d === 'object' && !Array.isArray(d) ? d : {};
+}
+function catHit(kind) {
+  const i = CAT_KINDS.indexOf(String(kind));
+  if (i < 0) return { error: 'Unknown count' };
+  const lock = LockService.getUserLock();
+  if (!lock.tryLock(4000)) return { ok: false };
+  try {
+    const all = catCountsRead(), today = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd');
+    const n = Array.isArray(all[today]) ? all[today] : [0, 0, 0];
+    if (n[i] >= CAT_DAY_MAX) return { ok: true };
+    n[i] = (Number(n[i]) || 0) + 1; all[today] = n;
+    Object.keys(all).sort().slice(0, -CAT_KEEP_DAYS).forEach(k => { delete all[k]; });
+    PropertiesService.getScriptProperties().setProperty(CAT_PROP, JSON.stringify(all));
+    return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+
 // ── Entry point ──────────────────────────────────────────────
 function doGet(e) {
   const params   = e.parameter || {};
@@ -718,6 +750,7 @@ function doGet(e) {
     else if (action === 'widget')       result = widgetSummary(params.k); // v10: own key, numbers only
     else if (action === 'requestCode')  result = withLock(() => requestCode(params.email));
     else if (action === 'verifyCode')   result = withLock(() => verifyCode(params.email, params.code, params.device));
+    else if (action === 'catHit')       result = catHit(params.k); // v12: public counter, numbers only
     else if (params.sheetId)            result = handleCatalogue(params, action); // v6: checked and limited inside
     else if (!Object.prototype.hasOwnProperty.call(params, 't')) {
       // An app version from before sign-in. No callback, so it times out and treats this as a failed sync.
@@ -739,6 +772,7 @@ function mainAction(action, sheet, params) {
   if (action === 'archivePreGst') return withLock(() => archivePreGst(params.cutoff));           // v3 · v4 locked
   if (action === 'widgetKey')     return withLock(() => widgetNewKey());                       // v10
   if (action === 'widgetStatus')  return { ok: true, on: !!PropertiesService.getScriptProperties().getProperty(WIDGET_PROP) };
+  if (action === 'catCounts')     return { ok: true, days: catCountsRead() };                   // v12
   if (action === 'widgetOff')     return withLock(() => widgetSwitchOff());                    // v10
   if (['read', 'write', 'writeBatch', 'delete', 'clearSheet'].indexOf(action) < 0) return { error: 'Unknown action: ' + action };
   if (!sheet || typeof sheet !== 'string' || sheet.length > 100) return { error: 'No sheet given' };

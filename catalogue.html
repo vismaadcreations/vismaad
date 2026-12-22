@@ -1,5 +1,12 @@
 <!DOCTYPE html>
 <html lang="en">
+<!--
+PAGE: Vismaad Creations customer catalogue v2.0.0 (the link shared with customers)
+LAST_CHANGE: 22-Dec-2026 - v2.0.0: opens on a 3D suit rail (catalogue-rail.js, three.js in assets/lib); the list is one tap away and
+is shown by itself on phones that cannot show 3D. Buy Now names the colour. Counts opens, 3D views and Buy Now taps (no names,
+own signed-in devices not counted). Links and text from the sheet are checked before they reach the page.
+DATA: public tabs Catalogue and CatSettings, through Apps Script (JSONP). FABRIC_AREAS is the same list as in index.html.
+-->
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
@@ -13,6 +20,44 @@
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
 body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--ink);min-height:100vh;}
+
+/* ── RAIL / LIST ── */
+.view-switch{display:none;margin:10px auto 0;background:rgba(255,255,255,.16);border-radius:22px;padding:3px;width:220px;}
+.has3d .view-switch{display:flex;}
+.view-switch button{flex:1;min-height:40px;border:none;border-radius:19px;background:none;color:#fff;font:600 14px 'DM Sans',sans-serif;cursor:pointer;}
+.view-switch [aria-pressed=true]{background:#fff;color:var(--brown);}
+#rail{display:none;}
+.rail{overflow:hidden;height:100%;}
+.rail #rail{display:block;position:fixed;inset:0;background:#ead9c4;}
+.rail .main,.rail footer{display:none;}
+.rail .hdr{position:fixed;left:0;right:0;padding:12px 16px 10px;background:linear-gradient(rgba(240,226,206,.96) 70%,rgba(240,226,206,0));color:var(--brown);box-shadow:none;}
+.rail .hdr-tag,.rail .hdr-phone{display:none;}
+.rail .view-switch{background:rgba(92,61,30,.12);margin-top:8px;}.rail .view-switch button{color:var(--brown);}
+#rail canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block;cursor:grab;}
+#dock{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));margin:0 auto;max-width:460px;background:rgba(255,253,249,.93);border-radius:20px;padding:12px;box-shadow:0 6px 24px rgba(50,25,5,.18);}
+.d-row{display:flex;align-items:center;gap:12px;}
+.d-pic{border:none;padding:0;background:none;cursor:pointer;flex:none;line-height:0;border-radius:12px;}
+.d-pic img{width:60px;height:76px;object-fit:cover;object-position:50% 20%;border-radius:12px;}
+.d-txt{flex:1;min-width:0;}
+.d-name{font-weight:600;font-size:17px;line-height:1.25;}
+.d-sub{font-size:14px;color:#6b5b48;}
+.d-price{font-size:18px;font-weight:700;color:var(--brown);}
+.d-ar{width:44px;height:44px;border:none;border-radius:22px;background:rgba(92,61,30,.1);color:var(--brown);font-size:22px;cursor:pointer;flex:none;}
+.d-ar:disabled{opacity:.3;}
+.d-act{display:flex;gap:8px;margin-top:10px;}
+.d-act>*{flex:1;min-height:46px;border-radius:12px;font:600 15px 'DM Sans',sans-serif;display:flex;align-items:center;justify-content:center;text-decoration:none;cursor:pointer;padding:0 8px;text-align:center;}
+.d-buy{background:#0b7a3e;color:#fff;border:none;flex:1.5;}
+.d-alt{background:none;border:1.5px solid var(--brown);color:var(--brown);}
+.d-note{font-size:13px;color:#6b5b48;text-align:center;margin-top:8px;}
+#photos{border:none;padding:0;background:#1a1208;width:100%;height:100%;max-width:none;max-height:none;}
+#photos::backdrop{background:#1a1208;}
+.ph-strip{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;height:100%;}
+.ph-strip img{flex:0 0 100%;width:100%;height:100%;object-fit:contain;scroll-snap-align:center;}
+#ph-close{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;min-height:44px;padding:0 18px;border:none;border-radius:22px;background:#fff;color:var(--brown);font:600 15px 'DM Sans',sans-serif;cursor:pointer;}
+:focus-visible{outline:3px solid #0071e3;outline-offset:2px;}
+.btn-col{margin-top:8px;}
+@media(max-height:640px){.d-note{display:none;}}
+@media(max-height:480px){.rail .hdr-name{display:none;}#dock{right:auto;width:340px;margin:0;}}
 
 /* ── HEADER ── */
 .hdr{background:var(--brown);color:#fff;padding:16px 20px;text-align:center;position:sticky;top:0;z-index:100;box-shadow:0 2px 12px rgba(0,0,0,.2);}
@@ -63,7 +108,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--ink);m
 
 /* ── ACTION BUTTONS ── */
 .prod-actions{display:flex;gap:8px;padding:0 16px 16px;flex-wrap:wrap;}
-.btn-wa{background:#25d366;color:#fff;border:none;border-radius:10px;padding:11px 16px;font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;flex:1;justify-content:center;min-height:44px;transition:background .15s;}
+.btn-wa{text-decoration:none;background:#25d366;color:#fff;border:none;border-radius:10px;padding:11px 16px;font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;flex:1;justify-content:center;min-height:44px;transition:background .15s;}
 .btn-wa:hover{background:#1ebe5d;}
 .btn-reel{background:transparent;color:var(--brown);border:1.5px solid var(--brown);border-radius:10px;padding:11px 16px;font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;flex:1;justify-content:center;min-height:44px;transition:all .15s;text-decoration:none;}
 .btn-reel:hover{background:var(--goldp);}
@@ -96,6 +141,7 @@ footer strong{color:#fff;}
   <div class="hdr-name" id="hdr-name">Vismaad Creations</div>
   <div class="hdr-tag" id="hdr-tag">Premium Unstitched Suits</div>
   <div class="hdr-phone" id="hdr-phone"></div>
+  <div class="view-switch" role="group" aria-label="View"><button type="button" id="v-rail" aria-pressed="false">Rail</button><button type="button" id="v-list" aria-pressed="true">List</button></div>
 </div>
 
 <div class="main">
@@ -106,6 +152,12 @@ footer strong{color:#fff;}
     </div>
   </div>
 </div>
+
+<section id="rail" aria-label="Suit rail">
+  <canvas id="stage" aria-label="Suits on a rail. Swipe to move, tap a suit to open it."></canvas>
+  <div id="dock"></div>
+</section>
+<dialog id="photos" aria-label="Photos"><div class="ph-strip" id="ph-strip"></div><button type="button" id="ph-close">Close</button></dialog>
 
 <footer id="footer">
   <strong>Vismaad Creations</strong><br/>
@@ -143,7 +195,55 @@ function loadCatalogue() {
   document.head.appendChild(s);
 }
 
-function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+function webUrl(u){ try { const x=new URL(String(u||'')); return x.protocol==='https:' ? x.href : ''; } catch { return ''; } }
+function rupees(n){ const v=parseFloat(n); return v>0 ? '₹'+v.toLocaleString('en-IN') : ''; }
+
+// Plain-fabric area of the photos uploaded before 22-Dec-2026, by colour id: [photo, left, top, width, height] as parts of the photo.
+// A colour marked in the app (Inventory > Edit > Fabric area) carries its own area and wins. Keep the same as index.html.
+const FABRIC_AREAS={v17804163103383254:['p17804189162034794',0.1,0.74,0.6,0.24],
+  v17804189235256052:['p17804189439662892',0.7,0.57,0.28,0.2],
+  v17804189495500720:['p17804189632309912',0.1,0.74,0.6,0.24],
+  v17804189694110928:['p17804189853193932',0.05,0.56,0.85,0.24],
+  v1794423329380000215:['p1794423433394000844',0.39,0.4,0.11,0.37],
+  v1794423439272000517:['p1794423461691000505',0.385,0.42,0.1,0.35],
+  v1797140074492000531:['p1797140124247000160',0.3884,0.4256,0.1518,0.3329],
+  v1797140138478000452:['p1797140146292000395',0.385,0.4256,0.13,0.3329],
+  v1797140156976000621:['p1797140165417000582',0.4884,0.4087,0.0968,0.3739],
+  v1795262114501000196:['p1795262256747000420',0.4796,0.3835,0.1044,0.3055],
+  v1795262264078000431:['p1795262279954000966',0.4796,0.3835,0.1044,0.3055],
+  v1795144917048000657:['p1795144926594000791',0.4065,0.3705,0.0796,0.3967],
+  v1795144962356000844:['p1795144971556000855',0.4065,0.3705,0.0796,0.3967],
+  v1795145011476000120:['p1795145018294000530',0.4065,0.3705,0.0796,0.3967],
+  v1794423194368000236:['p1794423214512000370',0.42,0.389,0.08,0.3785],
+  v1794423217179000759:['p1794423232121000547',0.42,0.389,0.08,0.3785],
+  v1794423239042000332:['p1794423258168000794',0.42,0.389,0.08,0.3785]};
+function areaOf(v, photos){
+  const a=v.area;
+  if(a && typeof a==='object' && webUrl(a.url)) return {url:webUrl(a.url), x:+a.x, y:+a.y, w:+a.w, h:+a.h};
+  const d=Object.prototype.hasOwnProperty.call(FABRIC_AREAS, v.id) ? FABRIC_AREAS[v.id] : null; if(!d) return null;
+  const ph=photos.find(p=>p.full.indexOf(d[0]+'_full')>=0);
+  return ph ? {url:ph.full, x:d[1], y:d[2], w:d[3], h:d[4]} : null;
+}
+
+// ── COUNTS (opens, 3D views, Buy Now taps). No name, number or device id is sent. ──
+function isOwner(){ try { return !!localStorage.getItem('vc_auth'); } catch { return false; } } // the shop's own signed-in phones
+function count(kind, once){
+  if(isOwner()) return;
+  try {
+    const store=kind==='open'?localStorage:sessionStorage, key='vc_hit_'+kind+'_'+(once||''), day=new Date().toDateString();
+    if(store.getItem(key)===day) return; store.setItem(key, day);
+  } catch {}
+  new Image().src=`${SCRIPT_URL}?action=catHit&k=${kind}&r=${Date.now()}`;
+}
+
+// ── WHATSAPP ──
+function waLink(p, label){
+  let n=String(p.waNumber||getGlobalWA()||'').replace(/\D/g,''); if(n.length===10) n='91'+n;
+  if(n.length<11||n.length>15) return '';
+  const msg=`Hi, I'm interested in Product #${p.prodNo}${p.name?' — '+p.name:''}${label?', colour: '+label:''}.`;
+  return `https://wa.me/${n}?text=${encodeURIComponent(msg)}`;
+}
 
 function renderCatalogue(rows) {
   // Filter in-stock only
@@ -163,23 +263,97 @@ function renderCatalogue(rows) {
     <div class="stats-item" style="font-size:12px;color:#aaa;">Updated ${new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})}</div>
   </div>`;
 
-  const cards = products.map(p => buildCard(p)).join('');
+  const cards = products.map((p, n) => buildCard(p, n)).join('');
   app.innerHTML = statsBar + `<div class="grid">${cards}</div>`;
 
   // Init all carousels
   document.querySelectorAll('.photo-carousel[data-carousel]').forEach(initCarousel);
+  prepareRail(products);
 }
+
+// ── SUIT RAIL ──
+let railItems = [], rail = null, railOff = false;
+function can3d() { try { const c = document.createElement('canvas'), g = c.getContext('webgl2') || c.getContext('webgl'); if (!g) return false; const x = g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return true; } catch { return false; } }
+function wanted() { try { return localStorage.getItem('vc_cat_view') || 'rail'; } catch { return 'rail'; } }
+function remember(v) { try { localStorage.setItem('vc_cat_view', v); } catch {} }
+function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement('script'), t = setTimeout(() => no(new Error('slow')), 25000); s.onload = () => { clearTimeout(t); ok(); }; s.onerror = () => { clearTimeout(t); no(new Error(src)); }; s.src = src; document.head.appendChild(s); }); }
+
+function prepareRail(products) {
+  railItems = [];
+  products.forEach(p => parseVariants(p.variants).forEach((v, vi) => {
+    const photos = photosOf(v); if (!photos.length) return; // no photo yet: list only
+    const a = areaOf(v, photos), label = String(v.label || '').trim();
+    railItems.push({p, vi, label, photos, price: rupees(v.price || p.sellPrice), reel: webUrl(p.reelUrl), area: a, areaPhoto: a ? a.url : '', photo: photos[0].full, kindText: [p.fabric, p.name].join(' ')});
+  }));
+  if (!railItems.length || !can3d()) return;
+  document.documentElement.classList.add('has3d');
+  if (wanted() === 'rail') showRail();
+}
+async function showRail() {
+  if (railOff || !railItems.length) return;
+  setView('rail');
+  if (rail) { rail.pause(false); rail.resize(); return; }
+  document.getElementById('dock').innerHTML = '<div class="d-note" style="margin:8px 0;display:block;">Hanging up the suits…</div>';
+  try {
+    if (!window.THREE) await loadScript('assets/lib/three-0.158.0.min.js');
+    if (!window.SuitRail) await loadScript('catalogue-rail.js?v=2.0.0');
+    if (rail) return;
+    railItems.forEach(it => { it.kind = SuitRail.kindOf(it.kindText); if (!SuitRail.goodArea(it.area)) it.areaPhoto = ''; });
+    rail = SuitRail.start({canvas: document.getElementById('stage'), items: railItems, manual: !!window.RAIL_MANUAL,
+      space: () => { const c = document.getElementById('rail').getBoundingClientRect(), d = document.getElementById('dock').getBoundingClientRect(), low = innerHeight <= 480;
+        return {width: c.width || innerWidth, height: c.height || innerHeight, top: document.getElementById('hdr').offsetHeight, bottom: low ? 8 : Math.max(0, innerHeight - d.top)}; },
+      onChange: showItem, onView: i => count('view', railItems[i].p.prodNo + '-' + railItems[i].vi), onFail: () => railFailed()});
+    if (document.documentElement.classList.contains('list')) rail.pause(true);
+  } catch (e) { console.warn('3D rail:', e); railFailed(); }
+}
+function railFailed() { railOff = true; try { if (rail) rail.stop(); } catch {} rail = null; document.documentElement.classList.remove('has3d'); setView('list'); }
+function setView(v) {
+  const c = document.documentElement.classList; c.toggle('rail', v === 'rail'); c.toggle('list', v === 'list');
+  document.getElementById('v-rail').setAttribute('aria-pressed', v === 'rail'); document.getElementById('v-list').setAttribute('aria-pressed', v === 'list');
+  if (v === 'list' && rail) rail.pause(true);
+}
+let shown = -1, shownOpen = null;
+function showItem(i, open) {
+  if (i === shown && open === shownOpen) return; shown = i; shownOpen = open;
+  const it = railItems[i], p = it.p, buy = waLink(p, it.label || (parseVariants(p.variants).length > 1 ? 'Design ' + (it.vi + 1) : ''));
+  const cloth = !!it.areaPhoto;
+  document.getElementById('dock').innerHTML = `<div class="d-row">
+      <button type="button" class="d-pic" id="d-pic" aria-label="See photos"><img src="${esc(it.photos[0].thumb)}" alt=""/></button>
+      <div class="d-txt"><div class="d-name">${esc(p.name || 'Suit')}</div><div class="d-sub">#${esc(p.prodNo)}${it.label ? ' · ' + esc(it.label) : ''}${p.fabric ? ' · ' + esc(p.fabric) : ''}</div>${it.price ? `<div class="d-price">${it.price}</div>` : ''}</div>
+      <button type="button" class="d-ar" id="d-prev" aria-label="Previous suit" ${i ? '' : 'disabled'}>‹</button><button type="button" class="d-ar" id="d-next" aria-label="Next suit" ${i < railItems.length - 1 ? '' : 'disabled'}>›</button>
+    </div>
+    <div class="d-act">${buy ? `<a class="d-buy" href="${esc(buy)}" target="_blank" rel="noopener" data-buy="r${i}">Buy Now</a>` : ''}<button type="button" class="d-alt" id="d-photos">Photos</button>${it.reel ? `<a class="d-alt" href="${esc(it.reel)}" target="_blank" rel="noopener">Reel</a>` : ''}</div>
+    <div class="d-note">${open ? (cloth ? 'Pull the fabric. The movement is computer-made, so see the photos too.' : 'Tap the wall to go back.') : 'Swipe the rail. Tap a suit to open it.'}</div>`;
+  document.getElementById('d-prev').onclick = () => rail && rail.go(i - 1);
+  document.getElementById('d-next').onclick = () => rail && rail.go(i + 1);
+  document.getElementById('d-pic').onclick = document.getElementById('d-photos').onclick = () => openPhotos(it);
+}
+function openPhotos(it) {
+  const d = document.getElementById('photos'), s = document.getElementById('ph-strip');
+  s.innerHTML = it.photos.map((ph, n) => `<img src="${esc(ph.full)}" alt="${esc((it.label || it.p.name || 'Suit') + ', photo ' + (n + 1))}"/>`).join('');
+  s.scrollLeft = 0; if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+}
+document.getElementById('ph-close').onclick = () => { const d = document.getElementById('photos'); if (d.close) d.close(); else d.removeAttribute('open'); };
+document.getElementById('v-rail').onclick = () => { remember('rail'); showRail(); };
+document.getElementById('v-list').onclick = () => { remember('list'); setView('list'); };
+document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('[data-buy]'); if (a) count('buy', a.getAttribute('href')); }, true);
+document.addEventListener('keydown', e => { if (!rail || !document.documentElement.classList.contains('rail') || document.getElementById('photos').open) return; if (e.key === 'ArrowLeft') rail.go(rail.index() - 1); if (e.key === 'ArrowRight') rail.go(rail.index() + 1); if (e.key === 'Escape') rail.close(); });
 
 function parseVariants(raw) {
   if (!raw) return [];
-  try { return typeof raw === 'string' ? JSON.parse(raw) : raw; } catch { return []; }
+  let v = raw;
+  if (typeof raw === 'string') { try { v = JSON.parse(raw); } catch { return []; } }
+  return Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : [];
+}
+function photosOf(v) {
+  return (Array.isArray(v.photos) ? v.photos : []).map(ph => ({full: webUrl(ph && (ph.fullUrl || ph.thumbUrl)), thumb: webUrl(ph && (ph.thumbUrl || ph.fullUrl))})).filter(ph => ph.full);
 }
 
-function buildCard(p) {
-  const waNumber = p.waNumber || '';
+function buildCard(p, n) {
   const prodName = p.name || '';
   const variants = parseVariants(p.variants);
-  const inStock = p.inStock === '1' || p.inStock === 1;
+  const many = variants.length > 1;
+  const inStock = true; // sold-out products are not shown
   const stockBadge = inStock
     ? '<span class="badge b-green">✓ In Stock</span>'
     : '<span class="badge b-red">Sold Out</span>';
@@ -188,9 +362,9 @@ function buildCard(p) {
   if (variants.length) {
     variantsHtml = `<div class="variants-wrap">` +
       variants.map((v, vi) => {
-        const photos = v.photos || [];
+        const photos = photosOf(v);
         const price = v.price || p.sellPrice;
-        const priceHtml = price ? `<span class="variant-price">₹${parseFloat(price).toLocaleString('en-IN')}</span>` : '';
+        const priceHtml = rupees(price) ? `<span class="variant-price">${rupees(price)}</span>` : '';
         const labelHtml = v.label ? `<span class="variant-label">${esc(v.label)}</span>` : `<span class="variant-label">Design ${vi+1}</span>`;
 
         let photosHtml = '';
@@ -198,13 +372,13 @@ function buildCard(p) {
           photosHtml = `<div class="photo-carousel"><div class="photo-slide"><div class="no-photo">No photo yet</div></div></div>`;
         } else if (photos.length === 1) {
           photosHtml = `<div class="photo-carousel">
-            <div class="photo-track"><div class="photo-slide"><img src="${esc(photos[0].thumbUrl||photos[0].fullUrl)}" loading="lazy" alt="${esc(v.label||'Product photo')}"/></div></div>
+            <div class="photo-track"><div class="photo-slide"><img src="${esc(photos[0].thumb)}" loading="lazy" alt="${esc(v.label||'Product photo')}"/></div></div>
             ${!inStock?'<div class="soldout-overlay"><span class="soldout-tag">Sold Out</span></div>':''}
           </div>`;
         } else {
-          const carouselId = `c-${p.prodNo}-${vi}`;
+          const carouselId = `c-${n}-${vi}`;
           const slides = photos.map((ph, pi) =>
-            `<div class="photo-slide"><img src="${esc(ph.thumbUrl||ph.fullUrl)}" loading="lazy" alt="${esc(v.label||'Photo '+pi)}"/></div>`
+            `<div class="photo-slide"><img src="${esc(ph.thumb)}" loading="lazy" alt="${esc(v.label||'Photo '+pi)}"/></div>`
           ).join('');
           const dots = photos.map((_,pi) => `<div class="carousel-dot ${pi===0?'active':''}" onclick="goToSlide('${carouselId}',${pi})"></div>`).join('');
           photosHtml = `<div class="photo-carousel" data-carousel="${carouselId}" data-total="${photos.length}" data-cur="0">
@@ -218,27 +392,24 @@ function buildCard(p) {
         return `<div class="variant-item">
           <div class="variant-label-row">${labelHtml}${priceHtml}</div>
           ${photosHtml}
+          ${many&&waLink(p,v.label||'Design '+(vi+1))?`<a href="${esc(waLink(p,v.label||'Design '+(vi+1)))}" target="_blank" rel="noopener" class="btn-wa btn-col" data-buy="${n}-${vi}">🛒 Buy this colour</a>`:''}
         </div>`;
       }).join('') + `</div>`;
   } else if (p.sellPrice) {
-    variantsHtml = `<div style="padding:0 16px 10px;font-size:18px;font-weight:700;color:var(--brown);">₹${parseFloat(p.sellPrice).toLocaleString('en-IN')}</div>`;
+    variantsHtml = `<div style="padding:0 16px 10px;font-size:18px;font-weight:700;color:var(--brown);">${rupees(p.sellPrice)}</div>`;
   }
 
-  // WhatsApp enquiry URL
-  const waNum = (p.waNumber || getGlobalWA()).replace(/\D/g,'');
-  const waMsg = `Hi, I'm interested in Product #${p.prodNo} — ${prodName}${variants.length?' (please share available colours/designs)':''}.`;
-  const waUrl = waNum ? `https://wa.me/${waNum}?text=${encodeURIComponent(waMsg)}` : '';
-  const reelUrl = p.reelUrl || '';
-
+  const waUrl = many ? '' : waLink(p, variants[0] && variants[0].label);
+  const reelUrl = webUrl(p.reelUrl);
   const actionsHtml = `<div class="prod-actions">
-    ${waUrl?`<a href="${waUrl}" target="_blank" class="btn-wa">🛒 Buy Now</a>`:''}
-    ${reelUrl?`<a href="${esc(reelUrl)}" target="_blank" class="btn-reel">▶ View Reel</a>`:''}
+    ${waUrl?`<a href="${esc(waUrl)}" target="_blank" rel="noopener" class="btn-wa" data-buy="${n}">🛒 Buy Now</a>`:''}
+    ${reelUrl?`<a href="${esc(reelUrl)}" target="_blank" rel="noopener" class="btn-reel">▶ View Reel</a>`:''}
   </div>`;
 
   return `<div class="prod-card">
     <div class="prod-info">
       <div style="display:flex;align-items:center;justify-content:space-between;">
-        <div class="prod-no">Article #${p.prodNo}</div>
+        <div class="prod-no">Article #${esc(p.prodNo)}</div>
         ${stockBadge}
       </div>
       <div class="prod-name">${esc(prodName)}</div>
@@ -336,6 +507,7 @@ function init() {
   document.head.appendChild(s);
 }
 
+count('open');
 init();
 </script>
 </body>
