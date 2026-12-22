@@ -3,10 +3,15 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.98.0
+APP: Vismaad Creations v14.99.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 22-Dec-2026 - v14.98.0: CUSTOMER CATALOGUE OPENS ON A 3D SUIT RAIL; SUIT PHOTOS NO LONGER LOST. Needs Code.gs v12 (deploys itself).
+LAST_CHANGE: 22-Dec-2026 - v14.99.0: IPHONE WIDGET: NEW "ROSE IVORY" LOOK. No Code.gs change. Upload index.html only. Paste the new script into Scriptable once (More > Tools > iPhone widget > Copy script); the key stays the same.
+Why: the owner wanted more grace in the widget and picked "Rose ivory" from three drawn looks (Phulkari, Midnight silk, Rose ivory).
+(AU1) WG_SCRIPT_SRC: white (dark mode #1F1B1D), ink #2A2024, one rose-gold accent #B76E79 (dark #E3A1AB); Didot amounts (paise smaller), Avenir Next labels in small capitals; logo kept. Small: TODAY, whole rupees, trend, "bill" and "send" pills. Medium: month ring (this month so far against the same days of last month, ₹48k and DEC · ↑12% inside), TODAY · n BILLS, amount, trend, pills to bill / at bank / to send / post. Large: name and time, amount, trend, "<Month> so far ₹x", ring, 7 rose capsule bars, NEEDS YOU list with icon, label, detail and Didot count, fine lines between rows. Lock Screen unchanged except ↑.
+(AU2) Trend reads "↑ x% on yesterday"; below yesterday "Yesterday ₹x"; none "No sales yesterday". 0 = green ✓, more = rose. Pills and rows still open #pay, #send, #ip.
+TESTS: test_widget_v795.js now 17 (the new look in every size, ring, trend, ticks, links, logo, offline, old answers, odd values). Earlier suites still pass.
+PREV_CHANGE: 22-Dec-2026 - v14.98.0: CUSTOMER CATALOGUE OPENS ON A 3D SUIT RAIL; SUIT PHOTOS NO LONGER LOST. Needs Code.gs v12 (deploys itself).
 (AT1) BUG FIX: vcNormVariants (v14.74.1) kept only photos saved as plain text, so every photo was dropped when the app opened and the next save removed it from the sheet. vcPhotoOk now keeps photo records with a clean https link. vcPhotoRestore puts back the photos lost from 234, 288, 305, 323, 326, 327 (once per device, only empty colours whose file still exists).
 (AT2) catalogue.html v2.0.0 + catalogue-rail.js + assets/lib/three-0.158.0.min.js: suit rail, list one tap away, Buy Now names the colour.
 (AT3) Inventory > Edit > a colour > Fabric area: a box over plain fabric in its photo (variant.area {p,x,y,w,h} or {off:true}). FABRIC_AREAS holds the 17 colours already uploaded (same list in catalogue.html).
@@ -24189,7 +24194,7 @@ const WG_KEY_RE=/^[a-f0-9]{48}$/;
 const WG_APP_URL='https://vismaadcreations.github.io/vismaad/';
 const WG_STORE_URL='https://apps.apple.com/app/scriptable/id1405459188';
 let _vcWgOn=null,_vcWgBusy=false,_vcWgMsg='',_vcWgMsgBad=false;
-const WG_SCRIPT_SRC=String.raw`// Vismaad Creations widget for Scriptable (made by the Vismaad app v14.95.0).
+const WG_SCRIPT_SRC=String.raw`// Vismaad Creations widget for Scriptable (made by the Vismaad app v14.98.0, Rose ivory).
 // Keep this private: it holds your widget key. It shows numbers only, never customer details.
 const LINK = __LINK__;
 const APP = __APP__;
@@ -24201,6 +24206,7 @@ const amt = v => { const n = Number(v); return isFinite(n) && n >= 0 && n < 1e10
 const group = r => r.length > 3 ? r.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ",") + "," + r.slice(-3) : r;
 const money = v => { const c = Math.round(amt(v) * 100); return "₹" + group(String(Math.floor(c / 100))) + "." + String(c % 100).padStart(2, "0"); };
 const rupees = v => "₹" + group(String(Math.round(amt(v))));
+const short = v => { const n = amt(v); if (n < 1000) return "₹" + Math.round(n); if (n < 10000) return "₹" + (Math.round(n / 100) / 10) + "k"; if (n < 100000) return "₹" + Math.round(n / 1000) + "k"; return "₹" + (Math.round(n / 10000) / 10) + "L"; };
 const hhmm = v => {
   const d = new Date(v); if (isNaN(d.getTime())) return "";
   let h = d.getHours(); const m = String(d.getMinutes()).padStart(2, "0"); const ap = h < 12 ? "am" : "pm";
@@ -24227,149 +24233,154 @@ if (d) {
   const mi = md ? Number(md[2]) - 1 : new Date().getMonth();
   V = { salesN: num(s.n), sales: amt(s.amt), billN: num(b.n), billAmt: amt(b.amt), send: num(d.toSend), ip: num(d.ipPending),
     yday: "yday" in d ? amt(y.amt) : null, days: days, month: "month" in d ? amt(mo.amt) : null, prev: amt(pm.amt),
-    waitN: num(w.n), waitOld: num(w.oldestDays), hasWait: "waiting" in d, monthName: MONTHS[mi] || "", prevName: (MONTHS[(mi + 11) % 12] || "").slice(0, 3) };
+    waitN: num(w.n), waitOld: num(w.oldestDays), hasWait: "waiting" in d, monthName: MONTHS[mi] || "", mon: (MONTHS[mi] || "").slice(0, 3).toUpperCase() };
   const u = Date.parse(String(d.ipUpdated || ""));
   V.ipAge = isFinite(u) ? Math.max(0, Math.floor((Date.now() - u) / 86400000)) : null;
 }
 const pct = (a, b) => Math.round((a - b) / b * 100);
-const trend = short => {
+const trend = () => {
   if (!V || V.yday === null) return "";
   if (V.yday <= 0) return V.sales > 0 ? "No sales yesterday" : "";
-  if (V.sales >= V.yday) return "▲ " + pct(V.sales, V.yday) + "% vs " + (short ? "yest." : "yesterday");
+  if (V.sales >= V.yday) return "↑ " + pct(V.sales, V.yday) + "% on yesterday";
   return "Yesterday " + rupees(V.yday);
 };
 const when = d ? hhmm(d.at || d.savedAt) : "";
 const fam = config.widgetFamily || "medium";
-const GOLD = new Color("#F0C96B"), WHITE = Color.white(), DIM = new Color("#FFFFFF", 0.72), GREEN = new Color("#7CF29A"), AMBER = new Color("#FFB340");
+// Rose ivory: white (deep plum-grey in dark mode), one rose-gold accent
+const C = (l, k) => Color.dynamic(new Color(l), new Color(k));
+const BG = C("#FFFFFF", "#1F1B1D"), INK = C("#2A2024", "#F5EEF0"), MUTED = C("#8E7F84", "#B9AAB0"), ROSE = C("#B76E79", "#E3A1AB");
+const PILL = C("#F7EFF0", "#33282B"), LINE = C("#EFE4E6", "#352B2E"), OK = C("#3C8C5E", "#7CD39C"), AMBER = C("#B35C00", "#FFB340");
+const F = { hero: s => new Font("Didot", s), cap: s => new Font("AvenirNext-DemiBold", s), body: s => new Font("AvenirNext-Medium", s), bold: s => new Font("AvenirNext-Bold", s) };
 const w = new ListWidget();
 w.url = APP;
 w.refreshAfterDate = new Date(Date.now() + 15 * 60000);
-const t = (where, text, size, color, bold) => { const x = where.addText(String(text)); x.font = bold ? Font.boldSystemFont(size) : Font.systemFont(size); x.textColor = color; x.lineLimit = 1; x.minimumScaleFactor = 0.5; return x; };
-const sym = (where, name, size, color) => { const s = SFSymbol.named(name); if (!s) return null; s.applyFont(Font.boldSystemFont(size)); const i = where.addImage(s.image); i.imageSize = new Size(size, size); i.tintColor = color; return i; };
-const logoMark = (where, size) => {
-  if (logo) { const i = where.addImage(logo); i.imageSize = new Size(size, size); i.cornerRadius = size / 4; return; }
-  sym(where, "sparkles", size, GOLD);
+const t = (where, text, font, color) => { const x = where.addText(String(text)); x.font = font; x.textColor = color; x.lineLimit = 1; x.minimumScaleFactor = 0.5; return x; };
+const sym = (where, name, size, color) => { const s = SFSymbol.named(name); if (!s) return null; s.applyFont(Font.mediumSystemFont(size)); const i = where.addImage(s.image); i.imageSize = new Size(size, size); i.tintColor = color; return i; };
+const head = (where, label) => {
+  const h = where.addStack(); h.layoutHorizontally(); h.centerAlignContent();
+  if (logo) { const i = h.addImage(logo); i.imageSize = new Size(20, 20); i.cornerRadius = 6; } else sym(h, "sparkles", 16, ROSE);
+  h.addSpacer(7); t(h, label.toUpperCase(), F.cap(10), MUTED);
+  return h;
 };
-const chip = (where, text, good) => {
-  if (!text) return;
-  const c = where.addStack(); c.setPadding(2, 7, 2, 7); c.cornerRadius = 9;
-  const up = /^▲/.test(text), down = /^▼/.test(text);
-  c.backgroundColor = up ? new Color("#34C759", 0.22) : down ? new Color("#FF453A", 0.22) : new Color("#FFFFFF", 0.14);
-  t(c, text, 11, up ? GREEN : down ? new Color("#FF8A80") : DIM, true);
+const hero = (where, full, size) => {
+  const r = where.addStack(); r.layoutHorizontally(); r.bottomAlignContent();
+  const c = Math.round(V.sales * 100), whole = rupees(Math.floor(c / 100));
+  t(r, whole, F.hero(size), INK);
+  if (full) t(r, "." + String(c % 100).padStart(2, "0"), F.hero(Math.round(size * 0.6)), INK);
+  return r;
 };
-const count = (where, n, size) => n > 0 ? t(where, String(n), size, GOLD, true) : t(where, "✓", size, GREEN, true);
+const count = (where, n, font) => n > 0 ? t(where, String(n), font, ROSE) : t(where, "✓", font, OK);
+const pill = (where, n, label, url) => {
+  const p = where.addStack(); p.layoutHorizontally(); p.centerAlignContent(); p.backgroundColor = PILL; p.cornerRadius = 10; p.setPadding(4, 8, 4, 8);
+  if (url) p.url = APP + url;
+  count(p, n, F.bold(12)); p.addSpacer(5); t(p, label, F.body(11), INK);
+  return p;
+};
+const ring = size => {
+  const dc = new DrawContext(); dc.size = new Size(size, size); dc.opaque = false; dc.respectScreenScale = true;
+  const lw = Math.round(size * 0.075), r = size / 2 - lw, cx = size / 2, cy = size / 2;
+  const arc = (frac, color) => {
+    const p = new Path(), steps = Math.max(2, Math.round(120 * frac));
+    for (let i = 0; i <= steps; i++) { const a = -Math.PI / 2 + 2 * Math.PI * frac * i / steps; const pt = new Point(cx + r * Math.cos(a), cy + r * Math.sin(a)); if (i) p.addLine(pt); else p.move(pt); }
+    dc.addPath(p); dc.setStrokeColor(color); dc.setLineWidth(lw); dc.strokePath();
+  };
+  const frac = V.prev > 0 ? Math.min(1, V.month / V.prev) : (V.month > 0 ? 1 : 0);
+  arc(1, new Color("#B76E79", 0.16));
+  if (frac > 0) {
+    arc(frac, new Color("#B76E79"));
+    [0, frac].forEach(f => { const a = -Math.PI / 2 + 2 * Math.PI * f; dc.setFillColor(new Color("#B76E79")); dc.fillEllipse(new Rect(cx + r * Math.cos(a) - lw / 2, cy + r * Math.sin(a) - lw / 2, lw, lw)); });
+  }
+  dc.setTextAlignedCenter();
+  dc.setFont(new Font("Didot", Math.round(size * 0.2))); dc.setTextColor(new Color("#B76E79"));
+  dc.drawTextInRect(short(V.month), new Rect(0, size * 0.33, size, size * 0.26));
+  dc.setFont(new Font("AvenirNext-DemiBold", Math.max(8, Math.round(size * 0.09)))); dc.setTextColor(new Color("#8E7F84"));
+  const p = V.prev > 0 ? pct(V.month, V.prev) : null;
+  dc.drawTextInRect(V.mon + (p === null ? "" : " · " + (p >= 0 ? "↑" : "↓") + Math.abs(p) + "%"), new Rect(0, size * 0.57, size, size * 0.14));
+  return dc.getImage();
+};
 const bars = (h, width) => {
   const xs = V.days.length === 7 ? V.days : [0, 0, 0, 0, 0, 0, V.sales];
   const max = Math.max.apply(null, xs.concat([1]));
   const dc = new DrawContext(); dc.size = new Size(width, h); dc.opaque = false; dc.respectScreenScale = true;
-  const gap = 5, bw = (width - gap * 6) / 7;
+  const gap = 10, bw = (width - gap * 6) / 7;
   xs.forEach((v, i) => {
-    const bh = Math.max(3, Math.round((h - 2) * v / max));
-    const p = new Path(); p.addRoundedRect(new Rect(i * (bw + gap), h - bh, bw, bh), 3, 3);
-    dc.addPath(p); dc.setFillColor(i === 6 ? GOLD : new Color("#FFFFFF", 0.25)); dc.fillPath();
+    const bh = Math.max(4, Math.round((h - 2) * v / max));
+    const p = new Path(); p.addRoundedRect(new Rect(i * (bw + gap), h - bh, bw, bh), bw / 2, bw / 2);
+    dc.addPath(p); dc.setFillColor(new Color("#B76E79", i === 6 ? 1 : 0.22)); dc.fillPath();
   });
   return dc.getImage();
 };
 const dayLetters = where => {
   const row = where.addStack(); row.layoutHorizontally();
   const base = Date.parse(String(d.date || "") + "T12:00:00Z");
-  for (let k = 6; k >= 0; k--) {
-    const dt = new Date((isFinite(base) ? base : Date.now()) - k * 86400000);
-    t(row, "SMTWTFS"[dt.getDay()], 9, DIM, false);
-    if (k) row.addSpacer();
-  }
+  for (let k = 6; k >= 0; k--) { const dt = new Date((isFinite(base) ? base : Date.now()) - k * 86400000); t(row, "SMTWTFS"[dt.getDay()], F.cap(9), MUTED); if (k) row.addSpacer(); }
 };
+const trendLine = where => { const tr = trend(); if (tr) t(where, tr, F.body(12), /^↑/.test(tr) ? ROSE : MUTED); };
 if (fam.indexOf("accessory") === 0) {
-  if (!V) t(w, state === "off" ? "Vismaad: make a new key" : "Vismaad: could not load", 12, WHITE, false);
-  else if (fam === "accessoryInline") t(w, rupees(V.sales) + " · bill " + V.billN + " · send " + V.send, 12, WHITE, false);
-  else if (fam === "accessoryCircular") { t(w, String(V.billN + V.send), 18, WHITE, true); t(w, "to do", 9, WHITE, false); }
+  if (!V) t(w, state === "off" ? "Vismaad: make a new key" : "Vismaad: could not load", Font.systemFont(12), Color.white());
+  else if (fam === "accessoryInline") t(w, rupees(V.sales) + " · bill " + V.billN + " · send " + V.send, Font.systemFont(12), Color.white());
+  else if (fam === "accessoryCircular") { t(w, String(V.billN + V.send), Font.boldSystemFont(18), Color.white()); t(w, "to do", Font.systemFont(9), Color.white()); }
   else {
-    const tr = V.yday > 0 && V.sales >= V.yday ? " ▲" + pct(V.sales, V.yday) + "%" : "";
-    t(w, rupees(V.sales) + " today" + tr, 13, WHITE, true);
-    t(w, V.billN + " to bill · " + V.send + " to send", 12, WHITE, false);
-    t(w, (V.hasWait ? V.waitN + " waiting for bank" : "India Post " + V.ip) + (state === "old" ? " · offline" : ""), 12, WHITE, false);
+    const tr = V.yday > 0 && V.sales >= V.yday ? " ↑" + pct(V.sales, V.yday) + "%" : "";
+    t(w, rupees(V.sales) + " today" + tr, Font.boldSystemFont(13), Color.white());
+    t(w, V.billN + " to bill · " + V.send + " to send", Font.systemFont(12), Color.white());
+    t(w, (V.hasWait ? V.waitN + " waiting for bank" : "India Post " + V.ip) + (state === "old" ? " · offline" : ""), Font.systemFont(12), Color.white());
   }
 } else {
-  const g = new LinearGradient(); g.colors = [new Color("#7A1E3A"), new Color("#4A0F24")]; g.locations = [0, 1];
-  g.startPoint = new Point(0, 0); g.endPoint = new Point(1, 1);
-  w.backgroundGradient = g;
-  w.setPadding(14, 15, 14, 15);
+  w.backgroundColor = BG;
+  w.setPadding(16, 16, 16, 16);
   if (!V) {
-    const hd = w.addStack(); hd.layoutHorizontally(); hd.centerAlignContent(); logoMark(hd, 22); hd.addSpacer(7); t(hd, "Vismaad", 13, WHITE, true);
+    head(w, "Vismaad");
     w.addSpacer();
-    if (state === "off") { t(w, "Widget key switched off", 15, WHITE, true); w.addSpacer(4); t(w, "Make a new key in the app: More › Tools › iPhone widget", 11, DIM, false).lineLimit = 3; }
-    else { t(w, "Could not load", 15, WHITE, true); w.addSpacer(4); t(w, "No internet? It tries again soon. Tap to open the app.", 11, DIM, false).lineLimit = 3; }
+    if (state === "off") { t(w, "Widget key switched off", F.bold(15), INK); w.addSpacer(4); t(w, "Make a new key in the app: More › Tools › iPhone widget", F.body(11), MUTED).lineLimit = 3; }
+    else { t(w, "Could not load", F.bold(15), INK); w.addSpacer(4); t(w, "No internet? It tries again soon. Tap to open the app.", F.body(11), MUTED).lineLimit = 3; }
     w.addSpacer();
   } else if (fam === "small") {
-    const hd = w.addStack(); hd.layoutHorizontally(); hd.centerAlignContent(); logoMark(hd, 22); hd.addSpacer(7); t(hd, "Today", 13, WHITE, true);
-    w.addSpacer(6);
-    t(w, rupees(V.sales), 26, WHITE, true);
-    w.addSpacer(3);
-    chip(w, trend(true));
+    head(w, "Today");
+    w.addSpacer(8); hero(w, false, 30); trendLine(w);
     w.addSpacer();
-    const mini = w.addStack(); mini.layoutHorizontally();
-    [[V.billN, "to bill"], [V.send, "to send"], [V.hasWait ? V.waitN : V.ip, V.hasWait ? "waiting" : "India Post"]].forEach((x, i) => {
-      if (i) mini.addSpacer();
-      const c = mini.addStack(); c.layoutVertically(); c.centerAlignContent(); count(c, x[0], 17); t(c, x[1], 10, DIM, false);
-    });
-    if (state === "old") { w.addSpacer(4); t(w, "Offline · " + when, 9, AMBER, false); }
+    if (state === "old") { t(w, "Offline · " + when, F.body(9), AMBER); w.addSpacer(3); }
+    const pr = w.addStack(); pr.layoutHorizontally(); pill(pr, V.billN, "bill"); pr.addSpacer(6); pill(pr, V.send, "send");
+  } else if (fam === "medium") {
+    const body = w.addStack(); body.layoutHorizontally(); body.centerAlignContent();
+    if (V.month !== null) { const im = body.addImage(ring(96)); im.imageSize = new Size(96, 96); body.addSpacer(16); }
+    const col = body.addStack(); col.layoutVertically();
+    const h = head(col, "Today · " + V.salesN + " bill" + (V.salesN === 1 ? "" : "s"));
+    if (state === "old") { h.addSpacer(); t(h, "Offline · " + when, F.body(9), AMBER); }
+    col.addSpacer(4); hero(col, true, 30); trendLine(col);
+    col.addSpacer();
+    const r1 = col.addStack(); r1.layoutHorizontally(); pill(r1, V.billN, "to bill", "#pay");
+    if (V.hasWait) { r1.addSpacer(6); pill(r1, V.waitN, "at bank", "#pay"); }
+    col.addSpacer(6);
+    const r2 = col.addStack(); r2.layoutHorizontally(); pill(r2, V.send, "to send", "#send"); r2.addSpacer(6); pill(r2, V.ip, "post", "#ip");
   } else {
-    const row = (where, icon, color, label, n, url, sub, big) => {
-      const r = where.addStack(); r.url = APP + url;
-      if (big) {
-        r.layoutVertically(); r.backgroundColor = new Color("#FFFFFF", 0.08); r.cornerRadius = 14; r.setPadding(9, 10, 9, 10); r.size = new Size(163, 0);
-        const top = r.addStack(); top.layoutHorizontally(); top.centerAlignContent(); sym(top, icon, 11, color); top.addSpacer(5); t(top, label, 11, DIM, false); top.addSpacer();
-        count(r, n, 20); t(r, sub, 10, DIM, false);
-      } else {
-        r.layoutHorizontally(); r.centerAlignContent();
-        const ic = r.addStack(); ic.size = new Size(22, 22); ic.cornerRadius = 7; ic.backgroundColor = color; ic.centerAlignContent(); sym(ic, icon, 12, WHITE);
-        r.addSpacer(8); t(r, label, 13, WHITE, false); r.addSpacer(); count(r, n, 15);
-      }
-      return r;
-    };
+    const h = head(w, "Vismaad Creations"); h.addSpacer(); t(h, (state === "old" ? "Offline · " : "") + when, F.body(10), state === "old" ? AMBER : MUTED);
+    w.addSpacer(8);
+    const top = w.addStack(); top.layoutHorizontally(); top.centerAlignContent();
+    const l = top.addStack(); l.layoutVertically();
+    t(l, ("Today · " + V.salesN + " bill" + (V.salesN === 1 ? "" : "s")).toUpperCase(), F.cap(10), MUTED);
+    hero(l, true, 32); trendLine(l);
+    if (V.month !== null) { l.addSpacer(3); t(l, V.monthName + " so far " + rupees(V.month), F.body(11), MUTED); }
+    top.addSpacer();
+    if (V.month !== null) { const im = top.addImage(ring(84)); im.imageSize = new Size(84, 84); }
+    w.addSpacer(10);
+    w.addImage(bars(32, 330)).imageSize = new Size(330, 32);
+    w.addSpacer(3); dayLetters(w);
+    w.addSpacer(10);
+    t(w, "NEEDS YOU", F.cap(10), MUTED);
     const ITEMS = [
-      ["indianrupeesign", new Color("#34C759"), "To bill", V.billN, "#pay", money(V.billAmt) + " received"],
-      ["hourglass", new Color("#0A84FF"), "Waiting for bank", V.waitN, "#pay", V.waitN ? "oldest " + V.waitOld + " day" + (V.waitOld === 1 ? "" : "s") : "none waiting"],
-      ["shippingbox.fill", new Color("#FF9F0A"), "To send", V.send, "#send", "no tracking yet"],
-      ["envelope.fill", new Color("#BF5AF2"), "India Post", V.ip, "#ip", V.ipAge === null ? "not delivered" : V.ipAge === 0 ? "updated today" : "updated " + V.ipAge + " day" + (V.ipAge === 1 ? "" : "s") + " ago"]
-    ].filter(x => x[2] !== "Waiting for bank" || V.hasWait);
-    if (fam === "medium") {
-      const body = w.addStack(); body.layoutHorizontally();
-      const left = body.addStack(); left.layoutVertically();
-      const hd = left.addStack(); hd.layoutHorizontally(); hd.centerAlignContent(); logoMark(hd, 22); hd.addSpacer(7);
-      t(hd, "Today · " + V.salesN + " bill" + (V.salesN === 1 ? "" : "s"), 12, WHITE, true);
-      left.addSpacer(4); t(left, money(V.sales), 24, WHITE, true); left.addSpacer(3); chip(left, trend(false));
-      left.addSpacer();
-      left.addImage(bars(40, 150)).imageSize = new Size(150, 40);
-      dayLetters(left);
-      body.addSpacer(14);
-      const right = body.addStack(); right.layoutVertically();
-      t(right, state === "old" ? "Offline · " + when : "Needs you", 11, state === "old" ? AMBER : DIM, false);
-      ITEMS.forEach(x => { right.addSpacer(5); row(right, x[0], x[1], x[2], x[3], x[4], x[5], false); });
-      right.addSpacer();
-    } else {
-      const hd = w.addStack(); hd.layoutHorizontally(); hd.centerAlignContent(); logoMark(hd, 22); hd.addSpacer(7);
-      t(hd, "Vismaad Creations", 13, WHITE, true); hd.addSpacer(); t(hd, (state === "old" ? "Offline · " : "") + when, 10, state === "old" ? AMBER : DIM, false);
-      w.addSpacer(8);
-      const top = w.addStack(); top.layoutHorizontally(); top.bottomAlignContent();
-      const l = top.addStack(); l.layoutVertically();
-      t(l, "Today · " + V.salesN + " bill" + (V.salesN === 1 ? "" : "s"), 11, DIM, false); t(l, money(V.sales), 26, WHITE, true); chip(l, trend(false));
-      top.addSpacer();
-      if (V.month !== null) {
-        const r = top.addStack(); r.layoutVertically();
-        t(r, V.monthName + " so far", 11, DIM, false); t(r, rupees(V.month), 18, WHITE, true);
-        if (V.prev > 0) { const p = pct(V.month, V.prev); chip(r, (p >= 0 ? "▲ " : "▼ ") + Math.abs(p) + "% vs " + V.prevName); }
-      }
-      w.addSpacer(10);
-      w.addImage(bars(56, 330)).imageSize = new Size(330, 56);
-      dayLetters(w);
-      w.addSpacer(10);
-      for (let i = 0; i < ITEMS.length; i += 2) {
-        const gr = w.addStack(); gr.layoutHorizontally();
-        ITEMS.slice(i, i + 2).forEach((x, k) => { if (k) gr.addSpacer(8); row(gr, x[0], x[1], x[2], x[3], x[4], x[5], true); });
-        if (i + 2 < ITEMS.length) w.addSpacer(8);
-      }
-    }
+      ["indianrupeesign", "To bill", V.billN, "#pay", money(V.billAmt) + " received"],
+      ["hourglass", "Waiting for bank", V.waitN, "#pay", V.waitN ? "oldest " + V.waitOld + " day" + (V.waitOld === 1 ? "" : "s") : "none waiting"],
+      ["shippingbox", "To send", V.send, "#send", "no tracking yet"],
+      ["envelope", "India Post", V.ip, "#ip", V.ipAge === null ? "not delivered" : V.ipAge === 0 ? "updated today" : "updated " + V.ipAge + " day" + (V.ipAge === 1 ? "" : "s") + " ago"]
+    ].filter(x => x[1] !== "Waiting for bank" || V.hasWait);
+    ITEMS.forEach((x, i) => {
+      if (i) { const ln = w.addStack(); ln.size = new Size(330, 1); ln.backgroundColor = LINE; }
+      const r = w.addStack(); r.layoutHorizontally(); r.centerAlignContent(); r.setPadding(3, 0, 3, 0); r.url = APP + x[3];
+      sym(r, x[0], 14, ROSE); r.addSpacer(10);
+      const tx = r.addStack(); tx.layoutVertically(); t(tx, x[1], F.body(13), INK); t(tx, x[4], F.body(10), MUTED);
+      r.addSpacer(); count(r, x[2], F.hero(22));
+    });
   }
 }
 if (config.runsInWidget) Script.setWidget(w); else await w.presentMedium();
@@ -24404,7 +24415,7 @@ function vcWgRender(){
     :'Widget is not set up yet.';
   const step=(n,h)=>'<div style="display:flex;gap:10px;margin:10px 0;"><div style="flex:0 0 24px;height:24px;border-radius:12px;background:#0071E3;color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;">'+n+'</div><div style="min-width:0;flex:1;font-size:14px;line-height:1.45;">'+h+'</div></div>';
   let h='<div class="card"><div class="card-title">iPhone home-screen widget</div>'
-    +'<div style="font-size:14px;line-height:1.5;color:#1c1c1e;">Shows on your Home Screen, in maroon and gold with your logo: <strong>today\'s sales</strong> against yesterday, the last 7 days as bars and (large size) this month against last month. Under <strong>Needs you</strong>: money received but not billed, sales waiting for the bank, parcels to send (last 7 days, no tracking number yet) and India Post parcels not delivered. Tapping a row opens that page in the app.</div>'
+    +'<div style="font-size:14px;line-height:1.5;color:#1c1c1e;">Shows on your Home Screen, in white and rose gold with your logo: <strong>today\'s sales</strong> against yesterday, the last 7 days as bars and (large size) this month against last month. Under <strong>Needs you</strong>: money received but not billed, sales waiting for the bank, parcels to send (last 7 days, no tracking number yet) and India Post parcels not delivered. Tapping a row opens that page in the app.</div>'
     +'<div id="vc-wg-status" style="font-size:14px;font-weight:600;margin-top:12px;">'+esc(status)+'</div>'
     +'<div id="vc-wg-msg" role="status" style="font-size:13px;margin-top:6px;color:'+(_vcWgMsgBad?'#c0392b':'#248a3d')+';">'+esc(_vcWgMsg)+'</div>'
     +'<button type="button" id="vc-wg-make" '+btn+(_vcWgBusy?' disabled':'')+' onclick="vcWgMake()">🔑 '+(on?'Make a new key':'Make widget key')+'</button>'
