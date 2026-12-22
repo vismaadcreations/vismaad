@@ -3,10 +3,14 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.2.0
+APP: Vismaad Creations v15.2.1
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 22-Dec-2026 - v15.2.0: CUSTOMER TRACKING LINK AND SCRATCH CARD IN THE WHATSAPP MESSAGES. Needs Code.gs v13 (deploys itself).
+LAST_CHANGE: 22-Dec-2026 - v15.2.1: TWO LOW SECURITY FIXES (owner approved). No Code.gs change. Upload index.html only.
+(AY1) Home page, Pending Orders: the bill number and date are shown as plain text (code hidden in a bill number could run).
+(AY2) Dropship Report, Export Excel: text starting with = + - @ is saved as plain text, so it cannot act as a formula.
+TESTS: test_ds_sec_v803.js (2), test_ds_shipping_v801.js (16).
+PREV_CHANGE: 22-Dec-2026 - v15.2.0: CUSTOMER TRACKING LINK AND SCRATCH CARD IN THE WHATSAPP MESSAGES. Needs Code.gs v13 (deploys itself).
 Why: customers get one page that follows their parcel, and a coupon they scratch. The owner's message wording is kept; one line is added to each.
 (AX1) Dispatch message (share, after Edit bill, and the additional-package one): "Follow your parcel here: <link>" under the "Track at" line. Opens t/ (parcel packed in 3D, latest scan, scans so far, expected dates, when it was last updated, courier button). One link per bill, all its parcels.
 (AX2) Delivered message, only when this bill's own coupon is created and not yet shared: "A small thank-you gift is waiting for you. Scratch to see it: <link>" (opens g/). Sending it starts the coupon's 30 days, as Send on WhatsApp does. A coupon still waiting shows "Create coupon" inside the delivered pop-up and list. Special coupons and the coupon message are unchanged.
@@ -10039,7 +10043,7 @@ function renderDashboard(){
       :'<span style="font-size:10px;font-weight:700;color:#e67e22;background:#fff3e0;border:1px solid #e67e22;padding:1px 6px;border-radius:6px;margin-left:4px;">📦 Partial DS</span>';
     return`<div class="list-row" style="cursor:pointer;" data-id="${esc(String(inv.id))}" onclick="openInvoiceFromDash(this.dataset.id)">
       <div><div class="list-main">${esc(inv.custName)}${_dashDSBadge}</div>
-      <div class="list-sub">${inv.invNo||'—'} · ${fmtDate(inv.invDate)}</div></div>
+      <div class="list-sub">${esc(inv.invNo||'—')} · ${esc(fmtDate(inv.invDate))}</div></div>
       <div class="list-right">
         <div class="list-amt">₹${parseFloat(inv.grandTotal||0).toLocaleString('en-IN')}</div>
         <span class="badge ${dBadgeClass}">${dBadgeIcon}${esc(dashStatus)}</span>
@@ -17135,6 +17139,12 @@ function exportDSShipping(){
   });
 }
 
+// v15.2.1 SECURITY (Low): text starting like a formula gets an apostrophe in front, so Excel shows it instead of running it. Numbers are left alone.
+function _dsCsvCell(v){
+  if(typeof v!=='string')return v;
+  if(/^[\s]*[=+\-@]/.test(v))v="'"+v;
+  return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
+}
 function exportDSExcel(){
   const r2=v=>Math.round(v*100)/100;
   const rows=_dsRows().map(r=>{
@@ -17166,7 +17176,7 @@ function exportDSExcel(){
   if(!rows.length){toast('No DS data for selected filters');return;}
   // Build CSV
   const headers=Object.keys(rows[0]);
-  const csv=[headers.join(','),...rows.map(r=>headers.map(h=>{const v=r[h];return typeof v==='string'&&(v.includes(',')||v.includes('"'))?'"'+v.replace(/"/g,'""')+'"':v;}).join(','))].join('\n');
+  const csv=[headers.join(','),...rows.map(r=>headers.map(h=>_dsCsvCell(r[h])).join(','))].join('\n');
   const blob=new Blob([csv],{type:'text/csv'});
   vcSaveFile(blob,'DS-Report-'+today()+'.csv'); // v14.54.1
   toast('⬇️ DS Report exported');
