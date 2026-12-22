@@ -1,4 +1,7 @@
 // Vismaad Creations — Google Apps Script Backend (CORS-safe version)
+// v14 - WIDGET "INDIA POST UPDATED" (for app v15.6.0). ipUpdated is now a day (its start in India). While any undelivered
+//      parcel was left out of the newest update it is the oldest such parcel's day, or blank if none was ever tracked,
+//      so the widget no longer says "updated today" then. SETUP: none. Merging to main deploys it.
 // v13.1 - gift also answers how many days the coupon lasts (special coupons: 30, 60 or 90), for app v15.3.0.
 // v13 - CUSTOMER LINKS (for app v15.2.0). Public GET actions track&k= (tracking page) and gift&k= (scratch card). k is
 //      <bill or coupon id>.<16 characters>, signed with a secret kept in Script Properties (LINK_SECRET), so a link cannot
@@ -640,12 +643,26 @@ function widgetNumbers(d, today) {
     const t = Date.parse(c.createdAt || '');
     if (isFinite(t)) wOld = Math.max(wOld, Math.max(0, Math.floor((todayMs - t) / 86400000)));
   });
-  // 7. when India Post results were last brought in (same as vcIpLastUpdate in the app)
+  // 7. when India Post results were last brought in; v14: held back by undelivered parcels left out (vcIpBehind in the app)
   let ipUpdated = '';
   (d.Tracking || []).forEach(t => {
     if (!t || !WIDGET_IP_RE.test(String(t.id || '').trim().toUpperCase()) || t.source === 'track123') return;
-    const u = String(t.updatedAt || ''); if (u > ipUpdated) ipUpdated = u;
+    const u = String(t.updatedAt || ''); if (u > ipUpdated && isFinite(Date.parse(u))) ipUpdated = u;
   });
+  const istDay = v => { const t = Date.parse(v || ''); return isFinite(t) ? new Date(t + 330 * 60000).toISOString().slice(0, 10) : ''; };
+  const last = istDay(ipUpdated);
+  if (last) {
+    const upd = {}, sent = {};
+    (d.Tracking || []).forEach(t => { if (t && t.id) upd[String(t.id).trim().toUpperCase()] = istDay(t.updatedAt); });
+    active.forEach(i => {
+      if (_wTrue(i.deliveredManual)) return;
+      const on = [String(i.invDate || '').slice(0, 10), toYMD(i.dispatchDate)].sort().pop();
+      String(i.tracking || '').split(',').forEach(t => { t = t.trim().toUpperCase(); if (!(sent[t] >= on)) sent[t] = on; });
+    });
+    const behind = Object.keys(seen).filter(t => seen[t] === 1 && (upd[t] || sent[t]) < last);
+    const day = behind.length ? behind.map(t => upd[t]).filter(Boolean).sort()[0] : last;
+    ipUpdated = day ? new Date(day + 'T00:00:00+05:30').toISOString() : '';
+  }
   return { sales: sales, toBill: { n: billN, amt: billC / 100 }, toSend: toSend, ipPending: ipPending,
     yday: yday, days: days, month: month, prevMonth: prevMonth, waiting: { n: wN, oldestDays: wOld }, ipUpdated: ipUpdated };
 }
