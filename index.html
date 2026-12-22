@@ -3,16 +3,22 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.10.0
+APP: Vismaad Creations v15.11.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.10.0: FASTER SALES, OUTREACH AND SYNC; UNUSED CODE REMOVED. Code.gs v14.1 (deploys itself). No need to paste the widget script again.
+LAST_CHANGE: 23-Dec-2026 - v15.11.0: FASTER SALES, OUTREACH AND SYNC; UNUSED CODE REMOVED. Code.gs v14.1 (deploys itself). No need to paste the widget script again.
 Why: an audit found the unused code was not what made the app slow; two things in daily use were. The owner approved the speed fixes and the clean-up.
-(BF1) phoneKey remembers each number (_phKeyMem, at most 5,000). After every sync the same numbers were worked out again for every message log row.
-(BF2) Sales: with more than 30 bills, those off the screen are not drawn until scrolled to (#sales-list.many, content-visibility). Heights are kept between draws so a sync does not move the page.
-(BF3) The version is read from this note directly (_VC_SPEC), not by turning the whole page into text twice at each start.
-(BF4) Removed: 25 unused functions, 2 replaced menus, the hidden Business Settings card on the bill page (Settings under More is the one in use), the always-hidden Credit Notes box on Sales (credit notes stay, shown inside each bill), the v14.10 flag, print.pdf. Code.gs: clearSheet.
+(BG1) phoneKey remembers each number (_phKeyMem, at most 5,000). After every sync the same numbers were worked out again for every message log row.
+(BG2) Sales: with more than 30 bills, those off the screen are not drawn until scrolled to (#sales-list.many, content-visibility). Heights are kept between draws so a sync does not move the page.
+(BG3) The version is read from this note directly (_VC_SPEC), not by turning the whole page into text twice at each start.
+(BG4) Removed: 25 unused functions, 2 replaced menus, the hidden Business Settings card on the bill page (Settings under More is the one in use), the always-hidden Credit Notes box on Sales (credit notes stay, shown inside each bill), the v14.10 flag, print.pdf. Code.gs: clearSheet.
 TESTS: test_speed_v810.js.
+PREV_CHANGE: 23-Dec-2026 - v15.10.0: LINE ICONS, CALMER CARDS, SMALL MOVEMENTS. No Code.gs change. Upload index.html only.
+Why: the last three of the premium-look changes the owner picked from before-and-after pictures.
+(BF1) Line icons (Lucide, ISC licence) in place of emoji on screen. They are a 7 KB font inside this file (VcIco, codes U+E900 on). vcIcoScan swaps the character as something appears on screen; the code, saved data, WhatsApp messages, prints and Excel keep the emoji. Left alone: typing boxes, drop-down lists, printed pages, .vc-emo. If the font cannot load the emoji stay. To add one: draw it into the font and add the emoji at the same place in VC_ICO_MAP. Long lists can write vcIc('emoji') directly.
+(BF2) Sales: View, Share, Edit without bubbles; the status badge is left out when the shipping line already says it (kept for Part Delivered, Cancelled, Returned, Collected, Hand Delivered). Inventory: reel, story reminders are one quiet line (.inv-act.quiet); Needs review and discount keep their box.
+(BF3) Movements: tab highlight glides (#nav-pill), page settles (vcSettle), menus rise, amounts count up when shown (vcCountUp), a gold tick draws in saved messages (toast starting with the tick emoji). None when the phone is set to reduce motion.
+TESTS: test_icons_calm_v809.js.
 PREV_CHANGE: 23-Dec-2026 - v15.9.0: ELEGANT LETTERS AND SUIT PHOTOS. No Code.gs change. Upload index.html only.
 Why: the owner asked for a more premium look and picked these two from before-and-after pictures. The blue stays (maroon and ivory was turned down).
 (BE1) Page titles, card titles, popup titles and the main amounts (Home and Inventory boxes, Sales, Pending Orders, stock prices) use Playfair Display, the lettering of the name at the top (--serif), with level numbers. Same sizes and heights. Printed pages are unchanged.
@@ -988,9 +994,11 @@ body.gst-mode .gst-only{display:block;}
    change. #print-area and the on-screen invoice preview keep the original
    brand palette, so every printed document looks exactly as before.
    ══════════════════════════════════════════════════════════════════════ */
+/* v15.10.0: line icons (Lucide, ISC licence) as a 7 KB font on private codes only; vcIcoScan puts them in place of emoji on screen */
+@font-face{font-family:VcIco;font-weight:100 900;font-display:block;unicode-range:U+E900-E9FF;src:url(data:font/woff2;base64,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) format("woff2");}
 :root{
-  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-  --serif:"Playfair Display",Georgia,"Times New Roman",serif; /* v15.9.0 */
+  --font:VcIco,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --serif:VcIco,"Playfair Display",Georgia,"Times New Roman",serif; /* v15.9.0 */
   --accent:#0071E3;          /* Apple web blue: 4.6:1 with white text */
   --accent-hover:#0077ED;
   --accent-press:#0062C4;
@@ -1251,6 +1259,7 @@ body{
   #sub-page-scroll{padding-bottom:40px!important;}
   .bnav{top:12px;bottom:12px;left:12px;right:auto;width:calc(var(--sidebar-w) - 24px);height:auto;max-width:none;margin:0;
     flex-direction:column;align-items:stretch;gap:2px;padding:12px 10px;border-radius:22px;}
+  #nav-pill{border-radius:12px;}
   .bnav-btn{flex:0 0 auto;flex-direction:row;justify-content:flex-start;gap:12px;height:40px;padding:0 12px;border-radius:12px;}
   .bnav-btn .bnav-label{font-size:14px;font-weight:500;color:var(--label);}
   .bnav-btn.active .bnav-label{color:var(--accent);font-weight:600;}
@@ -1374,7 +1383,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 .ui-sheet-bg{position:fixed;inset:0;z-index:260;background:rgba(0,0,0,.28);display:flex;flex-direction:column;justify-content:flex-end;
   padding:10px 10px calc(env(safe-area-inset-bottom) + 10px);gap:8px;animation:uiFade .15s ease;}
 .ui-sheet{background:var(--glass-strong);-webkit-backdrop-filter:saturate(180%) blur(30px);backdrop-filter:saturate(180%) blur(30px);
-  border-radius:16px;overflow:hidden;border:.5px solid var(--glass-edge);box-shadow:0 10px 40px rgba(0,0,0,.2);animation:uiUp .2s ease;}
+  border-radius:16px;overflow:hidden;border:.5px solid var(--glass-edge);box-shadow:0 10px 40px rgba(0,0,0,.2);animation:uiUp .34s cubic-bezier(.2,.9,.3,1);}
 .ui-sheet-title{font-size:13px;color:var(--label2);text-align:center;padding:12px 16px 10px;border-bottom:.5px solid rgba(60,60,67,.18);}
 .ui-sheet-item{display:block;width:100%;min-height:52px;padding:0 16px;background:none;border:none;font-family:var(--font);font-size:17px;
   color:var(--accent-text);cursor:pointer;text-align:center;}
@@ -1383,7 +1392,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 .ui-sheet-item:active{background:rgba(0,0,0,.06);}
 @media(hover:hover){.ui-sheet-item:hover{background:rgba(0,0,0,.05);}}
 .ui-sheet-cancel{min-height:54px;border-radius:16px;border:none;background:#fff;font-family:var(--font);font-size:17px;font-weight:600;color:var(--accent-text);cursor:pointer;
-  box-shadow:0 10px 40px rgba(0,0,0,.2);animation:uiUp .2s ease;}
+  box-shadow:0 10px 40px rgba(0,0,0,.2);animation:uiUp .34s cubic-bezier(.2,.9,.3,1);}
 .ui-sheet-bg.pop{background:transparent;display:block;padding:0;animation:none;}
 .ui-sheet-bg.pop .ui-sheet{position:fixed;background:rgba(255,255,255,.96);min-width:240px;max-width:320px;border-radius:12px;animation:uiFade .12s ease;}
 .ui-sheet-bg.pop .ui-sheet-title{text-align:left;font-size:12px;padding:8px 12px;}
@@ -1391,7 +1400,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 .ui-sheet-bg.pop .ui-sheet-item.danger{color:#C4001A;}
 .ui-sheet-bg.pop .ui-sheet-item+.ui-sheet-item{border-top:none;}
 @keyframes uiFade{from{opacity:0}to{opacity:1}}
-@keyframes uiUp{from{transform:translateY(16px);opacity:.6}to{transform:none;opacity:1}}
+@keyframes uiUp{from{transform:translateY(70%);opacity:.4}to{transform:none;opacity:1}}
 
 /* ── M1: grouped list (More) ── */
 .ui-group-h{font-size:13px;font-weight:500;color:var(--label2);text-transform:uppercase;letter-spacing:.3px;margin:4px 16px 6px;}
@@ -1445,6 +1454,26 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 .sec-title,.card-title,.modal-title,#sub-page-title,.stat-val,.list-amt,.sc-amt .amt{font-family:var(--serif)!important;font-variant-numeric:lining-nums;letter-spacing:0;}
 .sec-title,.card-title,.modal-title{line-height:1.2;font-weight:600;}
 .sc-amt .amt,.list-amt{font-size:17px;line-height:1.25;white-space:nowrap;}
+
+/* ── v15.10.0: calmer cards ── */
+#sales-list .ui-cardactions{gap:4px;border-top:.5px solid var(--sep);padding-top:3px;margin-top:9px;}
+#sales-list .ui-cardactions .btn-sm{background:none;padding-left:0;padding-right:14px;}
+#sales-list .ui-cardactions .ui-morebtn{background:none;margin-right:-8px;}
+#sales-list>.card{padding-bottom:8px;}
+.inv-act{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;border-radius:10px;padding:6px 6px 6px 10px;font-size:13px;font-weight:600;}
+.inv-act.quiet{background:none!important;color:#7A5200!important;padding:0;margin-top:1px;font-weight:500;}
+#inv-list .inv-act.quiet .btn{background:none;padding-left:12px;padding-right:0;min-height:36px!important;}
+@media(hover:hover){#sales-list .ui-cardactions .btn-sm:hover,.inv-act.quiet .btn:hover{background:none;text-decoration:underline;}}
+
+/* ── v15.10.0: small movements ── */
+#nav-pill{position:absolute;left:0;top:0;border-radius:26px;background:var(--accent-tint);pointer-events:none;transition:transform .42s cubic-bezier(.3,1.35,.5,1),width .3s,height .3s;}
+.bnav.pill .bnav-btn{position:relative;}
+.bnav.pill .bnav-btn.active{background:none;}
+.vc-tick{width:20px;height:20px;vertical-align:-5px;margin-right:9px;fill:none;stroke:#E2B65C;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;}
+.vc-tick *{stroke-dasharray:1;animation:vcTick .35s ease-out both;}
+.vc-tick path{animation-delay:.25s;}
+@keyframes vcTick{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@media(prefers-reduced-motion:reduce){#nav-pill{transition:none;}.vc-tick *,.ui-sheet,.ui-sheet-cancel,.ui-sheet-bg{animation:none!important;}}
 
 /* ── v15.9.0: suit photo in the Inventory list ── */
 .inv-ph{width:50px;height:62px;border-radius:9px;object-fit:cover;object-position:50% 22%;flex-shrink:0;align-self:flex-start;margin:1px 12px 0 0;background:#F2F2F7;box-shadow:0 0 0 .5px rgba(0,0,0,.12);}
@@ -4432,10 +4461,72 @@ function saveTracking(){lsSet('vc_tracking',trackingData);scheduleAutoSync();}
 // ═══════════════════════════════════════════
 // UI HELPERS
 // ═══════════════════════════════════════════
+// ── v15.10.0: line icons in place of emoji, on screen only ──
+// The code, saved data, messages, prints and Excel keep their emoji. As something appears on screen, each emoji listed
+// here is shown as the matching line icon (one character for another, so nothing else in the page changes).
+// Left alone: typing boxes, drop-down lists (the phone draws those), printed pages, and anything marked .vc-emo.
+const VC_ICO_MAP='⚠✅📦🗑⏳💬📋📅🧾📱📤↩🚚✏🖨🔗📷📸ℹ⬇❌💳🎟📍💾📝📄🔍🎬📭📬📊📈🎨📒🚫📞📂📁📖☁🔄🔁💸🏷💰💵📥⭐⚙👁👀🙈👤👥🧮🔔🔕📎🏭⏭⏸🏪➕📡✂🔤🔑🔢🛒🔻👗🔐🔒🌐❓📌🏠🧵';
+const VC_ICO_RE=new RegExp('['+VC_ICO_MAP+']\\uFE0F?','gu'),VC_ICO_HAS=new RegExp('['+VC_ICO_MAP+']','u'),VC_ICO_SKIP='script,style,textarea,option,pre,#print-area,#inv-preview-html,.inv-preview,.vc-emo';
+const VC_ICO_TO=new Map([...VC_ICO_MAP].map((c,i)=>[c,String.fromCharCode(0xE900+i)]));
+const VC_TICK='<svg class="vc-tick" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" pathLength="1"/><path d="M7.5 12.5l3 3 6-6.5" pathLength="1"/></svg>';
+function vcIcoTxt(s){return s.replace(VC_ICO_RE,m=>VC_ICO_TO.get(String.fromCodePoint(m.codePointAt(0))));}
+function vcIcoScan(root){
+  const hit=[],one=t=>{if(VC_ICO_HAS.test(t.data)){const e=t.parentElement;if(e&&!e.closest(VC_ICO_SKIP))hit.push([t,e]);}};
+  if(root.nodeType===3)one(root);
+  else if(root.nodeType===1){
+    const w=document.createTreeWalker(root,4);while(w.nextNode())one(w.currentNode);
+    const ph=e=>{const p=e.placeholder;if(p&&VC_ICO_HAS.test(p)){e.placeholder=vcIcoTxt(p);vcIcoFont(e);}};
+    if(root.placeholder)ph(root);root.querySelectorAll('[placeholder]').forEach(ph);
+  }
+  const plain=hit.filter(h=>!/VcIco/.test(getComputedStyle(h[1]).fontFamily)).map(h=>h[1]); // read all first, then write
+  for(const[t]of hit)t.data=vcIcoTxt(t.data);
+  plain.forEach(vcIcoFont);
+}
+let _vcIcoOn=false;
+function vcIc(c){return _vcIcoOn?VC_ICO_TO.get(c)||c:c;} // for long lists: written as the icon at once, so nothing needs swapping
+function vcIcoFont(e){const f=getComputedStyle(e).fontFamily;if(!/VcIco/.test(f))e.style.fontFamily='VcIco,'+f;}
+(function(){
+  const go=()=>{
+    _vcIcoOn=true;vcIcoScan(document.body);
+    new MutationObserver(ms=>{for(const m of ms){if(m.type==='characterData')vcIcoScan(m.target);else for(const n of m.addedNodes)if(n.isConnected)vcIcoScan(n);}})
+      .observe(document.body,{childList:true,subtree:true,characterData:true});
+  };
+  const start=()=>{try{document.fonts.load('16px VcIco','\uE900').then(f=>{if(f.length)go();}).catch(()=>{});}catch(e){}}; // no icon font: the emoji stay
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
+})();
+
+// ── v15.10.0: small movements ──
+const vcCalm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
+function vcNavPill(){ // the highlight behind the chosen tab
+  const nav=document.querySelector('.bnav');if(!nav)return;
+  let p=document.getElementById('nav-pill');
+  if(!p){p=document.createElement('span');p.id='nav-pill';p.setAttribute('aria-hidden','true');nav.prepend(p);nav.classList.add('pill');if(window.ResizeObserver)new ResizeObserver(vcNavPill).observe(nav);}
+  const b=nav.querySelector('.bnav-btn.active');p.style.opacity=b?1:0;if(!b)return;
+  p.style.width=b.offsetWidth+'px';p.style.height=b.offsetHeight+'px';p.style.transform='translate('+b.offsetLeft+'px,'+b.offsetTop+'px)';
+}
+function vcSettle(pg){ // a newly opened page fades in and rises a little
+  if(!pg||vcCalm()||!pg.animate)return;
+  [...pg.children].filter(e=>e.offsetParent&&getComputedStyle(e).position!=='fixed').slice(0,8)
+    .forEach(e=>e.animate([{opacity:.25,transform:'translateY(9px)'},{opacity:1,transform:'none'}],{duration:240,easing:'cubic-bezier(.2,.8,.3,1)'}));
+}
+function vcCountUp(el){ // counts up to the amount already there; stops if a newer amount is written meanwhile
+  const end=el.textContent,m=/^(-?₹)([\d,]+)(\.\d+)?$/.exec(end.trim());
+  if(!m||el.firstElementChild||!el.offsetParent)return;
+  const v=parseInt(m[2].replace(/,/g,''),10);if(!(v>9))return;
+  const t0=performance.now();let last=end;
+  const step=t=>{
+    if(el.textContent!==last)return;
+    const k=Math.min(1,Math.max(0,(t-t0)/650));last=k<1?m[1]+Math.round(v*(1-Math.pow(1-k,3))).toLocaleString('en-IN'):end;
+    el.textContent=last;if(k<1)requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
 function toast(m,dur=3000){
   const t=document.getElementById('toast');
   if(!t)return;
-  t.textContent=m;t.classList.add('show');
+  const ok=/^✅\uFE0F?\s*/.exec(m); // v15.10.0: a gold tick draws itself when something is saved
+  t.textContent=ok?String(m).slice(ok[0].length):m;if(ok)t.insertAdjacentHTML('afterbegin',VC_TICK);
+  t.classList.add('show');
   clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),dur);
 }
 function showLoading(msg='Processing…'){
@@ -5795,6 +5886,7 @@ async function syncAll(manual){
 // ═══════════════════════════════════════════
 let curPage='dash';
 function showPage(id,btn){
+  const _was=curPage,_sub=document.getElementById('sub-page-container')?.style.display==='flex'; // v15.10.0
   // Close sub-page if open
   const sp=document.getElementById('sub-page-container');
   if(sp)sp.style.display='none';
@@ -5815,6 +5907,7 @@ function showPage(id,btn){
   }
   if(id==='sales')renderSales();
   if(id==='more')renderSyncInfo();
+  vcNavPill();if(_was!==id||_sub)vcSettle(pg); // v15.10.0
 }
 function showSubPage(id){
   const container=document.getElementById('sub-page-container');
@@ -7696,6 +7789,7 @@ function renderSales(){
     const badge=`<span class="badge ${_bk.cls}"${_bk.style?` style="${_bk.style}"`:''}>${_bk.icon}${esc(_bk.label)}</span>`;
     // The 🚚/↩ toggle reflects the manual shipped flag directly now, rather than inferring it from
     // a badge string that no longer carries it.
+    const _sh=vcShLines(inv,idx),_once=_sh&&!isVoidInvoice(inv)&&_bk.label!=='Part Delivered'; // v15.10.0: the shipping line already says the status
     const shipped=_bk.bucket==='Delivered'||_bk.bucket==='HandDelivered'||_bk.label==='Part Delivered'
       ||inv.isShipped===true||inv.isShipped==='true'||inv.status==='Shipped';
     const ph=phoneKey(inv.custWhatsapp||inv.custPhone||'');
@@ -7716,18 +7810,18 @@ function renderSales(){
         <div class="sc" style="flex:1;min-width:0;">
           <div class="sc-id"><div style="font-weight:700;font-size:15px;color:var(--brown);">${esc(inv.invNo)||'—'}${inv._dupWarning?'<span style="margin-left:5px;font-size:10px;font-weight:700;color:#fff;background:#e67e22;padding:1px 6px;border-radius:6px;">⚠️ DUPLICATE NO.</span>':''}${_dsBadge}</div>
             <div class="d">${fmtDate(inv.invDate)} · ${esc(inv.custState)||'—'}${inv.channel?' · '+esc(inv.channel):''}</div></div>
-          <div class="sc-amt"><div class="amt" style="font-weight:700;color:var(--brown);">₹${parseFloat(inv.grandTotal||0).toLocaleString('en-IN')}</div>${badge}</div>
+          <div class="sc-amt"><div class="amt" style="font-weight:700;color:var(--brown);">₹${parseFloat(inv.grandTotal||0).toLocaleString('en-IN')}</div>${_once?'':badge}</div>
           <div class="sc-nm"><div class="n"><span>${esc(inv.custName)||'—'}</span>
             <span style="font-size:10px;font-weight:700;color:#fff;background:${col};padding:1px 7px;border-radius:8px;">${rel}</span>
             <button data-rphone="${ph}" data-rname="${esc(inv.custName||'')}" data-rcurrent="${rel}"
               style="font-size:10px;color:#888;background:none;border:none;padding:0;cursor:pointer;text-decoration:underline;"
               onclick="showReligionOverride(this)">Change</button></div>${esc(inv.itemsSummary)||''}</div>
-          <div class="sc-sh">${vcShLines(inv,idx)}</div>
+          <div class="sc-sh">${_sh}</div>
           <div class="sc-act">
           <div class="ui-cardactions">
-            <button class="btn btn-o btn-sm" onclick="viewInvoiceByIdx(${idx})">👁 View</button>
-            <button class="btn btn-o btn-sm" onclick="openShareModal(salesFiltered[${idx}])">📤 Share</button>
-            <button class="btn btn-o btn-sm" onclick="editInvoiceByIdx(${idx})">✏️ Edit</button>
+            <button class="btn btn-o btn-sm" onclick="viewInvoiceByIdx(${idx})">${vcIc('👁')} View</button>
+            <button class="btn btn-o btn-sm" onclick="openShareModal(salesFiltered[${idx}])">${vcIc('📤')} Share</button>
+            <button class="btn btn-o btn-sm" onclick="editInvoiceByIdx(${idx})">${vcIc('✏')} Edit</button>
             <button type="button" class="ui-morebtn" aria-label="More actions" title="More actions" data-shipped="${shipped?1:0}" data-mdel="${manualDelivered?1:0}" data-st="${esc(_invSt)}" onclick="uiInvMenu(${idx},this)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18" cy="12" r="1.3" fill="currentColor"/></svg></button>
           </div>
           ${vcDnBlock(inv)}${(()=>{const invCNs=creditNotes.filter(cn=>String(cn.refInvId)===String(inv.id));if(!invCNs.length)return'';return'<div style="margin-top:8px;border-top:1px solid #e8dcc8;padding-top:8px;">'+invCNs.map(cn=>'<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;"><div><span style="font-size:11px;font-weight:700;color:#c0392b;">'+cn.cnNo+'</span> <span style="font-size:11px;color:#888;">'+fmtDate(cn.cnDate)+' · '+esc(cn.reason)+'</span></div><div style="display:flex;align-items:center;gap:6px;"><span style="font-size:12px;font-weight:700;color:#c0392b;">−₹'+parseFloat(cn.creditAmount||0).toLocaleString('en-IN')+'</span><button class="btn btn-o btn-sm" style="padding:4px 8px;font-size:10px;min-height:0;" onclick="printCreditNote('+JSON.stringify(cn).replace(/"/g,'&quot;')+')">🖨️</button></div></div>').join('')+'</div>'})()}
@@ -10540,15 +10634,15 @@ function renderInventory(){
     const ageTxt=!p.dateAdded?' · <span style="color:#c47b00;">no received date</span>'
       :s>0?' · <span style="'+(days>=60?'color:'+ac.bg+';font-weight:600;':'')+'">'+vcAgeWords(days)+'</span>':'';
     // one action strip, most urgent first
-    const strip=(txt,btn,bg,fg)=>'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;background:'+bg+';color:'+fg+';border-radius:10px;padding:6px 6px 6px 10px;font-size:13px;font-weight:600;"><span>'+txt+'</span>'+(btn||'')+'</div>';
+    const strip=(txt,btn,bg,fg,q)=>'<div class="inv-act'+(q?' quiet':'')+'" style="background:'+bg+';color:'+fg+';"><span>'+txt+'</span>'+(btn||'')+'</div>';
     const sbtn=(lab,fn)=>'<button class="btn btn-o btn-sm" style="flex-shrink:0;min-height:36px;width:auto;" onclick="event.stopPropagation();'+fn+'">'+lab+'</button>';
     let act='';
     if(pend)act=strip('⏳ Needs review',_invPrintMode||_catMode?'':sbtn('Review','openInvEdit('+n+')'),'#FFF4E5','#8F5E00');
     else if(s>0){
       const stage=getPostingStage(p),mode=_invPrintMode||_catMode;
-      if(stage==='unposted')act=strip('🎬 Reel not posted',mode?'':sbtn('Mark posted','markPosted('+n+',\'dateReel\')'),'#FDECEA','#B3261E');
-      else if(stage==='story1')act=strip('📱 Story 1 due',mode?'':sbtn('Mark posted','markPosted('+n+',\'dateStory1\')'),'#EAF2FD','#0B57D0');
-      else if(stage==='story2')act=strip('📱 Story 2 due',mode?'':sbtn('Mark posted','markPosted('+n+',\'dateStory2\')'),'#EAF2FD','#0B57D0');
+      if(stage==='unposted')act=strip('🎬 Reel not posted',mode?'':sbtn('Mark posted','markPosted('+n+',\'dateReel\')'),'#FDECEA','#B3261E',1);
+      else if(stage==='story1')act=strip('📱 Story 1 due',mode?'':sbtn('Mark posted','markPosted('+n+',\'dateStory1\')'),'#EAF2FD','#0B57D0',1);
+      else if(stage==='story2')act=strip('📱 Story 2 due',mode?'':sbtn('Mark posted','markPosted('+n+',\'dateStory2\')'),'#EAF2FD','#0B57D0',1);
       else if(stage==='discount'||stage==='heavy_discount')act=strip(esc(getStageLabel(stage)),'','#F2F2F7','#3C3C43');
     }
     // details, shown on tap
@@ -14533,6 +14627,7 @@ function toggleMoneyVisibility(){
     el.style.filter=_moneyVisible?'none':'blur(6px)';
     el.style.userSelect=_moneyVisible?'auto':'none';
   });
+  if(_moneyVisible&&!vcCalm())[...document.querySelectorAll('.money-val')].filter(e=>e.offsetParent).slice(0,12).forEach(vcCountUp); // v15.10.0
 }
 
 
@@ -24716,7 +24811,7 @@ function vcReelRender(){
   const l=vcReelChecks();
   const row=r=>'<div class="list-row" data-reel="'+esc(r.id)+'" style="flex-direction:column;align-items:stretch;gap:8px;">'
     +'<div class="list-sub">'+esc(r.date?fmtDate(r.date):'')+(r.url?' · <a href="'+esc(r.url)+'" target="_blank" rel="noopener noreferrer">▶ Open reel</a>':'')+'</div>'
-    +'<div style="font-size:13px;line-height:1.45;white-space:pre-wrap;word-break:break-word;max-height:7.5em;overflow:hidden;">'+esc(r.caption.slice(0,400))+'</div>'
+    +'<div style="font-size:13px;line-height:1.45;white-space:pre-wrap;word-break:break-word;max-height:7.5em;overflow:hidden;" class="vc-emo">'+esc(r.caption.slice(0,400))+'</div>'
     +'<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">'+(r.maybe.length?r.maybe.map(n=>'<label style="display:flex;gap:6px;align-items:center;font-size:14px;"><input type="checkbox" value="'+n+'" checked style="width:20px;height:20px;"/>#'+n+'</label>').join(''):'<span class="list-sub">No product number found.</span>')
     +'<input type="text" inputmode="numeric" placeholder="Other no(s)." maxlength="40" style="width:120px;flex:0 0 120px;"/></div>'
     +'<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-p btn-sm" data-id="'+esc(r.id)+'" onclick="vcReelSave(this.dataset.id)">Save</button><button class="btn btn-o btn-sm" data-id="'+esc(r.id)+'" onclick="vcReelSkip(this.dataset.id)">Not a product reel</button></div></div>';
