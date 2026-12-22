@@ -1,4 +1,8 @@
 // Vismaad Creations — Google Apps Script Backend (CORS-safe version)
+// v17 - INTEREST IN EACH SUIT (for app v15.14.0, catalogue v2.1.0). catHit also takes p=<suit number> with view (3D) and
+//      buy (Buy Now) and adds 1 to that suit's count for the day (Script Property CATS_<yyyy-mm-dd>, at most 250 suits a
+//      day, each count stops at 3000; days older than 62 are removed). Still nothing about the visitor. New signed-in
+//      action catSuits: each suit's views and Buy Now taps over the last 62 days. SETUP: none. Merging to main deploys it.
 // v16 - CHANGES-ONLY READS (for app v15.13.0). (1) Every row saved through upsertRecords (all app saves, POST saves and
 //      bank SMS) gets the sheet's own time in column srvUpdatedAt (kept as text; whatever a device sends is replaced).
 //      (2) readAll takes an optional since (ISO time): then only rows saved after it are returned, except Settings,
@@ -763,7 +767,7 @@ function catCountsRead() {
   try { d = JSON.parse(PropertiesService.getScriptProperties().getProperty(CAT_PROP) || '{}'); } catch (e) { d = {}; }
   return d && typeof d === 'object' && !Array.isArray(d) ? d : {};
 }
-function catHit(kind) {
+function catHit(kind, pno) {
   const i = CAT_KINDS.indexOf(String(kind));
   if (i < 0) return { error: 'Unknown count' };
   const lock = LockService.getUserLock();
@@ -775,8 +779,48 @@ function catHit(kind) {
     n[i] = (Number(n[i]) || 0) + 1; all[today] = n;
     Object.keys(all).sort().slice(0, -CAT_KEEP_DAYS).forEach(k => { delete all[k]; });
     PropertiesService.getScriptProperties().setProperty(CAT_PROP, JSON.stringify(all));
+    if (i > 0 && /^\d{1,5}$/.test(String(pno === undefined || pno === null ? '' : pno))) {
+      try { catSuitHit(today, i - 1, String(Number(pno))); } catch (e) {}
+    }
     return { ok: true };
   } finally { lock.releaseLock(); }
+}
+// v17: per-suit counts, one Script Property per day (a property holds at most 9 KB)
+const CATS_PREFIX = 'CATS_';
+const CATS_MAX_SUITS = 250;
+function _catsRead(key) {
+  let d = {};
+  try { d = JSON.parse(PropertiesService.getScriptProperties().getProperty(key) || '{}'); } catch (e) { d = {}; }
+  return d && typeof d === 'object' && !Array.isArray(d) ? d : {};
+}
+function catSuitHit(today, j, pno) {
+  const props = PropertiesService.getScriptProperties(), key = CATS_PREFIX + today;
+  const fresh = props.getProperty(key) === null;
+  const d = _catsRead(key);
+  if (!Object.prototype.hasOwnProperty.call(d, pno) && Object.keys(d).length >= CATS_MAX_SUITS) return;
+  const a = Array.isArray(d[pno]) ? d[pno] : [0, 0];
+  if ((Number(a[j]) || 0) >= CAT_DAY_MAX) return;
+  a[j] = (Number(a[j]) || 0) + 1; d[pno] = [Number(a[0]) || 0, Number(a[1]) || 0];
+  props.setProperty(key, JSON.stringify(d));
+  if (fresh) { // first count of a new day: remove days older than 62
+    const cut = CATS_PREFIX + Utilities.formatDate(new Date(Date.now() - CAT_KEEP_DAYS * 864e5), 'Asia/Kolkata', 'yyyy-MM-dd');
+    props.getKeys().forEach(k => { if (k.indexOf(CATS_PREFIX) === 0 && k < cut) props.deleteProperty(k); });
+  }
+}
+// Signed-in devices: each suit's [3D views, Buy Now taps] over the last 62 days
+function catSuits() {
+  const props = PropertiesService.getScriptProperties();
+  const cut = CATS_PREFIX + Utilities.formatDate(new Date(Date.now() - CAT_KEEP_DAYS * 864e5), 'Asia/Kolkata', 'yyyy-MM-dd');
+  const out = {};
+  props.getKeys().filter(k => k.indexOf(CATS_PREFIX) === 0 && k >= cut).forEach(k => {
+    const d = _catsRead(k);
+    Object.keys(d).forEach(pno => {
+      if (!/^\d{1,5}$/.test(pno) || !Array.isArray(d[pno])) return;
+      const o = out[pno] || [0, 0];
+      o[0] += Math.max(0, Number(d[pno][0]) || 0); o[1] += Math.max(0, Number(d[pno][1]) || 0); out[pno] = o;
+    });
+  });
+  return { ok: true, suits: out, days: CAT_KEEP_DAYS };
 }
 
 // ── v13: customer links ──────────────────────────────────────
@@ -880,7 +924,7 @@ function doGet(e) {
     else if (action === 'widget')       result = widgetSummary(params.k); // v10: own key, numbers only
     else if (action === 'requestCode')  result = withLock(() => requestCode(params.email));
     else if (action === 'verifyCode')   result = withLock(() => verifyCode(params.email, params.code, params.device));
-    else if (action === 'catHit')       result = catHit(params.k); // v12: public counter, numbers only
+    else if (action === 'catHit')       result = catHit(params.k, params.p); // v12: public counter, numbers only · v17 suit number
     else if (action === 'track')        result = linkAnswer('t', params.k); // v13: signed link, one bill's parcels
     else if (action === 'gift')         result = linkAnswer('g', params.k); // v13: signed link, one coupon
     else if (params.sheetId)            result = handleCatalogue(params, action); // v6: checked and limited inside
@@ -906,6 +950,7 @@ function mainAction(action, sheet, params) {
   if (action === 'widgetKey')     return withLock(() => widgetNewKey());                       // v10
   if (action === 'widgetStatus')  return { ok: true, on: !!PropertiesService.getScriptProperties().getProperty(WIDGET_PROP) };
   if (action === 'catCounts')     return { ok: true, days: catCountsRead() };                   // v12
+  if (action === 'catSuits')      return catSuits();                                           // v17
   if (action === 'linkKey')       return withLock(() => linkKey());                            // v13
   if (action === 'widgetOff')     return withLock(() => widgetSwitchOff());                    // v10
   if (action === 'backupStatus')  return withLock(() => backupStatus());                       // v15
