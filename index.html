@@ -3,14 +3,19 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.9.0
+APP: Vismaad Creations v15.10.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.9.0: NEW: WEEKLY BACKUP OF THE GOOGLE SHEET. Code.gs v15 (deploys itself). Nothing to paste or set up.
+LAST_CHANGE: 23-Dec-2026 - v15.10.0: NEW: WEEKLY BACKUP OF THE GOOGLE SHEET. Code.gs v15 (deploys itself). Nothing to paste or set up.
 Why: every bill, product and payment lives in one Google Sheet and nothing kept a copy; one wrong bulk action or sync problem could lose it.
-(BE1) Code.gs v15 copies every tab of the sheet every Sunday about 3 am (India) into a backup spreadsheet in the owner's Google Drive ("Vismaad backup dd-Mon-yyyy hh:mm"). 8 copies kept: the oldest is written over, so Drive never fills up. Each copy is checked before it counts. A failed Sunday backup emails the owner.
-(BE2) More page: new "Sheet backup" card under Google Sheets Sync (#vc-bk-card): last backup (dd-mm-yyyy), copies kept (n of 8), amber warning when none in the last 8 days, red box with the last problem, and Back up now (#vc-bk-now; a second tap within 10 minutes makes no new copy). The first signed-in device that opens More turns the Sunday timer on (backupStatus). Status asked at most every 5 minutes; the last answer is kept on the device (vc_bk_status) and shown at once. Calls time out after 150 s (window._vcBkTimeoutMs for tests). All sheet text is escaped.
+(BF1) Code.gs v15 copies every tab of the sheet every Sunday about 3 am (India) into a backup spreadsheet in the owner's Google Drive ("Vismaad backup dd-Mon-yyyy hh:mm"). 8 copies kept: the oldest is written over, so Drive never fills up. Each copy is checked before it counts. A failed Sunday backup emails the owner.
+(BF2) More page: new "Sheet backup" card under Google Sheets Sync (#vc-bk-card): last backup (dd-mm-yyyy), copies kept (n of 8), amber warning when none in the last 8 days, red box with the last problem, and Back up now (#vc-bk-now; a second tap within 10 minutes makes no new copy). The first signed-in device that opens More turns the Sunday timer on (backupStatus). Status asked at most every 5 minutes; the last answer is kept on the device (vc_bk_status) and shown at once. Calls time out after 150 s (window._vcBkTimeoutMs for tests). All sheet text is escaped.
 TESTS: test_backup_gs_v15.js (24: unit, through the web link, security) and test_backup_app_v809.js (19: unit, integration in a real browser with a fake sheet, phone and computer sizes, security).
+PREV_CHANGE: 23-Dec-2026 - v15.9.0: ELEGANT LETTERS AND SUIT PHOTOS. No Code.gs change. Upload index.html only.
+Why: the owner asked for a more premium look and picked these two from before-and-after pictures. The blue stays (maroon and ivory was turned down).
+(BE1) Page titles, card titles, popup titles and the main amounts (Home and Inventory boxes, Sales, Pending Orders, stock prices) use Playfair Display, the lettering of the name at the top (--serif), with level numbers. Same sizes and heights. Printed pages are unchanged.
+(BE2) Inventory list: each product shows a small photo (vcInvThumb): the first colour in stock that has one, else any colour. Small photo files only, fetched as they near the screen. No photo, or one that will not load, shows a camera icon.
+TESTS: test_letters_photos_v808.js.
 PREV_CHANGE: 23-Dec-2026 - v15.8.0: INDIA POST: PARCELS AN IMPORT MISSED ARE NAMED. Code.gs v14 (deploys itself). No need to paste the widget script again.
 Why: an import updated 20 delivered parcels but not the 6 newest; the widget still said "updated today" and a customer's page stayed old.
 (BD1) After an import, #ipt-missed names each undelivered parcel not updated (bill and tracking number) and why: not in the file, or India Post had no details. Parcels updated in the last 2 hours (another part file) are left out.
@@ -983,6 +988,7 @@ body.gst-mode .gst-only{display:block;}
    ══════════════════════════════════════════════════════════════════════ */
 :root{
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --serif:"Playfair Display",Georgia,"Times New Roman",serif; /* v15.9.0 */
   --accent:#0071E3;          /* Apple web blue: 4.6:1 with white text */
   --accent-hover:#0077ED;
   --accent-press:#0062C4;
@@ -1431,6 +1437,15 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 /* ── D1: dashboard ── */
 #money-toggle-btn{width:40px;height:40px;}
 #dash-orders .list-row,#dash-aging .list-row{padding:11px 0;}
+
+/* ── v15.9.0: elegant letters for titles and main amounts ── */
+.sec-title,.card-title,.modal-title,#sub-page-title,.stat-val,.list-amt,.sc-amt .amt{font-family:var(--serif)!important;font-variant-numeric:lining-nums;letter-spacing:0;}
+.sec-title,.card-title,.modal-title{line-height:1.2;font-weight:600;}
+.sc-amt .amt,.list-amt{font-size:17px;line-height:1.25;white-space:nowrap;}
+
+/* ── v15.9.0: suit photo in the Inventory list ── */
+.inv-ph{width:50px;height:62px;border-radius:9px;object-fit:cover;object-position:50% 22%;flex-shrink:0;align-self:flex-start;margin:1px 12px 0 0;background:#F2F2F7;box-shadow:0 0 0 .5px rgba(0,0,0,.12);}
+.inv-ph.none{display:flex;align-items:center;justify-content:center;color:#A5A5AC;}
 
 /* ── Laptop: bulk toolbar sits in the content column as one row ── */
 @media(min-width:768px){
@@ -2293,7 +2308,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
     <div id="sync-info-rows"></div>
     <button class="btn btn-plain" style="margin-top:8px;" onclick="syncAll(true)">🔄 Sync Now</button>
   </div>
-  <!-- v15.9.0: weekly backup of the Google Sheet (Code.gs v15) -->
+  <!-- v15.10.0: weekly backup of the Google Sheet (Code.gs v15) -->
   <div class="card" id="vc-bk-card">
     <div class="card-title">🗄️ Sheet backup</div>
     <div id="vc-bk"></div>
@@ -5828,7 +5843,7 @@ function showPage(id,btn){
     sbInitForm(); // v14.38.0
   }
   if(id==='sales')renderSales();
-  if(id==='more'){renderSyncInfo();try{vcBkRefresh(false);}catch(e){}} // v15.9.0: backup card
+  if(id==='more'){renderSyncInfo();try{vcBkRefresh(false);}catch(e){}} // v15.10.0: backup card
 }
 function refreshCurrentPage(){showPage(curPage);}
 function showSubPage(id){
@@ -7741,7 +7756,7 @@ function renderSales(){
         <div class="sc" style="flex:1;min-width:0;">
           <div class="sc-id"><div style="font-weight:700;font-size:15px;color:var(--brown);">${esc(inv.invNo)||'—'}${inv._dupWarning?'<span style="margin-left:5px;font-size:10px;font-weight:700;color:#fff;background:#e67e22;padding:1px 6px;border-radius:6px;">⚠️ DUPLICATE NO.</span>':''}${_dsBadge}</div>
             <div class="d">${fmtDate(inv.invDate)} · ${esc(inv.custState)||'—'}${inv.channel?' · '+esc(inv.channel):''}</div></div>
-          <div class="sc-amt"><div style="font-weight:700;font-size:16px;color:var(--brown);">₹${parseFloat(inv.grandTotal||0).toLocaleString('en-IN')}</div>${badge}</div>
+          <div class="sc-amt"><div class="amt" style="font-weight:700;color:var(--brown);">₹${parseFloat(inv.grandTotal||0).toLocaleString('en-IN')}</div>${badge}</div>
           <div class="sc-nm"><div class="n"><span>${esc(inv.custName)||'—'}</span>
             <span style="font-size:10px;font-weight:700;color:#fff;background:${col};padding:1px 7px;border-radius:8px;">${rel}</span>
             <button data-rphone="${ph}" data-rname="${esc(inv.custName||'')}" data-rcurrent="${rel}"
@@ -10601,6 +10616,7 @@ function renderInventory(){
     return`<div class="list-row" style="${rowBg}" role="button" tabindex="0" aria-expanded="${open?'true':'false'}" onclick="${rowClick}" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();${rowClick}}">
       ${_invPrintMode?`<div style="display:flex;align-items:center;padding-right:8px;"><input type="checkbox" ${isPrintSelected?'checked':''} onchange="toggleInvPrintSelect(${n})" onclick="event.stopPropagation()" style="width:20px;height:20px;cursor:pointer;accent-color:var(--brown);flex-shrink:0;"/></div>`:''}
       ${_catMode?`<div style="display:flex;align-items:center;padding-right:8px;"><div class="cat-sel-check ${isCatSelected?'checked':''}" onclick="event.stopPropagation();toggleCatSelect(${n})">${isCatSelected?'✓':''}</div></div>`:''}
+      ${vcInvThumb(p)}
       <div style="flex:1;min-width:0;">
         <div style="display:flex;align-items:flex-start;gap:10px;">
           <div style="flex:1;min-width:0;font-size:16px;line-height:1.3;"><span style="font-weight:700;color:${_soldViaLink?'#c0392b':'var(--brown)'};margin-right:6px;">#${n}</span><span style="font-weight:600;">${nm?esc(nm):'<span style="color:#8E8E93;font-weight:400;">No name yet</span>'}</span></div>
@@ -10612,6 +10628,15 @@ function renderInventory(){
       </div>
     </div>`;
   }).join('');
+}
+// v15.9.0: small photo at the start of an Inventory row. Decorative: the name is beside it.
+const VC_NO_PHOTO='<div class="inv-ph none" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M4 7.5h3.5L9 5h6l1.5 2.5H20V19H4z"/><circle cx="12" cy="13" r="3.5"/></svg></div>';
+function vcInvThumb(p){
+  const vs=(Array.isArray(p.variants)?p.variants:[]).filter(v=>v&&Array.isArray(v.photos));
+  const url=v=>{for(const ph of v.photos){const u=ph&&(_vcSafeUrl(ph.thumbUrl)||_vcSafeUrl(ph.fullUrl));if(u)return u;}return'';};
+  let any='';
+  for(const v of vs){const u=url(v);if(!u)continue;if((parseInt(v.qty)||0)>0){any=u;break;}if(!any)any=u;}
+  return any?'<img class="inv-ph" src="'+any+'" alt="" width="50" height="62" loading="lazy" decoding="async" onerror="this.outerHTML=VC_NO_PHOTO"/>':VC_NO_PHOTO;
 }
 // v14.74.0: tap a product card to see its details and buttons; tap again to close.
 function vcInvToggle(n){n=parseInt(n)||0;if(!n)return;if(_invOpen.has(n))_invOpen.delete(n);else _invOpen.add(n);renderInventory();}
@@ -25090,7 +25115,7 @@ function vcWgScript(k){
   const link=SCRIPT_URL+'?action=widget&k='+k;
   return WG_SCRIPT_SRC.replace('__LINK__',()=>JSON.stringify(link)).replace('__APP__',()=>JSON.stringify(WG_APP_URL));
 }
-// ── v15.9.0: weekly backup of the Google Sheet (Code.gs v15) ──
+// ── v15.10.0: weekly backup of the Google Sheet (Code.gs v15) ──
 let _vcBk=null,_vcBkAt=0,_vcBkBusy=false,_vcBkChecking=false,_vcBkFail=false,_vcBkMsg='',_vcBkMsgBad=false;
 function _vcBkCall(action){
   const ms=Number(window._vcBkTimeoutMs)>0?Number(window._vcBkTimeoutMs):150000; // a copy can take a minute or two
