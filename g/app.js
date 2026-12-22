@@ -1,4 +1,4 @@
-// Vismaad Creations scratch card (v1.0.0). Everything from the sheet goes in as text, never as HTML.
+// Vismaad Creations scratch card (v1.0.1). Everything from the sheet goes in as text, never as HTML.
 (function(){
 'use strict';
 const API='https://script.google.com/macros/s/AKfycbwpfwN3NXnsxyOnYUyiMvEYCLJJaqzFqzuIWMSJ2XLucP6LEHZ4nLhGuuew2HtDmEIgbQ/exec';
@@ -37,7 +37,7 @@ function render(d){
   const nm=str(d.name),e=/^(\d{4})-(\d{2})-(\d{2})$/.exec(str(d.exp)),min=Number(d.min)||1500;
   say(nm?nm+', a gift for you':'A gift for you','Thank you for shopping with us. Scratch the card with your finger.');
   $('amt').textContent=inr(amt);$('code').textContent=code;
-  $('rules').textContent=(e?'Valid till '+(+e[3])+' '+M[+e[2]-1]+' '+e[1]:'Valid for 30 days')+' on orders of '+inr(min)+' or more. Just share this code on WhatsApp when you order.';
+  $('rules').textContent=(e?'Valid till '+(+e[3])+' '+M[+e[2]-1]+' '+e[1]:'Valid for '+([60,90].includes(d.days)?d.days:30)+' days')+' on orders of '+inr(min)+' or more. Just share this code on WhatsApp when you order.';
   $('card').hidden=false;$('reveal').hidden=false;$('reveal').onclick=()=>done();
   $('copy').onclick=()=>{const b=$('copy'),ok=()=>{b.textContent='Copied';setTimeout(()=>{b.textContent='Copy code'},2000)},bad=()=>{b.textContent='Press and hold the code'};try{navigator.clipboard.writeText(code).then(ok,bad)}catch(x){bad()}};
   if(seen()){$('prize').classList.add('in');done(true);return}
