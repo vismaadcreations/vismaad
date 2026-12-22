@@ -3,10 +3,20 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.5.0
+APP: Vismaad Creations v15.7.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 22-Dec-2026 - v15.5.0: FOUR SMALL SCREEN CHANGES. No Code.gs change. Needs assets/lib/three-0.158.0.min.js (already in the repo).
+LAST_CHANGE: 23-Dec-2026 - v15.7.0: SALES PAGE WITH SHIPPING INSIDE EACH BILL. No Code.gs change. Upload index.html only.
+Why: a bill in Sales only said "In Transit"; the number, place and delays were on the Tracking page. The owner approved all six from before-and-after pictures.
+(BC1) Shipping line (vcShLines): one per parcel: courier, number, 4-part bar (booked, moving, out for delivery, delivered), last scan, place, day. Religion sits beside the name and the channel beside the state, to save height.
+(BC2) A tap opens the journey (vcShJourney): saved scans newest first, booked at / going to, shipping charged and paid, last checked; Copy no., courier site, Send tracking message.
+(BC3) Status buttons with counts (#sales-chips) replace the dropdown (#sales-filter is now a hidden field). Counts follow search and filters. Late is apart from On the way. Search also finds phone and tracking numbers.
+(BC4) A bill with only some parcels delivered is now under On the way (it was under Delivered); its badge stays Part Delivered.
+(BC5) Late = red (over 6 days since booking); no update for 3 days or more = amber (SHIP_STALE_DAYS).
+(BC6) "+ Add number" on a bill with no number: type or scan, then the same save and WhatsApp offer as Edit bill (_vcTrackSaved). A wrong check digit or a number used on another bill asks for a second tap.
+(BC7) Laptop (1100 px and wider): shipping sits between the bill and the amount; still one bill per row.
+TESTS: test_sales_ship_v807.js.
+PREV_CHANGE: 22-Dec-2026 - v15.5.0: FOUR SMALL SCREEN CHANGES. No Code.gs change. Needs assets/lib/three-0.158.0.min.js (already in the repo).
 Why: less scrolling in daily use. The owner picked these from before-and-after pictures; same look and sizes (a 3D shop design was rejected).
 (BB1) Sales: religion, dropship, dates and sort sit behind one Filters button (#sales-filt). Closed, it says how many are on ("Filters · 2"); Reset clears them. "Select all (n)" shows the count, so the separate "n invoices" line is gone.
 (BB2) Inventory: Register first, then Add Product and Import Supplier Bill (both closed). "+ Add product" at the top opens the form (vcAddProductOpen).
@@ -1263,7 +1273,6 @@ body{
 
 /* ── S1: search row ── */
 .ui-searchrow #sales-search{flex:1 1 auto!important;min-width:0;}
-.ui-searchrow #sales-filter{flex:0 0 auto;width:auto;max-width:44%;}
 
 /* ── S2: selection row + floating bulk toolbar ── */
 #dash-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:8px 4px;margin-bottom:14px;}
@@ -1293,6 +1302,44 @@ body{
 @media(hover:hover){.ui-tbtn:hover{background:var(--accent-tint);}}
 body.ui-bulk-on #scroll-area{padding-bottom:calc(62px + 110px + env(safe-area-inset-bottom) + 24px)!important;}
 body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) + 120px)!important;}
+
+/* ── v15.7.0: Sales card with shipping inside ── */
+.sc{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;}
+.sc-id{min-width:0;}.sc-id .d{font-size:12px;color:#636366;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.sc-amt{text-align:right;}
+.sc-nm,.sc-sh,.sc-act{grid-column:1/-1;min-width:0;}
+.sc-nm{margin-top:5px;font-size:12px;color:#636366;overflow-wrap:anywhere;}
+.sc-nm .n{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:14px;font-weight:500;color:var(--label);margin-bottom:2px;}
+.vsh{display:block;width:100%;min-height:44px;box-sizing:border-box;text-align:left;font:400 12px/1.45 var(--font);border:0;border-radius:10px;background:#f3f5f9;padding:8px 10px;margin-top:8px;color:#3a3a3c;cursor:pointer;overflow-wrap:anywhere;}
+.vsh:focus-visible,#sales-chips button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+.vsh b,.vjr b{font-weight:600;color:var(--label);}
+.vsh .r{display:flex;justify-content:space-between;gap:8px;align-items:baseline;}
+.vsh .r>:first-child{min-width:0;}.vsh .r>:last-child:not(:first-child){flex:none;color:#636366;}
+.vsh .bar{display:flex;gap:3px;margin:6px 0 5px;}.vsh .bar i{flex:1;height:4px;border-radius:2px;background:#d5d9e2;}
+.vsh .bar i.on{background:var(--accent);}.vsh.green .bar i.on{background:#1e8e3e;}.vsh.red .bar i.on{background:#c0392b;}
+.vsh.warn{background:#fff6dc;}.vsh.red{background:#fdecea;}
+.vsh .w{display:block;font-weight:600;color:#7a5200;}.vsh.red .w{color:#b3261e;}
+.vsh .r>.vsh-plus:last-child{color:var(--accent-text);font-weight:600;}
+.vjr{background:#f3f5f9;border-radius:10px;padding:10px 12px;margin-top:6px;font-size:12.5px;line-height:1.4;color:#3a3a3c;overflow-wrap:anywhere;}
+.vjr .tl{position:relative;padding:0 0 10px 18px;}
+.vjr .tl:before{content:'';position:absolute;left:2px;top:4px;width:9px;height:9px;border-radius:50%;background:#9db8d9;}.vjr .tl:first-child:before{background:var(--accent);}
+.vjr .tl:not(.last):after{content:'';position:absolute;left:6px;top:14px;bottom:-3px;width:1.5px;background:#cfd8e6;}
+.vjr .t{color:#636366;font-size:11.5px;}
+.vjr .f{border-top:1px solid #dde2ea;padding-top:8px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;}.vjr .f span:nth-child(odd){color:#636366;}
+.vjr .bt{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;}.vjr .bt .btn{width:auto;font-size:12px;padding-left:12px;padding-right:12px;}
+.vsh-add{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;}
+.vsh-add input{flex:1 1 120px;min-width:0;border:1.5px solid var(--accent);border-radius:10px;background:#fff;padding:9px 10px;font-size:16px;text-transform:uppercase;}
+.vsh-add .btn{width:auto;flex:none;padding-left:12px;padding-right:12px;}
+.vsh-msg{flex:1 0 100%;font-size:12px;font-weight:600;color:#b3261e;}.vsh-msg:empty{display:none;}
+#sales-chips{display:flex;gap:6px;margin-bottom:8px;}
+#sales-chips button{min-height:36px;border-radius:18px;padding:0 13px;font:600 13px var(--font);background:#fff;color:#3a3a3c;border:1px solid #d9dde5;cursor:pointer;white-space:nowrap;}
+#sales-chips button.late{color:#b3261e;}
+#sales-chips button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff;}
+@media(min-width:1100px){
+  .sc{grid-template-columns:270px minmax(0,1fr) 150px;grid-template-rows:auto 1fr auto;column-gap:18px;}
+  .sc-id{grid-area:1/1;}.sc-nm{grid-area:2/1;}.sc-sh{grid-area:1/2/3/3;}.sc-amt{grid-area:1/3;}
+  .sc-sh>:first-child{margin-top:0;}
+}
 
 /* ── S3: invoice card action row ── */
 .ui-cardactions{display:flex;align-items:center;gap:6px;margin-top:10px;flex-wrap:nowrap;}
@@ -1987,18 +2034,10 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 
   <!-- Search + filter + sort -->
   <div class="ui-searchrow" style="display:flex;gap:8px;margin-bottom:8px;">
-    <input type="text" id="sales-search" placeholder="🔍 Search name, invoice…" oninput="debouncedRenderSales()" style="flex:1;padding:12px 14px;border-radius:10px;border:1.5px solid var(--border);background:var(--warm);font-size:14px;"/>
-    <select id="sales-filter" onchange="renderSales()" style="padding:12px 10px;border-radius:10px;border:1.5px solid var(--border);background:var(--warm);font-size:13px;">
-      <option value="">All</option>
-      <option value="NoTracking">No Tracking</option>
-      <option value="AwaitingUpdate">Awaiting Update</option>
-      <option value="InTransit">In Transit</option>
-      <option value="Delivered">Delivered</option>
-      <option value="HandDelivered">Hand / Walk-in</option>
-      <option value="Cancelled">Cancelled</option>
-      <option value="Returned">Returned</option>
-    </select>
+    <input type="text" id="sales-search" aria-label="Search sales" placeholder="🔍 Name, invoice, phone, tracking" oninput="debouncedRenderSales()" style="flex:1;padding:12px 14px;border-radius:10px;border:1.5px solid var(--border);background:var(--warm);font-size:14px;"/>
+    <input type="hidden" id="sales-filter" value=""/>
   </div>
+  <div class="ui-scrollrow" id="sales-chips" role="group" aria-label="Show by status"></div>
   <!-- v15.5.0: selection and the Filters button on one line; every filter row sits in #sales-filt -->
   <div class="ui-selrow" style="gap:10px;">
     <label class="ui-selall"><input type="checkbox" id="sel-all-cb" onchange="toggleSelectAll(this)"/><span id="sel-count">Select all</span></label>
@@ -6816,10 +6855,9 @@ function getInvoiceBucket(inv){
   const anyDelivered=statuses.some(s=>/^delivered$/i.test(s));
   const allDelivered=trackNos.length>0&&statuses.every(s=>/^delivered$/i.test(s));
   const manualDelivered=inv.deliveredManual===true||inv.deliveredManual==='true';
-  // Delivered wins over everything, exactly as in v14.34.0. A part-delivered multi-package invoice
-  // stays IN the Delivered bucket (unchanged behaviour) but keeps its distinct badge.
+  // Delivered wins over everything. v15.7.0: a part-delivered bill counts as on the way, with its own badge.
   if(manualDelivered||allDelivered)return{bucket:'Delivered',label:'Delivered',icon:'✅ ',cls:'b-green',style:''};
-  if(anyDelivered)return{bucket:'Delivered',label:'Part Delivered',icon:'📦 ',cls:'b-blue',style:''};
+  if(anyDelivered)return{bucket:'InTransit',label:'Part Delivered',icon:'📦 ',cls:'b-blue',style:''};
   if(trackNos.length===0){
     const dm=inv.dispatchMethod||'';
     if(dm==='walkin')return{bucket:'HandDelivered',label:'Collected',icon:'🏪 ',cls:'b-green',style:''};
@@ -7474,6 +7512,137 @@ function toggleSalesReligionFilter(r){
   renderSales();
 }
 
+// ═══ v15.7.0 SHIPPING INSIDE EACH SALES BILL ═══
+const SHIP_STALE_DAYS=3; // an undelivered parcel not updated for this long is marked amber
+let _shOpen=new Set();   // journeys open now: billId|number
+let _shAdd=null;         // the one open "Add number" box: {id,val,msg,ok}
+const _shNos=inv=>String(inv.tracking||'').split(',').map(t=>t.trim().toUpperCase()).filter(Boolean);
+const _shTxt=v=>_isNoDataValue(v)?'':String(v).trim().slice(0,120);
+const _shIst=()=>_vcIpIst(new Date().toISOString()).date;
+const _shDays=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5); // two yyyy-mm-dd dates
+const _shAge=v=>{const t=Date.parse(v||'');return isNaN(t)?null:Math.max(0,Math.floor((Date.now()-t)/864e5));};
+const _shPl=n=>n+' day'+(n===1?'':'s');
+function vcShDone(inv){return isVoidInvoice(inv)||inv.deliveredManual===true||inv.deliveredManual==='true';}
+function vcShKey(inv){
+  const b=getInvoiceBucket(inv).bucket;
+  return b==='InTransit'&&_shNos(inv).some(t=>{const td=tdGet(t);return td&&isTrackingOverdue(td,inv.invDate);})?'Late':b;
+}
+function vcShFinds(inv,q){
+  const c=q.replace(/[\s-]/g,'').toUpperCase();if(c.length<4)return false;
+  if(String(inv.tracking||'').replace(/\s/g,'').toUpperCase().includes(c))return true;
+  if(!/^\+?\d+$/.test(c))return false;
+  const d=c.replace('+',''),k=d.length>10&&d.startsWith('91')?d.slice(2):d;
+  return[inv.custPhone,inv.custWhatsapp].some(p=>String(p||'').replace(/\D/g,'').includes(k));
+}
+const SHIP_CHIPS=[['','All'],['Late','Late'],['NoTracking','No tracking'],['InTransit','On the way'],['AwaitingUpdate','No update yet'],['Delivered','Delivered'],['HandDelivered','By hand'],['Cancelled','Cancelled'],['Returned','Returned']];
+function vcShChips(keys,sel){
+  const el=document.getElementById('sales-chips');if(!el)return;
+  const n={'':keys.length};keys.forEach(k=>{n[k]=(n[k]||0)+1;});
+  const h=SHIP_CHIPS.filter(c=>!c[0]||n[c[0]]||c[0]===sel).map(c=>'<button type="button" class="'+(c[0]==='Late'?'late':'')+'" aria-pressed="'+(c[0]===sel)+'" onclick="vcShPick(\''+c[0]+'\')">'+c[1]+' '+(n[c[0]]||0)+'</button>').join('');
+  const x=el.scrollLeft;el.innerHTML=h;el.scrollLeft=x;
+}
+function vcShPick(k){document.getElementById('sales-filter').value=k;renderSales();}
+// Last known scan of a parcel: {e:event, p:place, d:'dd-mm', full:'dd-mm-yyyy, h:mm am'}
+function vcShLast(td){
+  const s=_vcScansList(td.scans),l=s[s.length-1],own=td.source==='track123'?td.lastEventDetail:td.lastEvent;
+  const e=_shTxt(own)||(l?l[1]:''),p=_shTxt(td.lastEventLocation)||(l&&!_shTxt(own)?l[2]:''),iso=l?l[0]:(td.source==='track123'?'':td.lastEventTime),t=_vcIpIst(iso);
+  return{e,p,iso:t?iso:'',d:t?t.text.slice(0,5):'',full:t?t.text:_shTxt(fmtDateTxt(td.lastEventTime))};
+}
+function vcShWarn(inv,td){
+  if(vcShDone(inv)||_isDeliveredStatus(td.status))return null;
+  const late=isTrackingOverdue(td,inv.invDate),chk=_shAge(td.updatedAt),stale=chk!==null&&chk>=SHIP_STALE_DAYS;
+  if(late){const m=_shAge(vcShLast(td).iso);return{cls:'red',text:'Late'+(stale?' · not checked for '+_shPl(chk):m?' · no movement for '+_shPl(m):'')};}
+  return stale?{cls:'warn',text:'Not checked for '+_shPl(chk)}:null;
+}
+function vcShLines(inv,idx){
+  const nos=_shNos(inv),dm=inv.dispatchMethod||'',id=String(inv.id);
+  const row=(a,b)=>'<span class="r"><span>'+a+'</span>'+(b?'<span>'+b+'</span>':'')+'</span>';
+  if(!nos.length){
+    if(dm==='walkin'||dm==='hand'||isVoidInvoice(inv))return'';
+    const sent=vcShDone(inv)||inv.isShipped===true||inv.isShipped==='true'||inv.status==='Shipped',open=!!_shAdd&&_shAdd.id===id;
+    return'<button type="button" class="vsh'+(sent?'':' warn')+'" aria-expanded="'+open+'" onclick="vcShAddToggle('+idx+')"><span class="r"><span'+(sent?'':' class="w"')+'>'+(sent?'Posted, no tracking number':'No tracking number yet')+'</span><span class="vsh-plus">'+(open?'Close':'+ Add number')+'</span></span></button>'
+      +(open?'<div class="vsh-add"><input id="vsh-no" aria-label="Tracking number" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="200" placeholder="EE123456789IN" value="'+esc(_shAdd.val)+'" oninput="vcShAddType(this.value)" onkeydown="if(event.key===\'Enter\')vcShAddSave()"/><button type="button" class="btn btn-o btn-sm" onclick="openTrackScanner(\'vsh-no\')">📷 Scan</button><button type="button" class="btn btn-p btn-sm" onclick="vcShAddSave()">Save</button><div class="vsh-msg" role="alert">'+esc(_shAdd.msg)+'</div></div>':'');
+  }
+  return nos.map((no,n)=>{
+    const td=tdGet(no),ci=getCourierInfo(no,dm,inv.courierOverride),open=_shOpen.has(id+'|'+no),arrow=open?' ⌄':' ›';
+    const head='<b>'+esc(ci.name)+'</b> '+esc(no);
+    const wrap=(cls,h)=>'<button type="button" class="vsh '+cls+'" aria-expanded="'+open+'" onclick="vcShTap('+idx+','+n+')">'+h+'</button>'+(open?vcShJourney(inv,idx,n):'');
+    const manual=inv.deliveredManual===true||inv.deliveredManual==='true';
+    if(!td||(isGhostTrackingRecord(td)&&!_isDeliveredStatus(td.status)&&!manual)){
+      if(manual)return wrap('green',row(head,arrow)+'<b>Marked delivered</b> '+esc(fmtDate(inv.deliveredManualOn)));
+      const age=_shDays(_salesIso(inv.invDate)||_shIst(),_shIst()),old=!vcShDone(inv)&&age>=SHIP_STALE_DAYS;
+      return wrap(old?'warn':'',row(head,arrow)+(old?'<span class="w">No update yet · bill is '+_shPl(age)+' old</span>':'No update from '+esc(ci.name)+' yet'));
+    }
+    const l=vcShLast(td),bk=vcBookedIso(td.bookedOn),del=_isDeliveredStatus(td.status);
+    if(del||manual){
+      const on=del?_shTxt(td.deliveredOn):inv.deliveredManualOn,di=_salesIso(on),k=bk&&di?_shDays(bk,di):-1;
+      return wrap('green',row(head,(k>=0?'took '+_shPl(k):'')+arrow)+'<span class="bar"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><b>'+(del?'Delivered':'Marked delivered')+'</b>'+(di?' '+esc(fmtDate(di)):'')+(del&&l.p?' · '+esc(l.p):''));
+    }
+    const w=vcShWarn(inv,td),k=/out for delivery/i.test(td.status+' '+l.e)?3:/^\s*(item\s+)?book/i.test(l.e)?1:2,day=bk&&!vcShDone(inv)?_shDays(bk,_shIst()):-1;
+    return wrap(w?w.cls:'',row(head,(day>=0?'day '+day:'')+arrow)+'<span class="bar">'+[1,2,3,4].map(j=>'<i'+(j<=k?' class="on"':'')+'></i>').join('')+'</span><b>'+esc(l.e||td.status||'In Transit')+'</b>'
+      +[l.p,l.d||(!l.e&&bk?'booked '+fmtDate(bk):'')].filter(Boolean).map(x=>' · '+esc(x)).join('')+(w?'<span class="w">'+esc(w.text)+'</span>':''));
+  }).join('');
+}
+function vcShJourney(inv,idx,n){
+  const nos=_shNos(inv),no=nos[n],td=tdGet(no)||{},ci=getCourierInfo(no,inv.dispatchMethod,inv.courierOverride),l=vcShLast(td),many=nos.length>1?' (whole bill)':'';
+  let s=_vcScansList(td.scans).reverse().map(x=>[x[1],x[2],_vcIpIst(x[0]).text]);
+  if(!s.length&&l.e)s=[[l.e,l.p,l.full]];
+  const f=[],add=(k,v)=>{if(v)f.push('<span>'+k+'</span><span>'+esc(v)+'</span>');},paid=parseFloat(inv.shippingCost)||0,chg=parseFloat(inv.shipping)||0,tar=_vcIpTariff(td.tariff),bk=vcBookedIso(td.bookedOn),up=_vcIpIst(td.updatedAt);
+  add('Booked at',_shTxt(td.bookedAt));add('Booked on',bk?fmtDate(bk):'');add('Going to',_shTxt(td.destination));
+  if(many&&tar)add('This parcel','₹'+tar.toFixed(2));
+  add('Shipping charged'+many,chg?'₹'+chg.toLocaleString('en-IN'):'Free');
+  add('You paid'+many,paid?'₹'+paid.toFixed(2):'Not entered yet');
+  add('Last checked',up?up.text:'Not yet');
+  const b=(t,fn)=>'<button type="button" class="btn btn-o btn-sm" onclick="vcShAct('+idx+','+n+',\''+fn+'\')">'+t+'</button>';
+  return'<div class="vjr"><div>'+(s.length?s.map((x,i)=>'<div class="tl'+(i===s.length-1?' last':'')+'"><b>'+esc(x[0])+'</b><div class="t">'+[x[1],x[2]].filter(Boolean).map(esc).join(' · ')+'</div></div>').join(''):'<div class="t" style="padding-bottom:8px;">No scans saved yet.</div>')+'</div><div class="f">'+f.join('')+'</div><div class="bt">'
+    +b('Copy no.','copy')+b(esc(ci.name),'site')+(isVoidInvoice(inv)?'':b('Send','send'))+'</div></div>';
+}
+// Redraws the shipping part of one bill only: quick, and the ticks on other bills stay.
+function vcShRedraw(id){
+  const i=salesFiltered.findIndex(x=>String(x.id)===id);if(i<0)return;
+  const b=document.querySelector('.sale-cb[data-idx="'+i+'"]')?.closest('.card')?.querySelector('.sc-sh');if(b)b.innerHTML=vcShLines(salesFiltered[i],i);
+}
+function vcShTap(idx,n){
+  const inv=salesFiltered[idx];if(!inv)return;
+  const k=String(inv.id)+'|'+_shNos(inv)[n];if(!_shOpen.delete(k))_shOpen.add(k);vcShRedraw(String(inv.id));
+}
+function vcShAct(idx,n,act){
+  const inv=salesFiltered[idx],no=inv&&_shNos(inv)[n];if(!no)return;
+  if(act==='copy'){toast(_vcCopyNow(no)?'📋 '+no+' copied':no,4000);return;}
+  if(act==='site'){window.open(getCourierInfo(no,inv.dispatchMethod,inv.courierOverride).trackUrl,'_blank','noopener');return;}
+  if(!inv.custWhatsapp&&!inv.custPhone){openShareModal(inv);return;} // asks for the number
+  sharingInv=inv;_sharingInvId=String(inv.id);shareTrackingWhatsApp();
+}
+function vcShAddToggle(idx){
+  const inv=salesFiltered[idx];if(!inv)return;
+  const id=String(inv.id),was=_shAdd&&_shAdd.id;_shAdd=was===id?null:{id,val:'',msg:'',ok:''};
+  if(was&&was!==id)vcShRedraw(was);
+  vcShRedraw(id);
+  if(_shAdd)document.getElementById('vsh-no')?.focus();
+}
+function vcShAddType(v){if(!_shAdd)return;_shAdd.val=v;_shAdd.msg='';const m=document.querySelector('.vsh-msg');if(m)m.textContent='';}
+let _shSaving=false;
+async function vcShAddSave(){
+  if(!_shAdd||_shSaving)return;
+  const inv=invoices.find(i=>String(i.id)===_shAdd.id);if(!inv){toast('⚠️ Bill not found. Tap Sync and try again.');return;}
+  const say=m=>{_shAdd.msg=m;const e=document.querySelector('.vsh-msg');if(e)e.textContent=m;};
+  const nos=[...new Set(String(_shAdd.val).toUpperCase().split(',').map(t=>t.replace(/\s/g,'')).filter(Boolean))];
+  if(!nos.length)return say('Type or scan the tracking number first.');
+  if(nos.some(t=>!/^[A-Z0-9-]{8,30}$/.test(t)||!/\d/.test(t)))return say('That does not look like a tracking number.');
+  if(_shAdd.ok!==nos.join()){
+    const bad=nos.find(t=>S10_RE.test(t)&&!validateTrackCandidate(t).valid);
+    const used=nos.map(t=>invoices.find(i=>i!==inv&&!isVoidInvoice(i)&&_shNos(i).includes(t))).find(Boolean);
+    if(bad||used){_shAdd.ok=nos.join();return say((used?'Already on bill '+(used.invNo||used.id)+'.':'A digit in '+bad+' looks wrong.')+' Check it, or tap Save again to use it.');}
+  }
+  _shSaving=true;
+  try{
+    const before={...inv},old=inv.tracking||'',map=await resolveUnknownCouriers(nos,inv.courierOverride);
+    inv.tracking=nos.join(', ');inv.courierOverride=map;inv.invUpdatedAt=new Date().toISOString();
+    vcLogEdit(before,inv);delete inv.html;_shAdd=null;save();renderSales();
+    _vcTrackSaved(inv,inv.tracking,old);
+  }finally{_shSaving=false;}
+}
+
 function renderSales(){
   const invoices=(typeof vcViewInvs==='function')?vcViewInvs():_vcAllInvs(); // v14.67.0: GST era only when that view is on
   const q=(document.getElementById('sales-search')?.value||'').toLowerCase();
@@ -7497,30 +7666,30 @@ function renderSales(){
   const _religionOverrides=(_salesReligionFilter&&_salesReligionFilter!=='All')?lsGet('vc_religion_overrides',{}):null;
   salesFiltered=applySortToList(deduped.filter(inv=>{try{
     // ── Text search ──
-    if(q&&!String(inv.custName||'').toLowerCase().includes(q)&&!String(inv.invNo||'').toLowerCase().includes(q)&&!String(inv.itemsSummary||'').toLowerCase().includes(q))return false;
+    if(q&&!String(inv.custName||'').toLowerCase().includes(q)&&!String(inv.invNo||'').toLowerCase().includes(q)&&!String(inv.itemsSummary||'').toLowerCase().includes(q)&&!vcShFinds(inv,q))return false;
     // ── Religion filter ──
     if(_religionOverrides){
       const ph=phoneKey(inv.custWhatsapp||inv.custPhone||'');
       const rel=_phLookup(_religionOverrides,ph)||detectReligion(inv.custName||'');
       if(rel!==_salesReligionFilter)return false;
     }
-    // v14.66.1: status, then dropship, then date range, so an unreadable date is noted only for bills that pass the rest
-    if(sf&&getInvoiceBucket(inv).bucket!==sf)return false;
+    // v14.66.1: status, then dropship, then date range, so an unreadable date is noted only for bills that pass the rest (v15.7.0: status is applied below, after counting)
     if(_salesDs!=='all'){const ds=expandItems(inv.itemsArr||[]).some(isDS);if(_salesDs==='only'?!ds:ds)return false;}
     if(_salesRange.from||_salesRange.to){
       const d=_salesIso(inv.invDate);
-      if(!d){_salesNoDate.push(String(inv.invNo||inv.id));return false;}
+      if(!d){if(!sf||vcShKey(inv)===sf)_salesNoDate.push(String(inv.invNo||inv.id));return false;}
       if(_salesRange.from&&d<_salesRange.from)return false;
       if(_salesRange.to&&d>_salesRange.to)return false;
     }
     return true;
   }catch(e){_salesBad.push(String(inv.invNo||inv.id));return false;}}));
-  updateSelCount();
+  const _keys=salesFiltered.map(vcShKey); // v15.7.0: count every status, then keep the chosen one
+  vcShChips(_keys,sf);
+  if(sf)salesFiltered=salesFiltered.filter((x,i)=>_keys[i]===sf);
   const el=document.getElementById('sales-list');if(!el)return;
   const _badNote=()=>_salesBad.length?'<div style="background:#fde8e8;border:1px solid #e6b0aa;border-radius:10px;padding:10px 12px;font-size:13px;color:#c0392b;margin-bottom:10px;line-height:1.5;">⚠️ '+_salesBad.length+' damaged invoice row'+(_salesBad.length>1?'s':'')+' skipped: '+esc([...new Set(_salesBad)].slice(0,10).join(', '))+'. Please check '+(_salesBad.length>1?'them':'it')+' in the Invoices tab of your Google Sheet.</div>':'';
   const _noDateNote=()=>_salesNoDate.length?'<div style="background:#fff8e1;border:1px solid #f5c26b;border-radius:10px;padding:10px 12px;font-size:13px;color:#7a5200;margin-bottom:10px;line-height:1.5;">📅 '+_salesNoDate.length+' bill'+(_salesNoDate.length>1?'s':'')+' left out because the date could not be read: '+esc(_salesNoDate.slice(0,20).join(', '))+(_salesNoDate.length>20?' and more':'')+'. Check the date on these bills.</div>':''; // v14.66.1
-  if(!salesFiltered.length){el.innerHTML=_badNote()+_noDateNote()+'<div style="color:#aaa;text-align:center;padding:30px;">No invoices found</div>';return;}
-  const chIcon={WhatsApp:'💬',Instagram:'📸',Facebook:'👍',Website:'🌐',Offline:'🏪'};
+  if(!salesFiltered.length){el.innerHTML=_badNote()+_noDateNote()+'<div style="color:#636366;text-align:center;padding:30px;">No invoices found</div>';updateSelCount();return;}
   const _salesRows=salesFiltered.map((inv,idx)=>{try{
     // ── v14.35.0 C19: badge comes from getInvoiceBucket(), the same call the filter above makes ──
     const _bk=getInvoiceBucket(inv);
@@ -7531,7 +7700,7 @@ function renderSales(){
     const badge=`<span class="badge ${_bk.cls}"${_bk.style?` style="${_bk.style}"`:''}>${_bk.icon}${esc(_bk.label)}</span>`;
     // The 🚚/↩ toggle reflects the manual shipped flag directly now, rather than inferring it from
     // a badge string that no longer carries it.
-    const shipped=_bk.bucket==='Delivered'||_bk.bucket==='HandDelivered'
+    const shipped=_bk.bucket==='Delivered'||_bk.bucket==='HandDelivered'||_bk.label==='Part Delivered'
       ||inv.isShipped===true||inv.isShipped==='true'||inv.status==='Shipped';
     const ph=phoneKey(inv.custWhatsapp||inv.custPhone||'');
     const rel=getInvReligion(inv);
@@ -7547,22 +7716,17 @@ function renderSales(){
     return`<div class="card" style="margin-bottom:10px;">
       <div style="display:flex;align-items:flex-start;gap:10px;">
         <input type="checkbox" class="sale-cb" data-idx="${idx}" onchange="updateSelCount()" style="width:18px;height:18px;margin-top:3px;flex-shrink:0;"/>
-        <div style="flex:1;">
-          <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
-            <div>
-              <div style="font-weight:700;font-size:15px;color:var(--brown);">${esc(inv.invNo)||'—'}${inv._dupWarning?'<span style="margin-left:5px;font-size:10px;font-weight:700;color:#fff;background:#e67e22;padding:1px 6px;border-radius:6px;">⚠️ DUPLICATE NO.</span>':''}${_dsBadge}</div>
-              <div style="font-size:12px;color:#888;">${fmtDate(inv.invDate)} · ${esc(inv.custState)||'—'}</div></div>
-            <div style="text-align:right;"><div style="font-weight:700;font-size:16px;color:var(--brown);">₹${parseFloat(inv.grandTotal||0).toLocaleString('en-IN')}</div>${badge}</div>
-          </div>
-          <div style="font-size:14px;font-weight:500;">${esc(inv.custName)||'—'}</div>
-          <div style="display:flex;align-items:center;gap:6px;margin-top:3px;flex-wrap:wrap;">
+        <div class="sc" style="flex:1;min-width:0;">
+          <div class="sc-id"><div style="font-weight:700;font-size:15px;color:var(--brown);">${esc(inv.invNo)||'—'}${inv._dupWarning?'<span style="margin-left:5px;font-size:10px;font-weight:700;color:#fff;background:#e67e22;padding:1px 6px;border-radius:6px;">⚠️ DUPLICATE NO.</span>':''}${_dsBadge}</div>
+            <div class="d">${fmtDate(inv.invDate)} · ${esc(inv.custState)||'—'}${inv.channel?' · '+esc(inv.channel):''}</div></div>
+          <div class="sc-amt"><div style="font-weight:700;font-size:16px;color:var(--brown);">₹${parseFloat(inv.grandTotal||0).toLocaleString('en-IN')}</div>${badge}</div>
+          <div class="sc-nm"><div class="n"><span>${esc(inv.custName)||'—'}</span>
             <span style="font-size:10px;font-weight:700;color:#fff;background:${col};padding:1px 7px;border-radius:8px;">${rel}</span>
             <button data-rphone="${ph}" data-rname="${esc(inv.custName||'')}" data-rcurrent="${rel}"
               style="font-size:10px;color:#888;background:none;border:none;padding:0;cursor:pointer;text-decoration:underline;"
-              onclick="showReligionOverride(this)">Change</button>
-          </div>
-          <div style="font-size:12px;color:#888;margin-top:2px;">${esc(inv.itemsSummary)||''}</div>
-          ${inv.channel?`<div style="font-size:12px;color:#888;margin-top:2px;">${chIcon[inv.channel]||''} ${esc(inv.channel)}</div>`:''}
+              onclick="showReligionOverride(this)">Change</button></div>${esc(inv.itemsSummary)||''}</div>
+          <div class="sc-sh">${vcShLines(inv,idx)}</div>
+          <div class="sc-act">
           <div class="ui-cardactions">
             <button class="btn btn-o btn-sm" onclick="viewInvoiceByIdx(${idx})">👁 View</button>
             <button class="btn btn-o btn-sm" onclick="openShareModal(salesFiltered[${idx}])">📤 Share</button>
@@ -7570,11 +7734,15 @@ function renderSales(){
             <button type="button" class="ui-morebtn" aria-label="More actions" title="More actions" data-shipped="${shipped?1:0}" data-mdel="${manualDelivered?1:0}" data-st="${esc(_invSt)}" onclick="uiInvMenu(${idx},this)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18" cy="12" r="1.3" fill="currentColor"/></svg></button>
           </div>
           ${vcDnBlock(inv)}${(()=>{const invCNs=creditNotes.filter(cn=>String(cn.refInvId)===String(inv.id));if(!invCNs.length)return'';return'<div style="margin-top:8px;border-top:1px solid #e8dcc8;padding-top:8px;">'+invCNs.map(cn=>'<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;"><div><span style="font-size:11px;font-weight:700;color:#c0392b;">'+cn.cnNo+'</span> <span style="font-size:11px;color:#888;">'+fmtDate(cn.cnDate)+' · '+esc(cn.reason)+'</span></div><div style="display:flex;align-items:center;gap:6px;"><span style="font-size:12px;font-weight:700;color:#c0392b;">−₹'+parseFloat(cn.creditAmount||0).toLocaleString('en-IN')+'</span><button class="btn btn-o btn-sm" style="padding:4px 8px;font-size:10px;min-height:0;" onclick="printCreditNote('+JSON.stringify(cn).replace(/"/g,'&quot;')+')">🖨️</button></div></div>').join('')+'</div>'})()}
+          </div>
         </div>
       </div>
     </div>`;
   }catch(e){_salesBad.push(String(inv.invNo||inv.id));return'';}}).join('');
+  const _f=document.activeElement,_typing=_f&&_f.id==='vsh-no'?[_f.selectionStart,_f.selectionEnd]:null; // a sync must not stop the typing
   el.innerHTML=_badNote()+_noDateNote()+_salesRows;
+  if(_typing){const n=document.getElementById('vsh-no');if(n){n.focus({preventScroll:true});try{n.setSelectionRange(_typing[0],_typing[1]);}catch(e){}}}
+  updateSelCount();
 
   // Credit notes are now rendered inside each invoice card
   const cnSection=document.getElementById('cn-section');
@@ -9445,6 +9613,47 @@ function debouncedRenderSales(){
   if(_salesSearchTimer)clearTimeout(_salesSearchTimer);
   _salesSearchTimer=setTimeout(function(){_salesSearchTimer=null;renderSales();},250);
 }
+// Tracking number just saved on this device: offer the WhatsApp message, then write the bill to the sheet.
+function _vcTrackSaved(inv,newTracking,oldTracking){
+  showConfirmModal(
+    '✅ Tracking saved',
+    'Send tracking details to '+esc(inv.custName)+' on WhatsApp?',
+    function(){
+      // Build and open WhatsApp URL directly here — must stay in the synchronous
+      // user-gesture call stack so browsers don't block window.open as a popup.
+      const ph=vcIntlDigits(inv.custWhatsapp||inv.custPhone||''); // v14.71.0: foreign numbers keep their code
+      if(!ph){toast('⚠️ No WhatsApp number on this invoice');return;}
+      const allNos=newTracking.split(',').map(function(t){return t.trim();}).filter(Boolean);
+      const oldNos=oldTracking.split(',').map(function(t){return t.trim();}).filter(Boolean);
+      const addedNos=allNos.filter(function(t){return t&&!oldNos.includes(t);});
+      let msg;
+      if(!oldTracking.trim()||oldNos.length===0){
+        // First time adding tracking — use full dispatch message
+        msg=buildTrackingMessage(allNos,inv.custName,inv.dispatchDate,inv.dispatchMethod,inv.courierOverride,vcTrackLink(inv));
+      }else{
+        // Additional packages added — use followup message
+        msg=buildFollowupTrackingMessage(addedNos,allNos,inv.custName,inv.dispatchMethod,inv.courierOverride,vcTrackLink(inv));
+      }
+      window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(msg),'_blank');
+      // Save to sheet after opening WhatsApp
+      showLoading('Saving to sheet…');
+      gsWriteConfirmed(SHEETS.invoices,flattenInvoice(inv)).then(function(ok){
+        hideLoading();
+        if(ok){toast('✅ Updated!');}
+        else toast('⚠️ Saved locally — sheet sync failed, will retry on next sync',5000);
+      });
+    },
+    function(){
+      // User clicked Cancel — save to sheet silently
+      showLoading('Saving to sheet…');
+      gsWriteConfirmed(SHEETS.invoices,flattenInvoice(inv)).then(function(ok){
+        hideLoading();
+        if(ok){toast('✅ Updated!');}
+        else toast('⚠️ Saved locally — sheet sync failed, will retry on next sync',5000);
+      });
+    }
+  );
+}
 async function saveInvoiceEdit(){
   const inv=invoices.find(i=>String(i.id)===editingInvId);if(!inv)return;
   const _locked=isBillLocked(inv),_before={...inv}; // v14.48.0
@@ -9507,44 +9716,7 @@ async function saveInvoiceEdit(){
 
   // If tracking was newly added or changed, show in-app prompt
   if(newTracking&&newTracking!==oldTracking){
-    showConfirmModal(
-      '✅ Tracking saved',
-      'Send tracking details to '+esc(inv.custName)+' on WhatsApp?',
-      function(){
-        // Build and open WhatsApp URL directly here — must stay in the synchronous
-        // user-gesture call stack so browsers don't block window.open as a popup.
-        const ph=vcIntlDigits(inv.custWhatsapp||inv.custPhone||''); // v14.71.0: foreign numbers keep their code
-        if(!ph){toast('⚠️ No WhatsApp number on this invoice');return;}
-        const allNos=newTracking.split(',').map(function(t){return t.trim();}).filter(Boolean);
-        const oldNos=oldTracking.split(',').map(function(t){return t.trim();}).filter(Boolean);
-        const addedNos=allNos.filter(function(t){return t&&!oldNos.includes(t);});
-        let msg;
-        if(!oldTracking.trim()||oldNos.length===0){
-          // First time adding tracking — use full dispatch message
-          msg=buildTrackingMessage(allNos,inv.custName,inv.dispatchDate,inv.dispatchMethod,inv.courierOverride,vcTrackLink(inv));
-        }else{
-          // Additional packages added — use followup message
-          msg=buildFollowupTrackingMessage(addedNos,allNos,inv.custName,inv.dispatchMethod,inv.courierOverride,vcTrackLink(inv));
-        }
-        window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(msg),'_blank');
-        // Save to sheet after opening WhatsApp
-        showLoading('Saving to sheet…');
-        gsWriteConfirmed(SHEETS.invoices,flattenInvoice(inv)).then(function(ok){
-          hideLoading();
-          if(ok){toast('✅ Updated!');}
-          else toast('⚠️ Saved locally — sheet sync failed, will retry on next sync',5000);
-        });
-      },
-      function(){
-        // User clicked Cancel — save to sheet silently
-        showLoading('Saving to sheet…');
-        gsWriteConfirmed(SHEETS.invoices,flattenInvoice(inv)).then(function(ok){
-          hideLoading();
-          if(ok){toast('✅ Updated!');}
-          else toast('⚠️ Saved locally — sheet sync failed, will retry on next sync',5000);
-        });
-      }
-    );
+    _vcTrackSaved(inv,newTracking,oldTracking);
     return;
   }
 
