@@ -3,10 +3,18 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.0.0
+APP: Vismaad Creations v15.1.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 22-Dec-2026 - v15.0.0: INDIA POST RESULTS SHEET: TARIFF, LATEST EVENT AND MORE. No Code.gs change (new Tracking columns are added by themselves). Upload index.html only.
+LAST_CHANGE: 22-Dec-2026 - v15.1.0: DROPSHIP REPORT: SHIPPING DUES KEPT APART FROM SUIT DUES. No Code.gs change. Upload index.html only.
+Why: the owner sometimes pays a supplier for the suit first and the shipping later, but there was only one paid mark for both.
+(AW1) Each DS line has two marks: suit (Unpaid/Paid/Upfront) and shipping (dsShipPaid, dsShipPaidDate). A line saved before this version that was Paid or Upfront starts with shipping paid (owner's choice).
+(AW2) FIXED: "Owed incl. shipping" added the shipping collected from the customer; it now adds the actual courier cost (India Post tariff). FIXED: a line of 2 pieces counted its shipping twice; a bill's shipping is now split by pieces and always adds up exactly.
+(AW3) Supplier cards: Suits due, Shipping due, Total due, each with what is paid. Bills with no tariff yet are counted in amber, never as ₹0.
+(AW4) New "Shipping dues" tab: Due / Paid / All, tick several, "Paid on" date, mark together, Excel. Mixed, cancelled and returned bills are labelled.
+(AW5) Paid marks now move invUpdatedAt, so another device cannot put the old mark back. Names on this page are escaped. Edit bill window has a "Shipping paid" tick.
+TESTS: test_ds_shipping_v801.js (16: unit, integration in a real browser with a fake sheet, phone and computer sizes, security).
+PREV_CHANGE: 22-Dec-2026 - v15.0.0: INDIA POST RESULTS SHEET: TARIFF, LATEST EVENT AND MORE. No Code.gs change (new Tracking columns are added by themselves). Upload index.html only.
 Why: the sheet now has Service Type, Booking Office, Latest Event, Latest Event On, Latest Location, Tariff and Booking Ref. The app looked for the old names (Booked At, Last Event), so booking office and latest event were not read at all.
 (AV1) _vcIpCols reads the new names and the old ones. Shown under each India Post parcel on the Tracking page: latest event, place, date and time (Indian time), booking office, destination, tariff, booking ref. Saved to the Tracking tab, so phones get them.
 (AV2) TARIFF (GST included, owner checked) always replaces "Actual shipping cost" on the bill. Two parcels are added; a parcel on two active bills is split; a bill with a parcel that has no tariff, or that went by another courier, is left alone. The green box lists each bill changed with old and new amount.
@@ -4506,6 +4514,11 @@ function nextDispatch(d){
   return dt.toISOString().split('T')[0];
 }
 function tryParse(v){try{return typeof v==='string'?JSON.parse(v):v;}catch{return v;}}
+function _dsShipMark(i){
+  const m=i.dsShipPaid,set=m===true||m==='true'||m===false||m==='false';
+  const paid=set?(m===true||m==='true'):!!(i.dsSupId&&(i.dsPaid||i.dsUpfront));
+  return{dsShipPaid:paid,dsShipPaidDate:paid?String((set?i.dsShipPaidDate:i.dsPaidDate)||''):''};
+}
 function expandItems(arr){
   // v14.76.0 SECURITY (Low): a blank or broken suit entry from the sheet (null, a number, text that is not a list)
   // used to throw here and stop the Dashboard and Sales screens from loading. Such entries are now skipped.
@@ -4523,6 +4536,8 @@ function expandItems(arr){
     dsPaid:i.dsPaid||false,
     dsPaidDate:i.dsPaidDate||'',
     dsUpfront:i.dsUpfront||false,
+    // v15.1.0: shipping has its own paid mark. A line saved before that has none: if its suit was Paid or Upfront, its shipping counts as paid too (owner's choice).
+    ..._dsShipMark(i),
     variantLabel:i.variantLabel?String(i.variantLabel):'', // v14.64.0: colour/design name kept on the bill line
     variantId:i.variantId||'', // v14.26.0: was stripped here — sync merge lost variant links, breaking variant stock restores cross-device
     spill:Array.isArray(i.spill)?i.spill:[], // v14.27.0: units taken from LINKED products — must survive the sheet round-trip or restores can't reverse the pool
@@ -6379,7 +6394,7 @@ function toggleDSItem(id){
   const it=items.find(i=>i.id===id);if(!it)return;
   if(it.dsSupId){
     // Clear DS
-    it.dsSupId='';it.dsSupName='';it.dsDate='';it.dsPaid=false;it.dsPaidDate='';it.dsUpfront=false;
+    it.dsSupId='';it.dsSupName='';it.dsDate='';it.dsPaid=false;it.dsPaidDate='';it.dsUpfront=false;it.dsShipPaid=false;it.dsShipPaidDate='';
   }else{
     // Enable DS — default date to invoice date
     it.dsSupId='__pending__';it.dsSupName='';
@@ -7600,7 +7615,7 @@ function _bulkDSRun(sel,supName,preBack){
         it.dsSupId=supId;
         it.dsSupName=supName;
         it.dsDate=inv.invDate||today(); // v14.35.0 B9: was UTC
-        it.dsPaid=false;it.dsPaidDate='';it.dsUpfront=false;
+        it.dsPaid=false;it.dsPaidDate='';it.dsUpfront=false;it.dsShipPaid=false;it.dsShipPaidDate='';
       });
       inv.itemsArr=arr;
       inv.invUpdatedAt=new Date().toISOString();
@@ -8289,10 +8304,13 @@ function renderEditDSItems(inv){
         </select>
         <input type="date" value="${dsDate}" onchange="updateEditDSItem('${inv.id}',${idx},'dsDate',this.value)" style="padding:7px 8px;border-radius:6px;border:1px solid #ddd;font-size:12px;flex:1;min-width:110px;"/>
         <label style="display:flex;align-items:center;gap:5px;font-size:12px;color:#888;white-space:nowrap;">
-          <input type="checkbox" ${it.dsPaid||it.dsUpfront?'checked':''} onchange="updateEditDSItem('${inv.id}',${idx},'dsPaid',this.checked)" style="accent-color:#27ae60;"/> Paid
+          <input type="checkbox" ${it.dsPaid||it.dsUpfront?'checked':''} onchange="updateEditDSItem('${inv.id}',${idx},'dsPaid',this.checked)" style="accent-color:#27ae60;"/> Suit paid
         </label>
         <label style="display:flex;align-items:center;gap:5px;font-size:12px;color:#888;white-space:nowrap;">
           <input type="checkbox" ${it.dsUpfront?'checked':''} onchange="updateEditDSItem('${inv.id}',${idx},'dsUpfront',this.checked)" style="accent-color:#2980b9;"/> Upfront
+        </label>
+        <label style="display:flex;align-items:center;gap:5px;font-size:12px;color:#888;white-space:nowrap;">
+          <input type="checkbox" ${it.dsShipPaid?'checked':''} onchange="updateEditDSItem('${inv.id}',${idx},'dsShipPaid',this.checked)" style="accent-color:#27ae60;"/> Shipping paid
         </label>
       </div>`:''}
     </div>`;
@@ -8390,6 +8408,7 @@ function toggleEditDSItem(invId,itemIdx,checked,_ans){
     it.dsDate=inv.invDate||today();
     it.dsPaid=false;
     it.dsUpfront=false;
+    it.dsShipPaid=false;it.dsShipPaidDate='';
   }else if(!checked&&wasDS){
     it.dsSupId='';
     it.dsSupName='';
@@ -8397,11 +8416,12 @@ function toggleEditDSItem(invId,itemIdx,checked,_ans){
     it.dsPaid=false;
     it.dsPaidDate='';
     it.dsUpfront=false;
+    it.dsShipPaid=false;it.dsShipPaidDate='';
     if(!_noMove)_touched=_flipItemDS(inv,it,false);  // DS → non-DS: deduct from our stock, record fresh spill
   }else{
     // no genuine state change — keep the fields consistent, move no stock
     if(checked){it.dsSupId=it.dsSupId||'__pending__';it.dsDate=it.dsDate||inv.invDate||today();}
-    else{it.dsSupId='';it.dsSupName='';it.dsDate='';it.dsPaid=false;it.dsPaidDate='';it.dsUpfront=false;}
+    else{it.dsSupId='';it.dsSupName='';it.dsDate='';it.dsPaid=false;it.dsPaidDate='';it.dsUpfront=false;it.dsShipPaid=false;it.dsShipPaidDate='';}
   }
   inv.itemsArr=arr;
   inv.invUpdatedAt=new Date().toISOString();
@@ -8422,6 +8442,8 @@ function updateEditDSItem(invId,itemIdx,field,val,optText){
     arr[itemIdx].dsSupId=val;
     const sup=suppliers.find(s=>String(s.id)===String(val));
     arr[itemIdx].dsSupName=sup?sup.name:(optText&&optText!=='— Select Supplier —'?optText:'');
+  }else if(field==='dsShipPaid'){ // v15.1.0
+    arr[itemIdx].dsShipPaid=!!val;arr[itemIdx].dsShipPaidDate=val?today():'';
   }else if(field==='dsPaid'||field==='dsUpfront'){
     arr[itemIdx][field]=val;
     if(field==='dsPaid'&&val)arr[itemIdx].dsPaidDate=today();
@@ -16698,6 +16720,7 @@ function setSupTab(supId, tab) {
 // ═══════════════════════════════════════════
 
 let _dsDateFrom='',_dsDateTo='',_dsSupFilter='all',_dsShipToggle=false,_dsSelectMode=false,_dsSelected=new Set();
+let _dsTab='art',_dsdShow='due',_dsdSel=new Set(),_dsdDate=''; // v15.1.0: Shipping dues list
 
 function buildDSReportPage(){
   return `<div id="ds-report-content">
@@ -16705,227 +16728,310 @@ function buildDSReportPage(){
   </div>`;
 }
 
-function renderDSReport(){
-  const el=document.getElementById('ds-report-content');
-  if(!el)return;
-  // Collect all DS article rows across all invoices
+// ── v15.1.0: one place works out every dropship figure (cards, table, Shipping dues list, both Excel files) ──
+// Splits an amount over bill lines by number of pieces, in paise, so the parts always add up to the exact amount.
+function _dsSplit(amount,qtys){
+  const n=parseFloat(amount),paise=isFinite(n)&&n>0?Math.round(n*100):0;
+  const total=qtys.reduce((a,b)=>a+b,0);let used=0,seen=0;
+  return qtys.map(q=>{seen+=q;const upTo=total?Math.round(paise*seen/total):0,part=upTo-used;used=upTo;return part/100;});
+}
+const _dsLineOk=it=>!!(it.dsSupId&&it.dsSupId!=='__pending__');
+// All dropship lines inside the date and supplier filters (allFilters=false: every line, for the supplier drop-down)
+function _dsRows(allFilters){
   const rows=[];
   invoices.forEach(inv=>{
     const arr=expandItems(inv.itemsArr);
-    const totalArticles=arr.length||1;
-    const shipCollected=parseFloat(inv.shipping)||0;
-    const shipCourier=parseFloat(inv.shippingCost)||0;
-    const perArticleCollected=parseFloat((shipCollected/totalArticles).toFixed(2));
-    const perArticleCourier=shipCourier>0?parseFloat((shipCourier/totalArticles).toFixed(2)):null;
+    if(!arr.some(_dsLineOk))return;
+    const qtys=arr.map(it=>Math.max(1,parseInt(it.qty)||1));
+    const paid=parseFloat(inv.shippingCost)||0;
+    const coll=_dsSplit(inv.shipping,qtys),cost=_dsSplit(paid,qtys);
+    const track=String(inv.tracking||'').trim();
+    const byHand=['walkin','hand'].includes(String(inv.dispatchMethod||''))||inv.channel==='walkin';
+    const shipState=paid>0?'known':byHand?'none':track?'waiting':'unposted';
+    const mixed=arr.some(it=>!_dsLineOk(it)||it.dsSupId!==arr.find(_dsLineOk).dsSupId);
     arr.forEach((it,idx)=>{
-      if(!it.dsSupId||it.dsSupId==='__pending__')return;
-      rows.push({
-        inv,idx,
-        desc:it.desc,prodNo:it.prodNo,
-        dsSupId:it.dsSupId,dsSupName:it.dsSupName,dsDate:it.dsDate||inv.invDate,
+      if(!_dsLineOk(it))return;
+      const dsDate=it.dsDate||inv.invDate,day=String(dsDate||'').slice(0,10);
+      if(allFilters!==false){
+        if(_dsDateFrom&&day<_dsDateFrom)return;
+        if(_dsDateTo&&day>_dsDateTo)return;
+        if(_dsSupFilter!=='all'&&String(it.dsSupId)!==_dsSupFilter)return;
+      }
+      const qty=qtys[idx],costPrice=parseFloat(it.costPrice)||0;
+      rows.push({inv,idx,desc:it.desc,prodNo:it.prodNo,dsSupId:String(it.dsSupId),dsSupName:String(it.dsSupName||''),dsDate,
         dsPaid:it.dsPaid||false,dsPaidDate:it.dsPaidDate||'',dsUpfront:it.dsUpfront||false,
-        unitPrice:parseFloat(it.unitPrice)||0,
-        qty:parseInt(it.qty)||1,
-        costPrice:parseFloat(it.costPrice)||0,
-        hasCost:!!(parseFloat(it.costPrice)||0),
-        perArticleCollected,perArticleCourier,
-        totalArticles,
-      });
+        shipPaid:it.dsShipPaid,shipPaidDate:it.dsShipPaidDate,
+        qty,hasCost:!!costPrice,suitCost:costPrice*qty,saleAmt:(parseFloat(it.unitPrice)||0)*qty,
+        shipCollected:coll[idx],shipOwed:paid>0?cost[idx]:null,shipState,mixed,status:invStatusOf(inv)});
     });
   });
-
-  // Apply date filter
-  const from=_dsDateFrom;const to=_dsDateTo;
-  const filtered=rows.filter(r=>{
-    if(from&&(r.dsDate||'').slice(0,10)<from)return false;
-    if(to&&(r.dsDate||'').slice(0,10)>to)return false;
-    if(_dsSupFilter!=='all'&&r.dsSupId!==_dsSupFilter)return false;
-    return true;
-  });
-
-  // Supplier options
-  const supIds=[...new Set(rows.map(r=>r.dsSupId))];
-  const supOpts='<option value="all">All Suppliers</option>'+supIds.map(id=>{
-    const r=rows.find(x=>x.dsSupId===id);
-    return `<option value="${id}" ${id===_dsSupFilter?'selected':''}>${r?r.dsSupName||id:id}</option>`;
-  }).join('');
-
-  // Summary per supplier
-  const bySup={};
-  filtered.forEach(r=>{
-    if(!bySup[r.dsSupId])bySup[r.dsSupId]={name:r.dsSupName,articles:0,saleTotal:0,shipCollected:0,shipCourier:0,owedBase:0,owedWithShip:0,paid:0,paidWithShip:0,unpaid:0,unpaidWithShip:0,missingCost:0,shortfall:0};
-    const b=bySup[r.dsSupId];
-    const saleAmt=r.unitPrice*r.qty;
-    const shipC=r.perArticleCollected*r.qty;
-    const courierC=r.perArticleCourier!==null?r.perArticleCourier*r.qty:0;
-    b.articles+=r.qty;
-    b.saleTotal+=saleAmt;
-    b.shipCollected+=shipC;
-    if(r.perArticleCourier!==null)b.shipCourier+=courierC;
-    if(r.hasCost){
-      b.owedBase+=r.costPrice*r.qty;
-      b.owedWithShip+=(r.costPrice*r.qty)+shipC;
-      if(r.dsPaid||r.dsUpfront){b.paid+=r.costPrice*r.qty;b.paidWithShip+=(r.costPrice*r.qty)+shipC;}
-      else{b.unpaid+=r.costPrice*r.qty;b.unpaidWithShip+=(r.costPrice*r.qty)+shipC;}
-      const sf=courierC-shipC;
-      if(sf>0)b.shortfall+=sf;
-    }else{
-      b.missingCost+=r.qty;
+  return rows;
+}
+// Per supplier. Suits and shipping are counted apart: a line without a cost price still has its shipping counted.
+function _dsTotals(rows){
+  const by=Object.create(null),waiting=Object.create(null);
+  rows.forEach(r=>{
+    const b=by[r.dsSupId]=by[r.dsSupId]||{name:r.dsSupName,articles:0,saleTotal:0,shipCollected:0,suitDue:0,suitPaid:0,shipDue:0,shipPaid:0,missingCost:0,shortfall:0,waiting:0};
+    b.articles+=r.qty;b.saleTotal+=r.saleAmt;b.shipCollected+=r.shipCollected;
+    if(r.hasCost){if(r.dsPaid||r.dsUpfront)b.suitPaid+=r.suitCost;else b.suitDue+=r.suitCost;}
+    else b.missingCost+=r.qty;
+    if(r.shipOwed!==null){
+      if(r.shipPaid)b.shipPaid+=r.shipOwed;else b.shipDue+=r.shipOwed;
+      b.shortfall+=Math.max(0,r.shipOwed-r.shipCollected);
+    }else if(r.shipState==='waiting'&&!r.shipPaid){
+      const k=r.dsSupId+'|'+r.inv.id;if(!waiting[k]){waiting[k]=1;b.waiting++;}
     }
   });
+  return by;
+}
+// One entry per bill and supplier, for the Shipping dues list
+function _dsDueGroups(rows){
+  const m=new Map();
+  rows.forEach(r=>{
+    const key=r.inv.id+'|'+r.dsSupId;
+    let g=m.get(key);
+    if(!g){g={key,inv:r.inv,supId:r.dsSupId,sup:r.dsSupName||r.dsSupId,date:r.dsDate,state:r.shipState,mixed:r.mixed,status:r.status,idxs:[],total:0,due:0,anyPaid:false,anyDue:false,paidDate:''};m.set(key,g);}
+    g.idxs.push(r.idx);g.total+=r.shipOwed||0;
+    if(r.shipPaid){g.anyPaid=true;if(r.shipPaidDate>g.paidDate)g.paidDate=r.shipPaidDate;}
+    else{g.anyDue=true;g.due+=r.shipOwed||0;}
+  });
+  const out=[...m.values()].filter(g=>g.state!=='none');
+  out.forEach(g=>{g.total=Math.round(g.total*100)/100;g.due=Math.round(g.due*100)/100;});
+  return out.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+}
+function _dsStatusText(g){
+  if(!g.anyDue)return'Paid';
+  if(g.state==='waiting')return'Waiting for tariff';
+  if(g.state==='unposted')return'Not posted yet';
+  return g.anyPaid?'Part paid':'Due';
+}
+// Saves changed bills. invUpdatedAt moves so that other devices take the new mark instead of putting the old one back.
+function _dsSaveInvs(list){
+  if(!list.length)return;
+  const now=new Date().toISOString();
+  list.forEach(inv=>{inv.invUpdatedAt=now;});
+  save();
+  let warned=false;
+  list.forEach(inv=>gsWriteConfirmed(SHEETS.invoices,flattenInvoice(inv)).then(ok=>{if(!ok&&!warned){warned=true;toast('⚠️ Saved locally — sheet sync failed');}}));
+}
+function _dsSetShip(inv,idxs,paid,date){
+  const arr=expandItems(inv.itemsArr);let hit=false;
+  idxs.forEach(i=>{const it=arr[i];if(!it||it.dsShipPaid===paid)return;it.dsShipPaid=paid;it.dsShipPaidDate=paid?(date||today()):'';hit=true;});
+  if(hit)inv.itemsArr=arr;
+  return hit;
+}
+function cycleDSShip(invId,itemIdx){
+  const inv=invoices.find(i=>String(i.id)===String(invId));if(!inv)return;
+  const it=expandItems(inv.itemsArr)[itemIdx];if(!it)return;
+  if(_dsSetShip(inv,[itemIdx],!it.dsShipPaid))_dsSaveInvs([inv]);
+  renderDSReport();
+}
+function _dsdList(){
+  return _dsDueGroups(_dsRows()).filter(g=>_dsdShow==='all'||(_dsdShow==='paid'?!g.anyDue:g.anyDue));
+}
+function _dsdPick(key,on){if(on)_dsdSel.add(key);else _dsdSel.delete(key);renderDSReport();}
+function _dsdAll(){
+  const can=_dsdList().filter(g=>g.anyDue&&g.state==='known');
+  const every=can.length&&can.every(g=>_dsdSel.has(g.key));
+  _dsdSel=new Set(every?[]:can.map(g=>g.key));renderDSReport();
+}
+function _dsdToggle(key){
+  const g=_dsDueGroups(_dsRows()).find(x=>x.key===key);if(!g)return;
+  if(_dsSetShip(g.inv,g.idxs,g.anyDue,_dsdDate))_dsSaveInvs([g.inv]);
+  _dsdSel.delete(key);
+  toast(g.anyDue?'✓ Shipping marked paid':'Shipping marked due');
+  renderDSReport();
+}
+function _dsdMarkPaid(){
+  const list=_dsdList().filter(g=>_dsdSel.has(g.key)&&g.anyDue);if(!list.length)return;
+  const changed=new Set();let sum=0;
+  list.forEach(g=>{sum+=g.due;if(_dsSetShip(g.inv,g.idxs,true,_dsdDate))changed.add(g.inv);});
+  _dsSaveInvs([...changed]);
+  _dsdSel.clear();
+  toast('✓ Shipping marked paid on '+list.length+' bill'+(list.length===1?'':'s')+' · '+_dsMoney(sum));
+  renderDSReport();
+}
+function _dsMoney(v){return'₹'+(parseFloat(v)||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function _dsFilter(){_dsdSel.clear();_dsSelected.clear();renderDSReport();}
+function _dsSetTab(t){_dsTab=t;_dsdSel.clear();_dsSelectMode=false;_dsSelected.clear();renderDSReport();}
 
-  const f=v=>'₹'+parseFloat(v).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+function _dsDuesHtml(){
+  const f=_dsMoney,list=_dsdList(),picked=list.filter(g=>_dsdSel.has(g.key)&&g.anyDue);
+  const pill=(bg,c,t)=>`<span style="background:${bg};color:${c};border-radius:4px;padding:2px 7px;font-size:11px;font-weight:600;white-space:nowrap;">${t}</span>`;
+  const sums=[...new Set(list.map(g=>g.supId))].map(id=>({id,rows:list.filter(g=>g.supId===id)}));
+  const show=[['due','Due'],['paid','Paid'],['all','All']].map(([k,t])=>`<button type="button" id="dsd-show-${k}" aria-pressed="${_dsdShow===k}" onclick="_dsdShow='${k}';_dsdSel.clear();renderDSReport()" class="btn ${_dsdShow===k?'btn-p':'btn-o'} btn-sm">${t}</button>`).join('');
+  const row=g=>{
+    const st=_dsStatusText(g),k=esc(g.key),jk=_jsq(g.key);
+    const badge=st==='Paid'?pill('#d1fae5','#065f46','✓ Paid'+(g.paidDate?' '+esc(fmtDate(g.paidDate)):'')):st==='Waiting for tariff'?pill('#fef3c7','#92400e',st):st==='Not posted yet'?pill('#f3f4f6','#4b5563',st):pill('#fee2e2','#991b1b',st);
+    const amt=g.state==='known'?`<strong style="font-size:15px;">${f(g.anyDue?g.due:g.total)}</strong>${g.anyDue&&g.anyPaid?`<div style="font-size:11px;color:#666;">of ${f(g.total)}</div>`:''}`:'';
+    return `<div data-dsd-row="${k}" style="display:flex;gap:10px;align-items:flex-start;border-top:1px solid #f0e8da;padding:10px 2px;">
+      ${g.anyDue&&g.state==='known'?`<input type="checkbox" data-dsd-tick="${k}" aria-label="Select ${esc(g.inv.invNo||g.inv.id)}" ${_dsdSel.has(g.key)?'checked':''} onchange="_dsdPick('${jk}',this.checked)" style="accent-color:#e67e22;width:22px;height:22px;flex:none;margin:0;"/>`:`<input type="checkbox" data-dsd-tick="${k}" disabled aria-label="Cannot select" style="width:22px;height:22px;flex:none;margin:0;opacity:.35;"/>`}
+      <div style="flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px;">
+        <div><strong>${esc(g.inv.invNo||g.inv.id)}</strong> <span style="color:#666;">${esc(fmtDate(g.date))}</span></div>
+        <div>${esc(g.inv.custName||'—')}</div>
+        <div style="color:#666;font-size:12px;">${esc(g.inv.tracking||'No tracking number')}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:4px;">${badge}${g.mixed?pill('#ffedd5','#9a3412','Mixed bill: split by pieces, please check'):''}${g.status!=='Active'?pill('#fee2e2','#991b1b',esc(g.status)+' bill'):''}</div>
+      </div>
+      <div style="text-align:right;flex:none;">${amt}<div style="margin-top:4px;"><button type="button" data-dsd-toggle onclick="_dsdToggle('${jk}')" class="btn btn-o btn-sm" style="white-space:nowrap;">${g.anyDue?'Mark paid':'Mark due'}</button></div></div>
+    </div>`;
+  };
+  return `<div class="card" style="margin-bottom:12px;">
+    <div class="card-title">🚚 Shipping dues</div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;">
+      ${show}
+      <button type="button" id="dsd-xlsx" onclick="exportDSShipping()" class="btn btn-o btn-sm">⬇️ Excel</button>
+      <div class="fg" style="margin:0;"><label for="dsd-paid-on" style="font-size:11px;">Paid on</label>
+        <input type="date" id="dsd-paid-on" value="${esc(_dsdDate||today())}" onchange="_dsdDate=this.value" style="padding:8px 10px;border-radius:8px;border:1.5px solid var(--border);font-size:13px;"/></div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px;">
+      ${list.some(g=>g.anyDue&&g.state==='known')?'<button type="button" id="dsd-all" onclick="_dsdAll()" class="btn btn-o btn-sm">☑ Select all with a tariff</button>':''}
+      ${picked.length?`<button type="button" id="dsd-mark" onclick="_dsdMarkPaid()" class="btn btn-p btn-sm">✓ Mark ${picked.length} paid · ${f(picked.reduce((a,g)=>a+g.due,0))}</button>`:''}
+    </div>
+    ${sums.length?sums.map(s=>`<div style="margin-top:12px;">
+      <div style="display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:700;color:#b45309;padding-bottom:6px;"><span style="min-width:0;overflow-wrap:anywhere;">🏭 ${esc(s.rows[0].sup)}</span><span style="white-space:nowrap;">${_dsdShow==='paid'?'Paid '+f(s.rows.reduce((a,g)=>a+g.total,0)):'Due '+f(s.rows.reduce((a,g)=>a+g.due,0))}</span></div>
+      ${s.rows.map(row).join('')}
+    </div>`).join(''):`<div style="text-align:center;color:#666;padding:20px;">${_dsdShow==='due'?'No shipping due for the selected filters':'Nothing here for the selected filters'}</div>`}
+  </div>`;
+}
+
+function renderDSReport(){
+  const el=document.getElementById('ds-report-content');
+  if(!el)return;
+  const filtered=_dsRows(),f=_dsMoney;
+
+  // Supplier options
+  const supNames=new Map();_dsRows(false).forEach(r=>{if(!supNames.has(r.dsSupId))supNames.set(r.dsSupId,r.dsSupName||r.dsSupId);});
+  const supOpts='<option value="all">All Suppliers</option>'+[...supNames].map(([id,n])=>
+    `<option value="${esc(id)}" ${id===_dsSupFilter?'selected':''}>${esc(n)}</option>`).join('');
+
   const shLabel=_dsShipToggle?'incl. shipping':'excl. shipping';
 
-  // Summary cards
+  // Summary cards: suits and shipping apart, then together
+  const bySup=_dsTotals(filtered);
   let summaryHtml='';
-  Object.entries(bySup).forEach(([sid,b])=>{
-    const owedShow=_dsShipToggle?b.owedWithShip:b.owedBase;
-    const unpaidShow=_dsShipToggle?b.unpaidWithShip:b.unpaid;
-    const paidShow=_dsShipToggle?b.paidWithShip:b.paid;
-    summaryHtml+=`<div style="background:#fff8ee;border:1.5px solid #ffe0b2;border-radius:10px;padding:12px 14px;margin-bottom:10px;">
-      <div style="font-size:14px;font-weight:700;color:#e67e22;margin-bottom:8px;">🏭 ${b.name||sid}</div>
+  Object.keys(bySup).forEach(sid=>{
+    const b=bySup[sid];
+    const box=(t,due,paid)=>`<div style="background:#fff;border-radius:8px;padding:8px 10px;"><div style="color:#666;font-size:12px;">${t}</div><strong style="font-size:16px;color:${due>0.004?'#c0392b':'#1e7e45'};">${f(due)}</strong><div style="font-size:12px;color:#1e7e45;">Paid ${f(paid)}</div></div>`;
+    summaryHtml+=`<div data-ds-sup="${esc(sid)}" style="background:#fff8ee;border:1.5px solid #ffe0b2;border-radius:10px;padding:12px 14px;margin-bottom:10px;">
+      <div style="font-size:14px;font-weight:700;color:#b45309;margin-bottom:8px;overflow-wrap:anywhere;">🏭 ${esc(b.name||sid)}</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin-bottom:8px;">
+        ${box('Suits due',b.suitDue,b.suitPaid)}${box('Shipping due',b.shipDue,b.shipPaid)}${box('Total due',b.suitDue+b.shipDue,b.suitPaid+b.shipPaid)}
+      </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;font-size:13px;">
-        <div>Articles: <strong>${b.articles}</strong></div>
+        ${_dsTab==='dues'?'':`<div>Articles: <strong>${b.articles}</strong></div>
         <div>Total Sale: <strong>${f(b.saleTotal)}</strong></div>
         <div>Ship Collected: <strong>${f(b.shipCollected)}</strong></div>
-        <div>Courier Cost: <strong>${b.shipCourier>0?f(b.shipCourier):'<span style="color:#aaa;">not entered</span>'}</strong></div>
-        <div>Total Owed (${shLabel}): <strong style="color:#c0392b;">${b.missingCost&&!b.articles-b.missingCost?'—':f(owedShow)}</strong></div>
-        <div>Still to Pay: <strong style="color:#c0392b;">${f(unpaidShow)}</strong></div>
-        <div>Already Paid: <strong style="color:#27ae60;">${f(paidShow)}</strong></div>
-        ${b.shortfall>0?`<div style="grid-column:1/-1;background:#fde8e8;border-radius:6px;padding:6px 8px;color:#c0392b;font-weight:600;">⚠️ Shipping shortfall: ${f(b.shortfall)} (courier cost > collected)</div>`:''}
-        ${b.missingCost>0?`<div style="grid-column:1/-1;color:#e67e22;">⚠️ ${b.missingCost} article(s) missing cost price — excluded from owed totals</div>`:''}
+        <div>Courier Cost: <strong>${b.shipDue+b.shipPaid>0?f(b.shipDue+b.shipPaid):'<span style="color:#777;">not entered</span>'}</strong></div>`}
+        ${b.waiting?`<div style="grid-column:1/-1;background:#fef3c7;border-radius:6px;padding:6px 8px;color:#92400e;font-weight:600;">${b.waiting} bill${b.waiting===1?'':'s'} waiting for tariff, not in Shipping due yet</div>`:''}
+        ${b.shortfall>0.004&&_dsTab!=='dues'?`<div style="grid-column:1/-1;background:#fde8e8;border-radius:6px;padding:6px 8px;color:#c0392b;font-weight:600;">⚠️ Shipping shortfall: ${f(b.shortfall)} (courier cost > collected)</div>`:''}
+        ${b.missingCost>0&&_dsTab!=='dues'?`<div style="grid-column:1/-1;color:#b45309;">⚠️ ${b.missingCost} article(s) missing cost price — excluded from Suits due</div>`:''}
       </div>
     </div>`;
   });
 
   // Courier breakdown
-  const courierBreakdown={};
+  const courierBreakdown=Object.create(null);
   filtered.forEach(r=>{
     if(!r.inv.tracking)return;
-    const courier=detectCourier(r.inv.tracking.split(',')[0]?.trim()||'')||((r.inv.courierOverride||{})[String(r.inv.tracking.split(',')[0]||'').trim().toUpperCase()])||r.inv.dispatchMethod||'Unknown';
+    const nos=String(r.inv.tracking).split(',').map(t=>t.trim());
+    const courier=detectCourier(nos[0]||'')||((r.inv.courierOverride||{})[String(nos[0]||'').toUpperCase()])||r.inv.dispatchMethod||'Unknown';
     const key=r.dsSupName+'||'+courier;
-    if(!courierBreakdown[key])courierBreakdown[key]={sup:r.dsSupName,courier,articles:0,trackingNos:[]};
-    courierBreakdown[key].articles+=r.qty;
-    r.inv.tracking.split(',').forEach(t=>{t=t.trim();if(t&&!courierBreakdown[key].trackingNos.includes(t))courierBreakdown[key].trackingNos.push(t);});
+    const cb=courierBreakdown[key]=courierBreakdown[key]||{sup:r.dsSupName,courier,articles:0,trackingNos:[],mixed:false};
+    cb.articles+=r.qty;if(r.mixed)cb.mixed=true;
+    nos.forEach(t=>{if(t&&!cb.trackingNos.includes(t))cb.trackingNos.push(t);});
   });
   let courierHtml='';
   Object.values(courierBreakdown).forEach(cb=>{
-    const isMixed=(filtered.filter(r=>r.inv.tracking&&r.dsSupName===cb.sup).some(r=>{
-      const arr2=expandItems(r.inv.itemsArr);
-      return arr2.some(it=>!it.dsSupId||it.dsSupId==='__pending__');
-    }));
     courierHtml+=`<div style="background:#f0f7ff;border:1px solid #c8dff5;border-radius:8px;padding:10px 12px;margin-bottom:8px;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px;">
-        <div style="font-size:13px;font-weight:600;">${cb.sup} — ${getCourierInfo(cb.courier).name||cb.courier} <span style="font-weight:400;color:#888;">(${cb.articles} article${cb.articles!==1?'s':''})</span></div>
-        ${isMixed?'<span style="font-size:11px;color:#e67e22;font-weight:600;">⚠️ mixed invoice</span>':''}
+        <div style="font-size:13px;font-weight:600;min-width:0;overflow-wrap:anywhere;">${esc(cb.sup)} — ${esc(getCourierInfo(cb.courier).name||cb.courier)} <span style="font-weight:400;color:#666;">(${cb.articles} article${cb.articles!==1?'s':''})</span></div>
+        ${cb.mixed?'<span style="font-size:11px;color:#b45309;font-weight:600;">⚠️ mixed invoice</span>':''}
         <button class="btn btn-o btn-sm" onclick="exportDSTracking(${esc(JSON.stringify(cb.trackingNos))},${esc(JSON.stringify(cb.sup+'-'+cb.courier))})" style="padding:5px 10px;font-size:12px;">📋 Copy Tracking IDs</button>
       </div>
-      <div style="font-size:11px;color:#888;word-break:break-all;">${esc(cb.trackingNos.join(', ')||'—')}</div>
+      <div style="font-size:11px;color:#666;word-break:break-all;">${esc(cb.trackingNos.join(', ')||'—')}</div>
     </div>`;
   });
 
   // Detail rows
-  const detailRows=filtered.map((r,i)=>{
-    const key=r.inv.id+'_'+r.idx;
-    const isSelected=_dsSelected.has(key);
-    const saleAmt=r.unitPrice*r.qty;
-    const shipC=r.perArticleCollected*r.qty;
-    const courierC=r.perArticleCourier!==null?r.perArticleCourier*r.qty:null;
-    const owedBase=r.hasCost?r.costPrice*r.qty:null;
-    const owedWithShip=r.hasCost?((r.costPrice*r.qty)+shipC):null;
-    const owedShow=_dsShipToggle?owedWithShip:owedBase;
-    const profitExcl=r.hasCost&&courierC!==null?(saleAmt-r.costPrice*r.qty-Math.max(0,courierC-shipC)):null;
-    const profitIncl=r.hasCost&&courierC!==null?((saleAmt+shipC)-r.costPrice*r.qty-courierC):null;
-    const profitShow=_dsShipToggle?profitIncl:profitExcl;
-    const statusBadge=r.dsUpfront
-      ?'<span style="background:#dbeafe;color:#1d4ed8;border-radius:4px;padding:2px 6px;font-size:11px;font-weight:600;">Upfront</span>'
-      :r.dsPaid
-        ?'<span style="background:#d1fae5;color:#065f46;border-radius:4px;padding:2px 6px;font-size:11px;font-weight:600;">✓ Paid</span>'
-        :'<span style="background:#fee2e2;color:#991b1b;border-radius:4px;padding:2px 6px;font-size:11px;font-weight:600;">Unpaid</span>';
-    const shortfall=courierC!==null&&courierC>shipC?courierC-shipC:0;
+  const badge=(bg,c,t)=>`<span style="background:${bg};color:${c};border-radius:4px;padding:2px 6px;font-size:11px;font-weight:600;white-space:nowrap;">${t}</span>`;
+  const td=(h,x)=>`<td style="padding:8px 6px;font-size:12px;${x||''}">${h}</td>`;
+  const R='text-align:right;white-space:nowrap;',dash='<span style="color:#777;">—</span>';
+  const btn='background:none;border:1px solid #ccc;border-radius:6px;padding:5px 9px;font-size:12px;cursor:pointer;margin-left:4px;';
+  const detailRows=filtered.map(r=>{
+    const key=r.inv.id+'_'+r.idx,isSelected=_dsSelected.has(key),jid=_jsq(r.inv.id);
+    const c=r.shipOwed,known=r.hasCost&&c!==null;
+    const owedShow=r.hasCost?r.suitCost+(_dsShipToggle?(c||0):0):null;
+    const profitShow=!known?null:_dsShipToggle?r.saleAmt+r.shipCollected-r.suitCost-c:r.saleAmt-r.suitCost-Math.max(0,c-r.shipCollected);
+    const shortfall=c!==null?Math.max(0,c-r.shipCollected):0;
+    const suitB=r.dsUpfront?badge('#dbeafe','#1d4ed8','Upfront'):r.dsPaid?badge('#d1fae5','#065f46','✓ Paid'):badge('#fee2e2','#991b1b','Unpaid');
+    const shipB=r.shipPaid?badge('#d1fae5','#065f46','✓ Paid'):r.shipState==='waiting'?badge('#fef3c7','#92400e','Waiting for tariff'):r.shipState==='unposted'?badge('#f3f4f6','#4b5563','Not posted yet'):r.shipState==='none'?badge('#f3f4f6','#4b5563','No courier'):badge('#fee2e2','#991b1b','Due');
     return `<tr style="border-bottom:1px solid #f0e8da;${isSelected?'background:#fff8ee;':''}">
       ${_dsSelectMode?`<td style="padding:8px 6px;"><input type="checkbox" ${isSelected?'checked':''} onchange="toggleDSSelect('${_jsq(key)}',this.checked)" style="accent-color:#e67e22;width:16px;height:16px;"/></td>`:''}
-      <td style="padding:8px 6px;font-size:12px;font-weight:600;color:var(--brown);white-space:nowrap;">${r.inv.invNo||r.inv.id}</td>
-      <td style="padding:8px 6px;font-size:12px;white-space:nowrap;">${fmtDate(r.dsDate)}</td>
-      <td style="padding:8px 6px;font-size:12px;">${esc(r.inv.custName||'—')}</td>
-      <td style="padding:8px 6px;font-size:12px;">${r.prodNo?'#'+r.prodNo+' ':''}<span style="color:#888;">${esc(r.desc)}</span></td>
-      <td style="padding:8px 6px;font-size:12px;font-weight:600;">${r.dsSupName}</td>
-      <td style="padding:8px 6px;font-size:12px;text-align:right;">${r.hasCost?f(r.costPrice*r.qty):'<span style="color:#e67e22;font-weight:600;">⚠️</span>'}</td>
-      <td style="padding:8px 6px;font-size:12px;text-align:right;">${f(saleAmt)}</td>
-      <td style="padding:8px 6px;font-size:12px;text-align:right;">${f(shipC)}</td>
-      <td style="padding:8px 6px;font-size:12px;text-align:right;">${courierC!==null?f(courierC):'<span style="color:#aaa;">—</span>'}</td>
-      <td style="padding:8px 6px;font-size:12px;text-align:right;">${shortfall>0?`<span style="color:#c0392b;font-weight:600;">${f(shortfall)}</span>`:'—'}</td>
-      <td style="padding:8px 6px;font-size:12px;text-align:right;">${owedShow!==null?f(owedShow):'<span style="color:#aaa;">—</span>'}</td>
-      <td style="padding:8px 6px;font-size:12px;text-align:right;">${profitShow!==null?`<span style="color:${profitShow>=0?'#27ae60':'#c0392b'};font-weight:600;">${f(profitShow)}</span>`:'<span style="color:#aaa;">—</span>'}</td>
-      <td style="padding:8px 6px;font-size:12px;">${statusBadge}</td>
-      <td style="padding:8px 4px;">
-        <button onclick="cycleDSPaid('${r.inv.id}',${r.idx})" style="background:none;border:1px solid #ddd;border-radius:6px;padding:3px 7px;font-size:11px;cursor:pointer;" title="Toggle paid status">${r.dsUpfront?'↩':'✓'}</button>
-      </td>
+      ${td(esc(r.inv.invNo||r.inv.id)+(r.status!=='Active'?'<div style="color:#991b1b;font-size:11px;">'+esc(r.status)+'</div>':''),'font-weight:600;color:var(--brown);white-space:nowrap;')}
+      ${td(esc(fmtDate(r.dsDate)),'white-space:nowrap;')}
+      ${td(esc(r.inv.custName||'—'))}
+      ${td((r.prodNo?'#'+esc(r.prodNo)+' ':'')+'<span style="color:#666;">'+esc(r.desc)+'</span>')}
+      ${td(esc(r.dsSupName),'font-weight:600;')}
+      ${td(suitB+`<button type="button" data-ds-suit="${esc(key)}" onclick="cycleDSPaid('${jid}',${r.idx})" style="${btn}" title="Change suit status" aria-label="Change suit status">${r.dsUpfront?'↩':'✓'}</button>`,'white-space:nowrap;')}
+      ${td(shipB+(r.shipState==='none'&&!r.shipPaid?'':`<button type="button" data-ds-ship="${esc(key)}" onclick="cycleDSShip('${jid}',${r.idx})" style="${btn}" title="Change shipping status" aria-label="Change shipping status">${r.shipPaid?'↩':'✓'}</button>`),'white-space:nowrap;')}
+      ${td(r.hasCost?f(r.suitCost):'<span style="color:#b45309;font-weight:600;">⚠️</span>',R)}
+      ${td(f(r.saleAmt),R)}
+      ${td(f(r.shipCollected),R)}
+      ${td(c!==null?f(c):dash,R)}
+      ${td(shortfall>0.004?`<span style="color:#c0392b;font-weight:600;">${f(shortfall)}</span>`:'—',R)}
+      ${td(owedShow!==null?f(owedShow):dash,R)}
+      ${td(profitShow!==null?`<span style="color:${profitShow>=0?'#1e7e45':'#c0392b'};font-weight:600;">${f(profitShow)}</span>`:dash,R)}
     </tr>`;
   }).join('');
+  const heads=['Invoice','Date','Customer','Article','Supplier','Suit','Shipping'].map(h=>`<th style="padding:8px 6px;">${h}</th>`).join('')
+    +['Cost','Sale','Ship Coll.','Courier','Shortfall','Owed ('+shLabel+')','Profit'].map(h=>`<th style="padding:8px 6px;text-align:right;">${h}</th>`).join('');
+  const inp='padding:9px 10px;border-radius:8px;border:1.5px solid var(--border);font-size:13px;width:100%;';
+  const tab=(k,id,t)=>`<button type="button" id="${id}" aria-pressed="${_dsTab===k}" onclick="_dsSetTab('${k}')" class="btn ${_dsTab===k?'btn-p':'btn-o'} btn-sm" style="flex:1;">${t}</button>`;
 
   el.innerHTML=`
     <!-- Filters -->
     <div class="card" style="margin-bottom:12px;">
+      <div style="display:flex;gap:8px;margin-bottom:12px;">${tab('art','dsd-tab-art','📋 Articles')}${tab('dues','dsd-tab-dues','🚚 Shipping dues')}</div>
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
         <div class="fg" style="margin-bottom:0;flex:1;min-width:130px;"><label style="font-size:11px;">From</label>
-          <input type="date" value="${_dsDateFrom}" onchange="_dsDateFrom=this.value;renderDSReport()" style="padding:9px 10px;border-radius:8px;border:1.5px solid var(--border);font-size:13px;width:100%;"/></div>
+          <input type="date" value="${esc(_dsDateFrom)}" onchange="_dsDateFrom=this.value;_dsFilter()" style="${inp}"/></div>
         <div class="fg" style="margin-bottom:0;flex:1;min-width:130px;"><label style="font-size:11px;">To</label>
-          <input type="date" value="${_dsDateTo}" onchange="_dsDateTo=this.value;renderDSReport()" style="padding:9px 10px;border-radius:8px;border:1.5px solid var(--border);font-size:13px;width:100%;"/></div>
+          <input type="date" value="${esc(_dsDateTo)}" onchange="_dsDateTo=this.value;_dsFilter()" style="${inp}"/></div>
         <div class="fg" style="margin-bottom:0;flex:2;min-width:150px;"><label style="font-size:11px;">Supplier</label>
-          <select onchange="_dsSupFilter=this.value;renderDSReport()" style="padding:9px 10px;border-radius:8px;border:1.5px solid var(--border);font-size:13px;width:100%;">${supOpts}</select></div>
-        <button onclick="_dsDateFrom='';_dsDateTo='';_dsSupFilter='all';renderDSReport()" class="btn btn-o btn-sm" style="white-space:nowrap;">Clear</button>
+          <select id="ds-sup" onchange="_dsSupFilter=this.value;_dsFilter()" style="${inp}">${supOpts}</select></div>
+        <button onclick="_dsDateFrom='';_dsDateTo='';_dsSupFilter='all';_dsFilter()" class="btn btn-o btn-sm" style="white-space:nowrap;">Clear</button>
       </div>
-      <div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;">
+      ${_dsTab==='art'?`<div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;">
         <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
           <input type="checkbox" ${_dsShipToggle?'checked':''} onchange="_dsShipToggle=this.checked;renderDSReport()" style="accent-color:#e67e22;width:16px;height:16px;"/>
           Include shipping in owed &amp; profit
         </label>
-        <button onclick="toggleDSSelectMode()" class="btn btn-o btn-sm" style="margin-left:auto;">${_dsSelectMode?'✕ Cancel':'☑ Bulk Mark Paid'}</button>
-        ${_dsSelectMode&&_dsSelected.size>0?`<button onclick="bulkDSMarkPaid()" class="btn btn-p btn-sm">✓ Mark ${_dsSelected.size} Paid</button>`:''}
+        <button onclick="toggleDSSelectMode()" class="btn btn-o btn-sm" style="margin-left:auto;">${_dsSelectMode?'✕ Cancel':'☑ Bulk mark suits paid'}</button>
+        ${_dsSelectMode&&_dsSelected.size>0?`<button onclick="bulkDSMarkPaid()" class="btn btn-p btn-sm">✓ Mark ${_dsSelected.size} suit${_dsSelected.size===1?'':'s'} paid</button>`:''}
         <button onclick="exportDSExcel()" class="btn btn-o btn-sm">⬇️ Export Excel</button>
-      </div>
+      </div>`:''}
     </div>
 
     <!-- Summary cards -->
-    ${Object.keys(bySup).length?`<div class="card" style="margin-bottom:12px;">
+    ${summaryHtml?`<div class="card" style="margin-bottom:12px;">
       <div class="card-title">📊 Summary by Supplier</div>
       ${summaryHtml}
     </div>`:''}
 
-    <!-- Detail table -->
-    <div class="card" style="margin-bottom:12px;overflow-x:auto;">
+    ${_dsTab==='dues'?_dsDuesHtml():`<!-- Detail table -->
+    <div class="card" style="margin-bottom:12px;">
       <div class="card-title">📋 DS Articles (${filtered.length})</div>
-      ${filtered.length?`<table style="width:100%;border-collapse:collapse;font-size:12px;min-width:700px;">
-        <thead>
-          <tr style="background:var(--goldp);text-align:left;">
-            ${_dsSelectMode?'<th style="padding:8px 6px;"></th>':''}
-            <th style="padding:8px 6px;">Invoice</th>
-            <th style="padding:8px 6px;">Date</th>
-            <th style="padding:8px 6px;">Customer</th>
-            <th style="padding:8px 6px;">Article</th>
-            <th style="padding:8px 6px;">Supplier</th>
-            <th style="padding:8px 6px;text-align:right;">Cost</th>
-            <th style="padding:8px 6px;text-align:right;">Sale</th>
-            <th style="padding:8px 6px;text-align:right;">Ship Coll.</th>
-            <th style="padding:8px 6px;text-align:right;">Courier</th>
-            <th style="padding:8px 6px;text-align:right;">Shortfall</th>
-            <th style="padding:8px 6px;text-align:right;">Owed (${shLabel})</th>
-            <th style="padding:8px 6px;text-align:right;">Profit</th>
-            <th style="padding:8px 6px;">Status</th>
-            <th style="padding:8px 4px;"></th>
-          </tr>
-        </thead>
+      ${filtered.length?`<div class="ds-scroll" style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;min-width:900px;">
+        <thead><tr style="background:var(--goldp);text-align:left;">${_dsSelectMode?'<th style="padding:8px 6px;"></th>':''}${heads}</tr></thead>
         <tbody>${detailRows}</tbody>
-      </table>`:'<div style="text-align:center;color:#aaa;padding:20px;">No DS articles found for selected filters</div>'}
+      </table></div>`:'<div style="text-align:center;color:#666;padding:20px;">No DS articles found for selected filters</div>'}
     </div>
 
     <!-- Courier breakdown -->
-    ${Object.keys(courierBreakdown).length?`<div class="card" style="margin-bottom:12px;">
+    ${courierHtml?`<div class="card" style="margin-bottom:12px;">
       <div class="card-title">🚚 Courier Breakdown</div>
       ${courierHtml}
-    </div>`:''}
+    </div>`:''}`}
   `;
 }
 
@@ -16938,8 +17044,7 @@ function cycleDSPaid(invId,itemIdx){
   else if(it.dsPaid&&!it.dsUpfront){it.dsPaid=false;it.dsPaidDate='';it.dsUpfront=true;}
   else{it.dsPaid=false;it.dsPaidDate='';it.dsUpfront=false;}
   inv.itemsArr=arr;
-  save();
-  gsWriteConfirmed(SHEETS.invoices,flattenInvoice(inv)).then(ok=>{if(!ok)toast('⚠️ Saved locally — sheet sync failed');});
+  _dsSaveInvs([inv]);
   renderDSReport();
 }
 
@@ -16957,25 +17062,19 @@ function toggleDSSelectMode(){
 
 function bulkDSMarkPaid(){
   if(!_dsSelected.size)return;
+  const changed=new Set();
   _dsSelected.forEach(key=>{
-    const[invId,idxStr]=key.split('_');
-    const idx=parseInt(idxStr);
+    const cut=key.lastIndexOf('_'),invId=key.slice(0,cut),idx=parseInt(key.slice(cut+1));
     const inv=invoices.find(i=>String(i.id)===String(invId));if(!inv)return;
     const arr=expandItems(inv.itemsArr);
     if(!arr[idx])return;
     arr[idx].dsPaid=true;arr[idx].dsPaidDate=today();arr[idx].dsUpfront=false;
-    inv.itemsArr=arr;
+    inv.itemsArr=arr;changed.add(inv);
   });
-  save();
-  // Batch sync changed invoices
-  const changedInvIds=[...new Set([..._dsSelected].map(k=>k.split('_')[0]))];
-  changedInvIds.forEach(invId=>{
-    const inv=invoices.find(i=>String(i.id)===String(invId));
-    if(inv)gsWriteConfirmed(SHEETS.invoices,flattenInvoice(inv)).then(ok=>{if(!ok)toast('⚠️ Saved locally — sheet sync failed');});
-  });
+  _dsSaveInvs([...changed]);
   const n=_dsSelected.size;
   _dsSelected.clear();_dsSelectMode=false;
-  toast('✓ Marked '+n+' article(s) as paid');
+  toast('✓ Marked '+n+' suit(s) as paid');
   renderDSReport();
 }
 
@@ -16985,49 +17084,49 @@ function exportDSTracking(nos,label){
   else{const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();document.execCommand('copy');document.body.removeChild(ta);toast('📋 Copied');}
 }
 
+// v15.1.0: Excel of the Shipping dues list as shown on screen, to check against the supplier's figures
+function exportDSShipping(){
+  const list=_dsdList();
+  if(!list.length){toast('No shipping data for selected filters');return;}
+  ensureXLSX(()=>{
+    const r2=v=>Math.round(v*100)/100;
+    const rows=list.map(g=>({'Supplier':g.sup,'Bill':String(g.inv.invNo||g.inv.id),'Date':fmtDate(g.date),'Customer':String(g.inv.custName||''),'Tracking':String(g.inv.tracking||''),
+      'Shipping cost':g.state==='known'?g.total:'','Still due':g.state==='known'?g.due:'','Status':_dsStatusText(g),'Paid on':g.paidDate?fmtDate(g.paidDate):'',
+      'Note':[g.mixed?'Mixed bill: split by pieces':'',g.status!=='Active'?g.status+' bill':''].filter(Boolean).join('; ')}));
+    rows.push({'Supplier':'','Bill':'Total','Date':'','Customer':'','Tracking':'','Shipping cost':r2(list.reduce((a,g)=>a+g.total,0)),'Still due':r2(list.reduce((a,g)=>a+g.due,0)),'Status':'','Paid on':'','Note':''});
+    const ws=XLSX.utils.json_to_sheet(rows);ws['!cols']=[20,18,12,22,24,13,11,18,12,30].map(w=>({wch:w}));
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Shipping dues');
+    vcSaveXlsx(wb,'DS-Shipping-'+today()+'.xlsx');
+  });
+}
+
 function exportDSExcel(){
-  const rows=[];
-  invoices.forEach(inv=>{
-    const arr=expandItems(inv.itemsArr);
-    const totalArticles=arr.length||1;
-    const shipC=parseFloat(inv.shipping)||0;
-    const courierC=parseFloat(inv.shippingCost)||0;
-    arr.forEach((it,idx)=>{
-      if(!it.dsSupId||it.dsSupId==='__pending__')return;
-      const dsDate=it.dsDate||inv.invDate;
-      if(_dsDateFrom&&(dsDate||'').slice(0,10)<_dsDateFrom)return;
-      if(_dsDateTo&&(dsDate||'').slice(0,10)>_dsDateTo)return;
-      if(_dsSupFilter!=='all'&&it.dsSupId!==_dsSupFilter)return;
-      const perC=parseFloat((shipC/totalArticles).toFixed(2));
-      const perCourier=courierC>0?parseFloat((courierC/totalArticles).toFixed(2)):null;
-      const saleAmt=parseFloat(it.unitPrice||0)*parseInt(it.qty||1);
-      const costAmt=parseFloat(it.costPrice||0)*parseInt(it.qty||1);
-      const shipCollAmt=perC*parseInt(it.qty||1);
-      const courierAmt=perCourier!==null?perCourier*parseInt(it.qty||1):null;
-      const owedBase=costAmt||null;
-      const owedWithShip=costAmt?(costAmt+shipCollAmt):null;
-      const shortfall=courierAmt!==null&&courierAmt>shipCollAmt?courierAmt-shipCollAmt:0;
-      rows.push({
-        'Invoice':inv.invNo||inv.id,
-        'DS Date':dsDate,
-        'Customer':inv.custName||'',
-        'Article':it.prodNo?'#'+it.prodNo+' '+it.desc:it.desc,
-        'Supplier':it.dsSupName||'',
-        'Cost Price':costAmt||'',
-        'Sale Price':saleAmt,
-        'Ship Collected':shipCollAmt,
-        'Courier Cost':courierAmt!==null?courierAmt:'',
-        'Shortfall':shortfall||'',
-        'Owed (excl ship)':owedBase||'',
-        'Owed (incl ship)':owedWithShip||'',
-        'Profit (excl ship)':owedBase!==null&&courierAmt!==null?(saleAmt-costAmt-Math.max(0,courierAmt-shipCollAmt)):'',
-        'Profit (incl ship)':owedBase!==null&&courierAmt!==null?((saleAmt+shipCollAmt)-costAmt-courierAmt):'',
-        'Status':it.dsUpfront?'Upfront Paid':it.dsPaid?'Paid':'Unpaid',
-        'Paid Date':it.dsPaidDate||'',
-        'Tracking':inv.tracking||'',
-        'Courier':inv.dispatchMethod||'',
-      });
-    });
+  const r2=v=>Math.round(v*100)/100;
+  const rows=_dsRows().map(r=>{
+    const c=r.shipOwed,known=r.hasCost&&c!==null;
+    const short=c!==null?Math.max(0,c-r.shipCollected):0;
+    return{
+      'Invoice':r.inv.invNo||r.inv.id,
+      'DS Date':r.dsDate,
+      'Customer':r.inv.custName||'',
+      'Article':r.prodNo?'#'+r.prodNo+' '+r.desc:r.desc,
+      'Supplier':r.dsSupName,
+      'Cost Price':r.hasCost?r2(r.suitCost):'',
+      'Sale Price':r2(r.saleAmt),
+      'Ship Collected':r.shipCollected,
+      'Courier Cost':c!==null?c:'',
+      'Shortfall':short?r2(short):'',
+      'Owed (excl ship)':r.hasCost?r2(r.suitCost):'',
+      'Owed (incl ship)':r.hasCost?r2(r.suitCost+(c||0)):'',
+      'Profit (excl ship)':known?r2(r.saleAmt-r.suitCost-short):'',
+      'Profit (incl ship)':known?r2(r.saleAmt+r.shipCollected-r.suitCost-c):'',
+      'Suit Status':r.dsUpfront?'Upfront Paid':r.dsPaid?'Paid':'Unpaid',
+      'Suit Paid Date':r.dsPaidDate,
+      'Shipping Status':r.shipPaid?'Paid':({waiting:'Waiting for tariff',unposted:'Not posted yet',none:'No courier'})[r.shipState]||'Due',
+      'Shipping Paid Date':r.shipPaidDate,
+      'Tracking':r.inv.tracking||'',
+      'Courier':r.inv.dispatchMethod||'',
+    };
   });
   if(!rows.length){toast('No DS data for selected filters');return;}
   // Build CSV
