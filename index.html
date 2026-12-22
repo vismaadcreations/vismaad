@@ -3,10 +3,15 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.8.0
+APP: Vismaad Creations v15.9.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.8.0: INDIA POST: PARCELS AN IMPORT MISSED ARE NAMED. Code.gs v14 (deploys itself). No need to paste the widget script again.
+LAST_CHANGE: 23-Dec-2026 - v15.9.0: NEW: WEEKLY BACKUP OF THE GOOGLE SHEET. Code.gs v15 (deploys itself). Nothing to paste or set up.
+Why: every bill, product and payment lives in one Google Sheet and nothing kept a copy; one wrong bulk action or sync problem could lose it.
+(BE1) Code.gs v15 copies every tab of the sheet every Sunday about 3 am (India) into a backup spreadsheet in the owner's Google Drive ("Vismaad backup dd-Mon-yyyy hh:mm"). 8 copies kept: the oldest is written over, so Drive never fills up. Each copy is checked before it counts. A failed Sunday backup emails the owner.
+(BE2) More page: new "Sheet backup" card under Google Sheets Sync (#vc-bk-card): last backup (dd-mm-yyyy), copies kept (n of 8), amber warning when none in the last 8 days, red box with the last problem, and Back up now (#vc-bk-now; a second tap within 10 minutes makes no new copy). The first signed-in device that opens More turns the Sunday timer on (backupStatus). Status asked at most every 5 minutes; the last answer is kept on the device (vc_bk_status) and shown at once. Calls time out after 150 s (window._vcBkTimeoutMs for tests). All sheet text is escaped.
+TESTS: test_backup_gs_v15.js (24: unit, through the web link, security) and test_backup_app_v809.js (19: unit, integration in a real browser with a fake sheet, phone and computer sizes, security).
+PREV_CHANGE: 23-Dec-2026 - v15.8.0: INDIA POST: PARCELS AN IMPORT MISSED ARE NAMED. Code.gs v14 (deploys itself). No need to paste the widget script again.
 Why: an import updated 20 delivered parcels but not the 6 newest; the widget still said "updated today" and a customer's page stayed old.
 (BD1) After an import, #ipt-missed names each undelivered parcel not updated (bill and tracking number) and why: not in the file, or India Post had no details. Parcels updated in the last 2 hours (another part file) are left out.
 (BD2) .trk-unsent names parcels whose update has not reached the Google Sheet. Kept on this device (vc_ip_unsent) from the start of the upload, so closing the app does not hide it; cleared when an upload or a sync confirms them.
@@ -2287,6 +2292,13 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
     <div class="card-title">☁️ Google Sheets Sync</div>
     <div id="sync-info-rows"></div>
     <button class="btn btn-plain" style="margin-top:8px;" onclick="syncAll(true)">🔄 Sync Now</button>
+  </div>
+  <!-- v15.9.0: weekly backup of the Google Sheet (Code.gs v15) -->
+  <div class="card" id="vc-bk-card">
+    <div class="card-title">🗄️ Sheet backup</div>
+    <div id="vc-bk"></div>
+    <button type="button" id="vc-bk-now" class="btn btn-o" style="width:100%;min-height:44px;margin-top:10px;" onclick="vcBkNow()">🗄️ Back up now</button>
+    <div id="vc-bk-msg" role="status" style="font-size:13px;margin-top:8px;line-height:1.5;word-break:break-word;"></div>
   </div>
 </div>
 
@@ -5816,7 +5828,7 @@ function showPage(id,btn){
     sbInitForm(); // v14.38.0
   }
   if(id==='sales')renderSales();
-  if(id==='more')renderSyncInfo();
+  if(id==='more'){renderSyncInfo();try{vcBkRefresh(false);}catch(e){}} // v15.9.0: backup card
 }
 function refreshCurrentPage(){showPage(curPage);}
 function showSubPage(id){
@@ -25077,6 +25089,76 @@ function vcWgScript(k){
   if(typeof k!=='string'||!WG_KEY_RE.test(k))return'';
   const link=SCRIPT_URL+'?action=widget&k='+k;
   return WG_SCRIPT_SRC.replace('__LINK__',()=>JSON.stringify(link)).replace('__APP__',()=>JSON.stringify(WG_APP_URL));
+}
+// ── v15.9.0: weekly backup of the Google Sheet (Code.gs v15) ──
+let _vcBk=null,_vcBkAt=0,_vcBkBusy=false,_vcBkChecking=false,_vcBkFail=false,_vcBkMsg='',_vcBkMsgBad=false;
+function _vcBkCall(action){
+  const ms=Number(window._vcBkTimeoutMs)>0?Number(window._vcBkTimeoutMs):150000; // a copy can take a minute or two
+  return new Promise(res=>{
+    const cb='_vcbk_'+Date.now()+'_'+Math.floor(Math.random()*1e6);
+    const s=document.createElement('script');
+    const done=d=>{clearTimeout(tm);window[cb]=function(){};try{s.remove();}catch(e){}res(d&&typeof d==='object'&&!Array.isArray(d)?d:{error:'No answer'});};
+    const tm=setTimeout(()=>done({error:'timeout'}),ms);
+    window[cb]=d=>{try{vcAuthCheck(d);}catch(e){}done(d);};
+    s.onerror=()=>done({error:'network'});
+    s.src=SCRIPT_URL+'?action='+encodeURIComponent(action)+'&callback='+cb+_gsT();
+    document.head.appendChild(s);
+  });
+}
+function _vcBkTime(v){const t=new Date(v).getTime();return v&&isFinite(t)?_fmtDT(t):'';}
+function _vcBkKeepAnswer(r){
+  if(!r||r.ok!==true)return false;
+  const n=x=>{x=Math.floor(Number(x));return isFinite(x)&&x>=0?Math.min(x,99):0;};
+  _vcBk={on:!!r.on,last:typeof r.last==='string'?r.last.slice(0,40):'',count:n(r.count),keep:n(r.keep)||8,
+    err:typeof r.err==='string'?r.err.slice(0,300):'',errAt:typeof r.errAt==='string'?r.errAt.slice(0,40):''};
+  try{localStorage.setItem('vc_bk_status',JSON.stringify({at:Date.now(),r:_vcBk}));}catch(e){}
+  return true;
+}
+function vcBkRender(){
+  const el=document.getElementById('vc-bk');if(!el)return;
+  if(!_vcBk){try{const c=JSON.parse(localStorage.getItem('vc_bk_status')||'null');if(c&&c.r&&typeof c.r==='object')_vcBkKeepAnswer(Object.assign({ok:true},c.r));}catch(e){}}
+  const row=(l,v)=>'<div class="settings-row"><span class="settings-lbl">'+esc(l)+'</span><span class="settings-val" style="text-align:right;">'+esc(v)+'</span></div>';
+  const box=(bg,fg,h)=>'<div style="margin-top:8px;padding:10px 12px;background:'+bg+';border-radius:8px;font-size:12px;line-height:1.5;color:'+fg+';word-break:break-word;">'+h+'</div>';
+  let h='<div style="font-size:13px;color:#636366;line-height:1.5;margin-bottom:6px;">A full copy of the Google Sheet is saved in your Google Drive every Sunday, about 3 AM. The last 8 copies are kept.</div>';
+  const b=_vcBk;
+  if(!b)h+=row('Last backup',_vcBkChecking?'Checking…':'—');
+  else{
+    const lt=_vcBkTime(b.last),lastMs=new Date(b.last).getTime();
+    h+=row('Last backup',lt||'No backup yet')+row('Copies kept',b.count+' of '+b.keep);
+    if(!lt)h+=box('#FFF4E0','#7a4b00','<strong>No backup yet.</strong> Tap Back up now to make the first copy.');
+    else if(Date.now()-lastMs>8*864e5)h+=box('#FFF4E0','#7a4b00','<strong>No backup in the last 8 days.</strong> Tap Back up now.');
+    if(b.err)h+=box('#fdecea','#7b241c','<strong>Last problem</strong>'+(_vcBkTime(b.errAt)?' · '+esc(_vcBkTime(b.errAt)):'')+'<br/>'+esc(b.err));
+  }
+  if(_vcBkFail)h+='<div style="font-size:12px;color:#7a4b00;margin-top:6px;">Could not check the backup just now (internet?). '+(b?'Showing the last answer this device got.':'')+'</div>';
+  el.innerHTML=h;
+  const btn=document.getElementById('vc-bk-now');
+  if(btn){btn.disabled=_vcBkBusy;btn.textContent=_vcBkBusy?'Backing up… (can take a minute)':'🗄️ Back up now';}
+  const m=document.getElementById('vc-bk-msg');
+  if(m){m.textContent=_vcBkMsg;m.style.color=_vcBkMsgBad?'#c0392b':'#248a3d';}
+}
+async function vcBkRefresh(force){
+  if(!vcAuthToken()){vcBkRender();return;}
+  if(_vcBkChecking||(!force&&_vcBkAt&&Date.now()-_vcBkAt<5*60000)){vcBkRender();return;}
+  _vcBkChecking=true;_vcBkAt=Date.now();vcBkRender();
+  const r=await _vcBkCall('backupStatus');
+  _vcBkChecking=false;_vcBkFail=!_vcBkKeepAnswer(r);
+  if(_vcBkFail)_vcBkAt=0; // try again next time More is opened
+  vcBkRender();
+}
+async function vcBkNow(){
+  if(_vcBkBusy)return;
+  _vcBkBusy=true;_vcBkMsg='';_vcBkMsgBad=false;vcBkRender();
+  const r=await _vcBkCall('backupNow');
+  _vcBkBusy=false;
+  if(r&&r.ok===true){
+    _vcBkMsg=r.skipped?'✅ Already backed up a few minutes ago. No new copy needed.':'✅ Backup made. It is in your Google Drive.';_vcBkMsgBad=false;
+    if(_vcBk&&typeof r.last==='string'){_vcBk.last=r.last.slice(0,40);const c=Math.floor(Number(r.count));if(isFinite(c)&&c>=0)_vcBk.count=Math.min(c,99);_vcBk.err='';_vcBkKeepAnswer(Object.assign({ok:true},_vcBk));}
+    vcBkRender();vcBkRefresh(true);return;
+  }
+  const why=r&&r.error==='timeout'?'No answer from the Google Sheet. The backup may still finish: open More again in a few minutes to check.'
+    :r&&r.error==='network'?'No internet. Please try again.'
+    :'Backup did not work: '+String(r&&r.error||'unknown problem').slice(0,300);
+  _vcBkMsg=why;_vcBkMsgBad=true;vcBkRender();
 }
 function _vcWgCall(action){
   return new Promise(res=>{

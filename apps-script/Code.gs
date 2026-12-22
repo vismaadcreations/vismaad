@@ -1,4 +1,12 @@
 // Vismaad Creations — Google Apps Script Backend (CORS-safe version)
+// v15 - WEEKLY BACKUP OF THE WHOLE SHEET (for app v15.9.0). Every Sunday about 3 am (India) every tab of the main sheet is
+//      copied into a backup spreadsheet in the owner's Google Drive, named "Vismaad backup dd-Mon-yyyy hh:mm". 8 copies
+//      are kept: after the 8th, the oldest copy is written over, so Drive never fills up. Each copy is checked (same tabs,
+//      same rows and columns) before it counts. Failure = email to the owner (unless the day's email allowance is nearly
+//      used). Signed-in devices: backupStatus (turns the Sunday timer on once; last backup, copies, last problem; never file
+//      ids) and backupNow (a second tap within 10 minutes makes no new copy). Uses only permissions the project already
+//      has (spreadsheets, timers, mail), so no new Allow is needed. State in Script Properties BACKUP_STATE.
+//      SETUP: none (the app turns the timer on). Merging to main deploys it. Fallback: run setupBackup in the editor.
 // v14 - WIDGET "INDIA POST UPDATED" (for app v15.8.0). ipUpdated is now a day (its start in India). While any undelivered
 //      parcel was left out of the newest update it is the oldest such parcel's day, or blank if none was ever tracked,
 //      so the widget no longer says "updated today" then. SETUP: none. Merging to main deploys it.
@@ -889,6 +897,8 @@ function mainAction(action, sheet, params) {
   if (action === 'catCounts')     return { ok: true, days: catCountsRead() };                   // v12
   if (action === 'linkKey')       return withLock(() => linkKey());                            // v13
   if (action === 'widgetOff')     return withLock(() => widgetSwitchOff());                    // v10
+  if (action === 'backupStatus')  return withLock(() => backupStatus());                       // v15
+  if (action === 'backupNow')     return backupNow();                                          // v15: own running mark, not the write lock
   if (['read', 'write', 'writeBatch', 'delete', 'clearSheet'].indexOf(action) < 0) return { error: 'Unknown action: ' + action };
   if (!sheet || typeof sheet !== 'string' || sheet.length > 100) return { error: 'No sheet given' };
   if (isPrivateTab(sheet)) return { error: 'This tab cannot be used here' };
@@ -1163,6 +1173,138 @@ function clearSheet(sheetName) {
   const lastRow = sh.getLastRow();
   if (lastRow > 1) sh.deleteRows(2, lastRow - 1);
   return { ok: true, cleared: sheetName };
+}
+
+// ── v15: weekly backup of the whole sheet ────────────────────
+// 8 backup spreadsheets in the owner's Drive, reused in turn (oldest first), so no Drive permission is needed to
+// delete old ones. The copy is made with sheet.copyTo (spreadsheets permission only). It does not hold the write lock
+// (a copy can take a minute and the app's saves must not wait); a "running" mark stops two copies at once.
+const BK_PROP = 'BACKUP_STATE';
+const BK_KEEP = 8;
+const BK_GAP_MS = 10 * 60 * 1000;     // backupNow: a second tap within 10 minutes makes no new copy
+const BK_STUCK_MS = 15 * 60 * 1000;   // a running mark older than this is from a run that died
+const BK_HANDLER = 'weeklyBackup';
+const BK_HOUR = 3;
+const BK_TZ = 'Asia/Kolkata';
+const BK_MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+function bkState() {
+  let st = {};
+  try { st = JSON.parse(PropertiesService.getScriptProperties().getProperty(BK_PROP) || '{}'); } catch (e) { st = {}; }
+  if (!st || typeof st !== 'object' || Array.isArray(st)) st = {};
+  st.slots = Array.isArray(st.slots) ? st.slots.filter(x => x && typeof x.id === 'string' && x.id) : [];
+  st.last = typeof st.last === 'string' ? st.last : '';
+  st.err = typeof st.err === 'string' ? st.err : '';
+  st.errAt = typeof st.errAt === 'string' ? st.errAt : '';
+  st.running = typeof st.running === 'string' ? st.running : '';
+  return st;
+}
+function bkSave(st) { PropertiesService.getScriptProperties().setProperty(BK_PROP, JSON.stringify(st)); }
+// The state is changed under a short lock so two calls cannot both take the running mark.
+function bkWithState(fn) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) throw new Error('Busy, please try again in a minute');
+  try { const st = bkState(); const r = fn(st); bkSave(st); return r; }
+  finally { lock.releaseLock(); }
+}
+function bkName(d) {
+  const ymd = Utilities.formatDate(d, BK_TZ, 'yyyy-MM-dd').split('-');
+  return 'Vismaad backup ' + ymd[2] + '-' + BK_MON[Number(ymd[1]) - 1] + '-' + ymd[0] + ' ' + Utilities.formatDate(d, BK_TZ, 'HH:mm');
+}
+function bkTriggerOn() {
+  return ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === BK_HANDLER);
+}
+function bkEnsureTrigger() {
+  if (bkTriggerOn()) return true;
+  ScriptApp.newTrigger(BK_HANDLER).timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(BK_HOUR).nearMinute(0).inTimezone(BK_TZ).create();
+  return true;
+}
+// Copy every tab of src into dest (dest's old tabs removed first), then check the copy.
+function bkCopyInto(src, dest) {
+  const keep = dest.insertSheet('_backup_tmp_' + Date.now());
+  dest.getSheets().forEach(s => { if (s.getSheetId() !== keep.getSheetId()) dest.deleteSheet(s); });
+  src.getSheets().forEach(s => { s.copyTo(dest).setName(s.getName()); });
+  dest.deleteSheet(keep);
+  const bad = [];
+  src.getSheets().forEach(s => {
+    const c = dest.getSheetByName(s.getName());
+    if (!c || c.getLastRow() !== s.getLastRow() || c.getLastColumn() !== s.getLastColumn()) bad.push(s.getName());
+  });
+  if (bad.length) throw new Error('The copy did not match the sheet in: ' + bad.join(', '));
+}
+// One backup. Throws on failure (after recording it).
+function backupRun() {
+  const startedAt = new Date().toISOString();
+  bkWithState(st => {
+    if (st.running && Date.now() - new Date(st.running).getTime() < BK_STUCK_MS) throw new Error('A backup is already running. Please wait a few minutes.');
+    st.running = startedAt;
+  });
+  let slotId = '';
+  try {
+    const src = SpreadsheetApp.openById(SHEET_ID);
+    const st = bkState();
+    let dest = null;
+    if (st.slots.length >= BK_KEEP) {
+      const oldest = st.slots.slice().sort((a, b) => String(a.at) < String(b.at) ? -1 : 1)[0];
+      try { dest = SpreadsheetApp.openById(oldest.id); slotId = oldest.id; }
+      catch (e) { dest = null; bkWithState(s2 => { s2.slots = s2.slots.filter(x => x.id !== oldest.id); }); } // deleted by hand in Drive
+    } else {
+      // a copy deleted by hand while fewer than 8 exist is simply replaced by a new one
+    }
+    if (!dest) { dest = SpreadsheetApp.create(bkName(new Date())); slotId = dest.getId(); }
+    bkCopyInto(src, dest);
+    const at = new Date().toISOString();
+    dest.rename(bkName(new Date(at)));
+    return bkWithState(s3 => {
+      s3.slots = s3.slots.filter(x => x.id !== slotId);
+      s3.slots.push({ id: slotId, at: at });
+      // more than 8 can only come from an old state: keep the newest 8 in the list
+      s3.slots.sort((a, b) => String(a.at) < String(b.at) ? -1 : 1);
+      while (s3.slots.length > BK_KEEP) s3.slots.shift();
+      s3.last = at; s3.err = ''; s3.errAt = ''; s3.running = '';
+      return { ok: true, last: at, count: s3.slots.length, keep: BK_KEEP };
+    });
+  } catch (err) {
+    const msg = String(err && err.message || err).slice(0, 300);
+    try { bkWithState(s4 => { s4.err = msg; s4.errAt = new Date().toISOString(); s4.running = ''; }); } catch (e) {}
+    throw new Error(msg);
+  }
+}
+// Signed-in devices: "Back up now"
+function backupNow() {
+  const st = bkState();
+  if (st.last && Date.now() - new Date(st.last).getTime() < BK_GAP_MS) return { ok: true, skipped: true, last: st.last, count: st.slots.length, keep: BK_KEEP };
+  try { return backupRun(); }
+  catch (err) { return { ok: false, error: String(err && err.message || err) }; }
+}
+// Signed-in devices: status. Also turns the Sunday timer on the first time (needs nothing from the owner).
+function backupStatus() {
+  let on = false;
+  try { on = bkEnsureTrigger(); } catch (e) { on = false; }
+  const st = bkState();
+  return { ok: true, on: on, last: st.last, count: st.slots.length, keep: BK_KEEP, err: st.err, errAt: st.errAt,
+    running: !!(st.running && Date.now() - new Date(st.running).getTime() < BK_STUCK_MS), day: 'Sunday', hour: BK_HOUR };
+}
+// The Sunday timer
+function weeklyBackup() {
+  try { backupRun(); return 'ok'; }
+  catch (err) {
+    try {
+      if (MailApp.getRemainingDailyQuota() < MAIL_KEEP_FOR_SIGNIN + 1) return 'failed, email skipped (quota)';
+      const why = String(err && err.message || err);
+      MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(), name: 'Vismaad Creations',
+        subject: 'Weekly backup did not work · Vismaad Creations',
+        body: 'This Sunday\'s backup of the Google Sheet did not work.\n\nReason: ' + why +
+          '\n\nYour data in the sheet is safe; only the extra copy was not made. Open the app, go to More, and tap "Back up now" to try again.' });
+    } catch (e) {}
+    return 'failed';
+  }
+}
+// Fallback, from the Apps Script editor only: turn it on and make the first copy now
+function setupBackup() {
+  bkEnsureTrigger();
+  const r = backupRun();
+  return 'Done. A backup will be made every Sunday about ' + BK_HOUR + ' am (India). First copy made, ' + r.count + ' of ' + BK_KEEP + ' kept.';
 }
 
 // ── Helper ────────────────────────────────────────────────────
