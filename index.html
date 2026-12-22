@@ -3,10 +3,18 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.1.0
+APP: Vismaad Creations v15.2.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 22-Dec-2026 - v15.1.0: DROPSHIP REPORT: SHIPPING DUES KEPT APART FROM SUIT DUES. No Code.gs change. Upload index.html only.
+LAST_CHANGE: 22-Dec-2026 - v15.2.0: CUSTOMER TRACKING LINK AND SCRATCH CARD IN THE WHATSAPP MESSAGES. Needs Code.gs v13 (deploys itself).
+Why: customers get one page that follows their parcel, and a coupon they scratch. The owner's message wording is kept; one line is added to each.
+(AX1) Dispatch message (share, after Edit bill, and the additional-package one): "Follow your parcel here: <link>" under the "Track at" line. Opens t/ (parcel packed in 3D, latest scan, scans so far, expected dates, when it was last updated, courier button). One link per bill, all its parcels.
+(AX2) Delivered message, only when this bill's own coupon is created and not yet shared: "A small thank-you gift is waiting for you. Scratch to see it: <link>" (opens g/). Sending it starts the coupon's 30 days, as Send on WhatsApp does. A coupon still waiting shows "Create coupon" inside the delivered pop-up and list. Special coupons and the coupon message are unchanged.
+(AX3) Links are <id>.<16 characters signed with a secret kept in Script Properties>, so they cannot be guessed and nothing extra is saved. The secret reaches signed-in devices once (vc_link_key); without it the messages go out as before, with no link. The pages get first name, parcel and coupon facts only: never phone, address, price or postage.
+(AX4) Tracking records keep the scans seen so far (scans: [[time, event, place]], newest last, 20 at most): India Post one per import, DTDC / Blue Dart the courier's full list from Track123.
+(AX5) BUG FIX: delivered message printed "ahead of schedule!." with an extra full stop.
+TESTS: test_links_gs_v13.js, test_links_app_v801.js, test_links_pages_v801.js.
+PREV_CHANGE: 22-Dec-2026 - v15.1.0: DROPSHIP REPORT: SHIPPING DUES KEPT APART FROM SUIT DUES. No Code.gs change. Upload index.html only.
 Why: the owner sometimes pays a supplier for the suit first and the shipping later, but there was only one paid mark for both.
 (AW1) Each DS line has two marks: suit (Unpaid/Paid/Upfront) and shipping (dsShipPaid, dsShipPaidDate). A line saved before this version that was Paid or Upfront starts with shipping paid (owner's choice).
 (AW2) FIXED: "Owed incl. shipping" added the shipping collected from the customer; it now adds the actual courier cost (India Post tariff). FIXED: a line of 2 pieces counted its shipping twice; a bill's shipping is now split by pieces and always adds up exactly.
@@ -5447,7 +5455,7 @@ async function syncAll(manual){
           articleType:r.articleType||'',bookedAt:r.bookedAt||'',bookedOn:r.bookedOn||'',
           destination:r.destination||'',status:r.status||'',lastEvent:r.lastEvent||'',
           lastEventDetail:r.lastEventDetail||'',lastEventTime:r.lastEventTime||'',
-          lastEventLocation:r.lastEventLocation||'',
+          lastEventLocation:r.lastEventLocation||'',scans:_vcScansClean(r.scans), // v15.2.0
           tariff:_vcIpTariff(r.tariff)||'',bookingRef:r.bookingRef?String(r.bookingRef):'', // v15.0.0
           noTariff:_pBool(r.noTariff)?1:'',noEvent:_pBool(r.noEvent)?1:'',
           deliveredOn:r.deliveredOn||null,
@@ -5678,6 +5686,7 @@ async function syncAll(manual){
     // (fires here — after remote PopupState is merged — so seen-list is always up to date)
     setTimeout(()=>{checkFollowupPopup();checkReviewPopup();},800);
     setTimeout(checkDupInvNos,1400); // v14.25.0 H4
+    setTimeout(vcLinkKeyFetch,2000); // v15.2.0: once per device
     setTimeout(()=>{vcPhotoRestore().then(()=>vcCatKeep()).catch(e=>console.warn('catalogue',e));},3000); // v14.98.0: customer catalogue follows stock and prices
     setTimeout(()=>{try{updateGstStartFromInvoices(false);}catch(e){}},1600); // v14.47.0
   }catch(e){
@@ -8680,7 +8689,7 @@ function shareTrackingWhatsApp(){
   const trackRaw=inv.tracking||'';
   if(!trackRaw){toast('⚠️ No tracking number on this invoice');return;}
   const trackNos=trackRaw.split(',').map(t=>t.trim()).filter(Boolean);
-  const msg=buildTrackingMessage(trackNos,inv.custName,inv.dispatchDate,inv.dispatchMethod,inv.courierOverride);
+  const msg=buildTrackingMessage(trackNos,inv.custName,inv.dispatchDate,inv.dispatchMethod,inv.courierOverride,vcTrackLink(inv));
   const url='https://wa.me/'+ph+'?text='+encodeURIComponent(msg);
   window.open(url,'_blank');
   closeShareModal();
@@ -9463,10 +9472,10 @@ async function saveInvoiceEdit(){
         let msg;
         if(!oldTracking.trim()||oldNos.length===0){
           // First time adding tracking — use full dispatch message
-          msg=buildTrackingMessage(allNos,inv.custName,inv.dispatchDate,inv.dispatchMethod,inv.courierOverride);
+          msg=buildTrackingMessage(allNos,inv.custName,inv.dispatchDate,inv.dispatchMethod,inv.courierOverride,vcTrackLink(inv));
         }else{
           // Additional packages added — use followup message
-          msg=buildFollowupTrackingMessage(addedNos,allNos,inv.custName,inv.dispatchMethod,inv.courierOverride);
+          msg=buildFollowupTrackingMessage(addedNos,allNos,inv.custName,inv.dispatchMethod,inv.courierOverride,vcTrackLink(inv));
         }
         window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(msg),'_blank');
         // Save to sheet after opening WhatsApp
@@ -12705,11 +12714,11 @@ function getFestivalMessage(festKey,custName,approx,inv,trackNo,trackIndex,total
     }catch(e){}
     let deliveryLine;
     if(multiPkg){
-      deliveryLine=pkgPrefix+'We noticed it has been delivered'+daysEarlyLine+'.'+allDeliveredSuffix;
+      deliveryLine=pkgPrefix+'We noticed it has been delivered'+(daysEarlyLine||'.')+allDeliveredSuffix; // v15.2.0: the line ends in "!", no full stop after it
     }else{
-      deliveryLine='We noticed that your order has been delivered'+daysEarlyLine+'.';
+      deliveryLine='We noticed that your order has been delivered'+(daysEarlyLine||'.');
     }
-    return 'Hi '+custName+',\n\n'+deliveryLine+' We hope you are happy with your purchase! Do let us know if you have any questions or need any assistance.\n\nVismaad Creations';
+    return 'Hi '+custName+',\n\n'+deliveryLine+' We hope you are happy with your purchase! Do let us know if you have any questions or need any assistance.\n\n'+_vcGiftLine(inv,trackNo)+'Vismaad Creations';
   }
   const msg=msgs[festKey];
   if(typeof msg==='function')return msg(custName,inv); // safety fallback
@@ -12993,6 +13002,7 @@ function vcSendDeliveredMsg(invId,trackNo){
   if(!num){toast('⚠️ No phone number on this bill');return;}
   const msgText=getFestivalMessage('delivery_review',inv.custName||'',undefined,inv,e.trackNo,e.trackIndex,e.totalTracks);
   window.open('https://wa.me/'+num+'?text='+encodeURIComponent(msgText),'_blank');
+  vcGiftSent(inv.id,e.trackNo); // v15.2.0
   if(phone)logMsg(phone,'delivery_review_'+e.trackNo,new Date().getFullYear(),'');
 }
 
@@ -13129,6 +13139,7 @@ function checkReviewPopup(){
     actionable.push({invId:String(inv.id),inv,phone,productName,msgKey,trackNo:t,trackIndex,totalTracks});
   });
   if(!actionable.length)return;
+  try{vcCpnScan();}catch(e){} // v15.2.0: a coupon just earned by this delivery shows in the pop-up
   if(!deliveryPromptsHere()){
     // v14.39.1: nothing is marked as handled here — the phone picks these up
     const sig=actionable.map(a=>a.trackNo).sort().join(',');
@@ -13172,10 +13183,11 @@ function showReviewPopup(){
       <div style="font-size:12px;color:#888;">${esc(inv.invNo)} · ${fmtDate(inv.invDate)}${esc(pkgLabel)}</div>
       <div style="font-size:12px;color:var(--brown);margin-top:4px;">📦 ${esc(productName)}</div>
       <div style="font-size:11px;color:#888;margin-top:2px;">${_isManualReviewKey(trackNo)?'✅ Marked delivered manually':'Tracking: '+esc(trackNo)}</div>
+      ${_vcGiftNote(inv,trackNo,'popup')}
     </div>
     <div style="display:flex;flex-direction:column;gap:8px;">
       <a href="https://wa.me/${num}?text=${encodeURIComponent(msgText)}" target="_blank"
-        onclick="logMsg('${_jsq(phone)}','${_jsq(msgKey)}',${yr},'');_reviewPopupIdx++;showReviewPopup();"
+        onclick="vcGiftSent('${_jsq(inv.id)}','${_jsq(trackNo)}');logMsg('${_jsq(phone)}','${_jsq(msgKey)}',${yr},'');_reviewPopupIdx++;showReviewPopup();"
         class="btn btn-g" style="min-height:48px;text-decoration:none;text-align:center;">💬 Send Delivery Message</a>
       <div style="display:flex;gap:8px;">
         <button class="btn btn-o" style="flex:1;min-height:44px;" onclick="logMsg('${_jsq(phone)}','${_jsq(msgKey)}',${yr},'');_reviewPopupIdx++;showReviewPopup();">✓ Already Sent</button>
@@ -13593,10 +13605,11 @@ async function renderOutreachPage(){
           <div class="list-sub">${esc(inv.invNo)} · ${fmtDate(inv.invDate)}${esc(pkgLabel)}</div>
           <div style="font-size:12px;color:var(--brown);margin-top:2px;">📦 ${esc(productName)}</div>
           ${trackNo?`<div style="font-size:11px;color:#888;margin-top:1px;">${_isManualReviewKey(trackNo)?'✅ Marked delivered manually':esc(trackNo)}</div>`:''}
+          ${_vcGiftNote(inv,trackNo,'list')}
         </div>
         <div style="display:flex;flex-direction:column;gap:4px;flex-shrink:0;">
           <a href="https://wa.me/${num}?text=${encodeURIComponent(msgText)}" target="_blank"
-            onclick="logMsg('${_jsq(phone)}','${_jsq(msgKey)}',${yr},'');setTimeout(()=>renderOutreachPage(),600);"
+            onclick="vcGiftSent('${_jsq(inv.id)}','${_jsq(trackNo)}');logMsg('${_jsq(phone)}','${_jsq(msgKey)}',${yr},'');setTimeout(()=>renderOutreachPage(),600);"
             class="btn btn-g btn-sm" style="min-height:40px;text-decoration:none;text-align:center;">💬 Send</a>
           <button class="btn btn-o btn-sm" style="min-height:34px;font-size:11px;"
             onclick="logMsg('${_jsq(phone)}','${_jsq(msgKey)}',${yr},'');renderOutreachPage();renderOutreachWidget();">✓ Already sent</button>
@@ -13778,6 +13791,7 @@ function bulkSendReviews(){
     const num=vcIntlDigits((inv&&(inv.custWhatsapp||inv.custPhone))||phone)||phone; // v14.71.0: foreign numbers keep their code
     const msgText=getFestivalMessage('delivery_review',inv.custName||'',undefined,inv,trackNo,trackIndex,totalTracks);
     logMsg(phone,msgKey,yr,'');
+    vcGiftSent(inv.id,trackNo); // v15.2.0
     window.open('https://wa.me/'+num+'?text='+encodeURIComponent(msgText),'_blank');
     idx++;
     if(idx<list.length){
@@ -14857,6 +14871,26 @@ function _vcIpDetail(td){
   if(td.noEvent&&!ok(td.lastEvent))h+=chip('No latest event');
   return h?'<div style="font-size:12px;color:#555;margin-top:5px;line-height:1.5;overflow-wrap:anywhere;">'+h+'</div>':'';
 }
+// v15.2.0: scans seen so far, for the customer's tracking page. Kept as text: [[time, event, place], ...], oldest first.
+const SCANS_MAX=20;
+function _vcScansList(v){
+  let a=v;if(typeof v==='string'){try{a=JSON.parse(v||'[]');}catch(e){a=[];}}
+  return(Array.isArray(a)?a:[]).filter(x=>Array.isArray(x)&&x[1]&&!isNaN(Date.parse(x[0]))).map(x=>[new Date(x[0]).toISOString(),String(x[1]).slice(0,60),String(x[2]||'').slice(0,60)]);
+}
+function _vcScansText(list){
+  const seen=new Set(),out=list.filter(x=>{const k=x.join('|');if(seen.has(k))return false;seen.add(k);return true;}).sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0).slice(-SCANS_MAX);
+  return out.length?JSON.stringify(out):'';
+}
+function _vcScansClean(v){return _vcScansText(_vcScansList(v));}
+function _vcScansAdd(old,iso,event,place){
+  const a=old?_vcScansList(old.scans):[];
+  if(old&&!a.length)a.push(..._vcScansList([[old.lastEventTime,old.lastEvent,old.lastEventLocation]]));
+  return _vcScansText(a.concat(_vcScansList([[iso,event,place]])));
+}
+function _vcScansFrom(details){ // Track123: newest first; ties keep the courier's order
+  return _vcScansText(_vcScansList((Array.isArray(details)?details:[]).filter(d=>d&&d.eventTime).reverse().map(d=>
+    [d.eventTime,d.eventDetail||d.message||d.description||'',d.address||d.eventLocation||d.eventPlace||d.eventCity||d.location||''])));
+}
 function _vcIpApplyRows(rows){
     let _ipNewDel=0; // v14.88.0
     if(!rows.length){toast('⚠️ No rows found in file');return;}
@@ -14900,6 +14934,7 @@ function _vcIpApplyRows(rows){
         lastEvent:event,
         lastEventTime:eventIso,
         lastEventLocation:cell(row,C.loc),
+        scans:_vcScansAdd(existing,eventIso,event,cell(row,C.loc)), // v15.2.0
         bookingRef:ref?'Ref '+ref:(existing&&existing.bookingRef)||'', // "Ref " keeps the sheet from turning a long number into 1.6E+15
         tariff,noTariff:C.tariff&&!tariff?1:'',noEvent:C.event&&!event?1:'',
         deliveredOn:deliveredOn||(existing&&existing.deliveredOn)||null,
@@ -19426,8 +19461,83 @@ function deliveryAheadDays(dispatchDate,deliveredOn,groups){
   }catch(e){return 0;}
 }
 
+// ═══════════════════════════════════════════
+// v15.2.0: CUSTOMER LINKS (tracking page t/, scratch card g/)
+// ═══════════════════════════════════════════
+const LINK_SITE='https://vismaadcreations.github.io/vismaad/';
+const LINK_KEY_RE=/^[a-f0-9]{48}$/;
+function vcSha256Hex(str){ // plain SHA-256: a WhatsApp link must be ready inside the tap, and crypto.subtle answers later
+  const b=[...new TextEncoder().encode(String(str))],n=b.length*8,K=[],H=[];
+  const rr=(x,k)=>(x>>>k)|(x<<(32-k)),frac=x=>((x-Math.floor(x))*4294967296)|0;
+  for(let c=2;K.length<64;c++){let p=true;for(let i=2;i*i<=c;i++)if(c%i===0){p=false;break;}
+    if(p){if(H.length<8)H.push(frac(Math.sqrt(c)));K.push(frac(Math.cbrt(c)));}}
+  b.push(128);while(b.length%64!==56)b.push(0);
+  for(let i=7;i>=0;i--)b.push(Math.floor(n/Math.pow(256,i))&255);
+  for(let o=0;o<b.length;o+=64){
+    const w=[];for(let i=0;i<16;i++)w[i]=(b[o+i*4]<<24)|(b[o+i*4+1]<<16)|(b[o+i*4+2]<<8)|b[o+i*4+3];
+    for(let i=16;i<64;i++){const x=w[i-15],y=w[i-2];w[i]=(w[i-16]+(rr(x,7)^rr(x,18)^(x>>>3))+w[i-7]+(rr(y,17)^rr(y,19)^(y>>>10)))|0;}
+    let [a,c,d,e,f,g,h,j]=H;
+    for(let i=0;i<64;i++){
+      const t1=(j+(rr(f,6)^rr(f,11)^rr(f,25))+((f&g)^(~f&h))+K[i]+w[i])|0,t2=((rr(a,2)^rr(a,13)^rr(a,22))+((a&c)^(a&d)^(c&d)))|0;
+      j=h;h=g;g=f;f=(e+t1)|0;e=d;d=c;c=a;a=(t1+t2)|0;}
+    [a,c,d,e,f,g,h,j].forEach((v,i)=>{H[i]=(H[i]+v)|0;});
+  }
+  return H.map(v=>(v>>>0).toString(16).padStart(8,'0')).join('');
+}
+function _vcLinkKey(){const k=lsGet('vc_link_key','');return typeof k==='string'&&LINK_KEY_RE.test(k)?k:'';}
+// The secret comes once from the sheet's script, for signed-in devices only
+let _vcLinkAsking=false;
+async function vcLinkKeyFetch(){
+  if(_vcLinkAsking||_vcLinkKey()||!vcAuthToken())return;
+  _vcLinkAsking=true;
+  try{const r=await _vcWgCall('linkKey');if(r&&r.ok&&LINK_KEY_RE.test(String(r.key)))lsSet('vc_link_key',String(r.key));}catch(e){}
+  _vcLinkAsking=false;
+}
+// kind: 't' tracking page, 'g' scratch card. Same rule as linkSig in Code.gs.
+function _vcLink(kind,id){
+  const k=_vcLinkKey(),i=String(id==null?'':id);
+  if(!k||!/^[A-Za-z0-9_-]{1,40}$/.test(i))return'';
+  return LINK_SITE+kind+'/?'+i+'.'+vcSha256Hex('link:'+k+':'+kind+':'+i).slice(0,16);
+}
+function vcTrackLink(inv){return inv?_vcLink('t',inv.id):'';}
+function _vcFollowLine(link,many){return link?'Follow your parcel'+(many?'s':'')+' here: '+link+'\n':'';}
+// The coupon this bill earned, when it can go inside this delivered message: created, still good, and not
+// shared yet (or shared by this very message, so sending it again keeps the line).
+function vcGiftFor(inv,trackNo){
+  if(!inv||!_vcLinkKey())return null;
+  return vcCpnList().find(c=>String(c.invId||'')===String(inv.id)&&!cpnIsSpecial(c)&&c.code&&cpnState(c,today())==='active'
+    &&(!c.sentAt||(c.giftTrk&&String(c.giftTrk)===String(trackNo||''))))||null;
+}
+function _vcGiftLine(inv,trackNo){
+  try{const c=vcGiftFor(inv,trackNo),l=c?_vcLink('g',c.id):'';return l?'A small thank-you gift is waiting for you. Scratch to see it: '+l+'\n\n':'';}catch(e){return'';}
+}
+// Called as the delivered message opens in WhatsApp: the coupon's days start, as with its own Send button
+function vcGiftSent(invId,trackNo){
+  try{
+    const c=vcGiftFor(invoices.find(i=>String(i.id)===String(invId)),trackNo);if(!c||c.sentAt)return;
+    _vcCpnStartClock(c.id);
+    vcCpnSet(c.id,{sentAt:new Date().toISOString(),giftTrk:String(trackNo||'')});vcxPush();_vcCpnRefreshPage();
+  }catch(e){console.warn('gift',e);}
+}
+// Shown with a delivered message: what the coupon will do, or a button to create it first
+function _vcGiftNote(inv,trackNo,where){
+  try{
+    const c=vcGiftFor(inv,trackNo);
+    if(c)return'<div style="font-size:13px;color:#1b6b3a;margin-top:6px;">🎟 '+esc(cpnInr(c.amount))+' scratch card is in this message</div>';
+    if(!_vcLinkKey())return'';
+    const o=vcCpnList().find(x=>String(x.invId||'')===String(inv.id)&&x.status==='offered');if(!o)return'';
+    return'<div style="font-size:13px;margin-top:6px;">🎟 Earned a '+esc(cpnInr(o.amount))+' coupon. Create it first to add the scratch card.</div>'
+      +'<button type="button" class="btn btn-o" style="min-height:44px!important;width:auto;margin-top:6px;padding:0 16px;font-size:14px;" onclick="vcGiftCreate(\''+_vcIdArg(o.id)+'\',\''+where+'\')">Create coupon</button>';
+  }catch(e){return'';}
+}
+async function vcGiftCreate(id,where){
+  const n=await _vcCpnMake(id);
+  if(n)toast('🎟 '+n.code+' created. It is now in the message.',5000);
+  if(where==='popup')showReviewPopup();else renderOutreachPage();
+}
+
 // Build tracking instruction text for WhatsApp messages (initial dispatch)
-function buildTrackingMessage(trackNos,custName,dispatchDate,dispatchMethod,courierOverride){
+function buildTrackingMessage(trackNos,custName,dispatchDate,dispatchMethod,courierOverride,link){
   const multiPkg=trackNos.length>1;
   const groups=groupTrackingByCourier(trackNos,dispatchMethod,courierOverride);
   const mixedCourier=groups.length>1;
@@ -19473,6 +19583,7 @@ function buildTrackingMessage(trackNos,custName,dispatchDate,dispatchMethod,cour
     +'Your order has been dispatched'+dispatchedVia+'.\n\n'
     +(multiPkg?'Packed in '+trackNos.length+' parcels:\n':'')+pkgLines+'\n\n'
     +trackLines+'\n'
+    +_vcFollowLine(link,multiPkg)
     +(expectedDelivery?expectedDelivery+'\n':'')
     +'\nWe request you to record a short video while opening your package. It is the only way we can assist you with refund or exchange requests in case of missing or defective products.\n\n'
     +'Vismaad Creations';
@@ -19480,7 +19591,7 @@ function buildTrackingMessage(trackNos,custName,dispatchDate,dispatchMethod,cour
 
 // Build followup tracking message when additional packages are added to an existing invoice
 // newNos = newly added tracking numbers; allNos = all tracking numbers on invoice (for Package N numbering)
-function buildFollowupTrackingMessage(newNos,allNos,custName,dispatchMethod,courierOverride){
+function buildFollowupTrackingMessage(newNos,allNos,custName,dispatchMethod,courierOverride,link){
   const groups=groupTrackingByCourier(newNos,dispatchMethod,courierOverride);
   const pkgLines=newNos.map(function(t){
     const pkgNum=allNos.indexOf(t)+1; // 1-based position in full list
@@ -19497,7 +19608,8 @@ function buildFollowupTrackingMessage(newNos,allNos,custName,dispatchMethod,cour
   return 'Dear '+custName+',\n\n'
     +'We have dispatched '+extra+' for your order.\n\n'
     +pkgLines+'\n\n'
-    +trackLines+'\n\n'
+    +trackLines+'\n'
+    +_vcFollowLine(link,true)+'\n'
     +'Vismaad Creations';
 }
 
@@ -19686,6 +19798,7 @@ async function track123Query(trackNos){
         lastEventDetail:lastEventDetail,
         lastEventTime:lastEventTime,
         lastEventLocation:lastEventLocation,
+        scans:_vcScansFrom(details), // v15.2.0
         deliveredOn:deliveredOn,
         bookedOn:bookedOn,
         updatedAt:new Date().toISOString(),
@@ -23552,15 +23665,21 @@ function vcCpnPrompt(){
   m.classList.add('open');
 }
 function vcCpnPromptClose(){const m=document.getElementById('vc-cpn-modal');if(m)m.classList.remove('open');try{vcCpnDash();}catch(e){}_vcCpnRefreshPage();}
-async function vcCpnCreate(id){
-  if(_vcCpnBusy)return;_vcCpnBusy=true;
-  try{if(!(await vcCpnFreshOrAsk())){vcCpnPrompt();return;}}finally{_vcCpnBusy=false;}
-  const c=vcCpnGet(id);if(!c||c.status!=='offered'){toast('This coupon was already decided on the other phone'+(c&&c.code?': '+c.code:''),6000);vcCpnPrompt();_vcCpnRefreshPage();return;}
+// Makes the code for a waiting coupon. Returns it, or null when it was not made. v15.2.0: split out of vcCpnCreate.
+async function _vcCpnMake(id){
+  if(_vcCpnBusy)return null;_vcCpnBusy=true;
+  try{if(!(await vcCpnFreshOrAsk()))return null;}finally{_vcCpnBusy=false;}
+  const c=vcCpnGet(id);if(!c||c.status!=='offered'){toast('This coupon was already decided on the other phone'+(c&&c.code?': '+c.code:''),6000);return null;}
   const code=cpnMakeCode(c.amount,vcCpnRand,vcCpnList().map(x=>x.code).filter(Boolean));
   const n=vcCpnSet(id,{status:'active',code,expDate:'',activeAt:new Date().toISOString(),by:_payWho()});vcxPush(); // v14.73.0: 30 days start when shared
-  vcCpnPrompt();
-  _vcCpnMadeBox(n);
   _vcCpnRefreshPage();
+  return n;
+}
+async function vcCpnCreate(id){
+  if(_vcCpnBusy)return;
+  const n=await _vcCpnMake(id);
+  vcCpnPrompt();
+  if(n)_vcCpnMadeBox(n);else _vcCpnRefreshPage();
 }
 function _vcCpnMadeBox(n,boxId){
   const box=document.getElementById(boxId||'vc-cpn-made');
