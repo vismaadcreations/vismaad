@@ -3,10 +3,17 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.10.0
+APP: Vismaad Creations v15.11.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.10.0: LINE ICONS, CALMER CARDS, SMALL MOVEMENTS. No Code.gs change. Upload index.html only.
+LAST_CHANGE: 23-Dec-2026 - v15.11.0: FASTER SALES, OUTREACH AND SYNC; UNUSED CODE REMOVED. Code.gs v14.1 (deploys itself). No need to paste the widget script again.
+Why: an audit found the unused code was not what made the app slow; two things in daily use were. The owner approved the speed fixes and the clean-up.
+(BG1) phoneKey remembers each number (_phKeyMem, at most 5,000). After every sync the same numbers were worked out again for every message log row.
+(BG2) Sales: with more than 30 bills, those off the screen are not drawn until scrolled to (#sales-list.many, content-visibility). Heights are kept between draws so a sync does not move the page.
+(BG3) The version is read from this note directly (_VC_SPEC), not by turning the whole page into text twice at each start.
+(BG4) Removed: 25 unused functions, 2 replaced menus, the hidden Business Settings card on the bill page (Settings under More is the one in use), the always-hidden Credit Notes box on Sales (credit notes stay, shown inside each bill), the v14.10 flag, print.pdf. Code.gs: clearSheet.
+TESTS: test_speed_v810.js.
+PREV_CHANGE: 23-Dec-2026 - v15.10.0: LINE ICONS, CALMER CARDS, SMALL MOVEMENTS. No Code.gs change. Upload index.html only.
 Why: the last three of the premium-look changes the owner picked from before-and-after pictures.
 (BF1) Line icons (Lucide, ISC licence) in place of emoji on screen. They are a 7 KB font inside this file (VcIco, codes U+E900 on). vcIcoScan swaps the character as something appears on screen; the code, saved data, WhatsApp messages, prints and Excel keep the emoji. Left alone: typing boxes, drop-down lists, printed pages, .vc-emo. If the font cannot load the emoji stay. To add one: draw it into the font and add the emoji at the same place in VC_ICO_MAP. Long lists can write vcIc('emoji') directly.
 (BF2) Sales: View, Share, Edit without bubbles; the status badge is left out when the shipping line already says it (kept for Part Delivered, Cancelled, Returned, Collected, Hand Delivered). Inventory: reel, story reminders are one quiet line (.inv-act.quiet); Needs review and discount keep their box.
@@ -1332,6 +1339,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 .sc-nm,.sc-sh,.sc-act{grid-column:1/-1;min-width:0;}
 .sc-nm{margin-top:5px;font-size:12px;color:#636366;overflow-wrap:anywhere;}
 .sc-nm .n{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:14px;font-weight:500;color:var(--label);margin-bottom:2px;}
+#sales-list.many>.card{content-visibility:auto;contain-intrinsic-size:auto 230px;} /* bills off the screen are not drawn until scrolled to */
 .vsh{display:block;width:100%;min-height:44px;box-sizing:border-box;text-align:left;font:400 12px/1.45 var(--font);border:0;border-radius:10px;background:#f3f5f9;padding:8px 10px;margin-top:8px;color:#3a3a3c;cursor:pointer;overflow-wrap:anywhere;}
 .vsh:focus-visible,#sales-chips button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
 .vsh b,.vjr b{font-weight:600;color:var(--label);}
@@ -1781,16 +1789,6 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
     </div>
   </div>
 
-  <!-- Settings bar -->
-  <div class="card" id="settings-bar-card" style="display:none;">
-    <div class="card-title">⚙️ Business Settings</div>
-    <div class="fg"><label>Your GSTIN</label><input id="s-gstin" placeholder="03XXXXX1234Z5" maxlength="15" style="text-transform:uppercase"/></div>
-    <div class="fg"><label>Business Address</label><input id="s-address" placeholder="Street, City, Punjab, Pincode"/></div>
-    <div class="fg"><label>Phone / WhatsApp</label><input id="s-phone" placeholder="+91 XXXXX XXXXX"/></div>
-    <div class="fg"><label>Email (optional)</label><input id="s-email" placeholder="your@email.com"/></div>
-    <button class="btn btn-p" onclick="saveSettings()">💾 Save Settings</button>
-  </div>
-
   <!-- Customer -->
   <div class="card">
     <div class="card-title">👤 Customer
@@ -2157,11 +2155,6 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 
   <div id="sales-list"></div>
 
-  <!-- Credit Notes section -->
-  <div id="cn-section" style="margin-top:16px;display:none;">
-    <div style="font-size:14px;font-weight:700;color:#c0392b;margin-bottom:8px;">📝 Credit Notes</div>
-    <div id="cn-list"></div>
-  </div>
 </div>
 
 <!-- ════ MORE PAGE ════ -->
@@ -3283,16 +3276,6 @@ function parcelSplit(inv,assign,n){
   ps.forEach(p=>{p.value=p.valuePaise/100;p.discount=p.discPaise/100;p.shipping=p.shipPaise/100;p.goods=p.goods/100;});
   return ps;
 }
-function labelLines(parcel,max){
-  const g=[],idx={};
-  (parcel.units||[]).forEach(u=>{
-    const k=u.prodNo+'|'+u.desc+'|'+u.price;
-    if(idx[k]===undefined){idx[k]=g.length;g.push({prodNo:u.prodNo,desc:u.desc,price:u.price,qty:0});}
-    g[idx[k]].qty++;
-  });
-  const lines=g.slice(0,max),more=g.slice(max).reduce((s,x)=>s+x.qty,0);
-  return{lines,more};
-}
 function _vcRs(n){return'₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function payLine(inv,value){return inv&&inv.payMode==='COD'?'COD: collect '+_vcRs(value):'Prepaid';}
 function slipTotals(items,ship,disc){
@@ -3650,7 +3633,6 @@ function cpnState(c,todayIso){
   if(s==='active'&&c.sentAt){const e=_cpnIso(c.expDate);if(e&&todayIso&&String(todayIso)>e)return'expired';} // v14.73.0: 30 days run from the first share
   return s;
 }
-function cpnUsable(c,todayIso){return cpnState(c,todayIso)==='active';}
 function _cpnSort(a,b){return(_cpnN(b.amount)-_cpnN(a.amount))||String(_cpnIso(a.expDate)).localeCompare(String(_cpnIso(b.expDate)));}
 function cpnForPhone(list,phone,todayIso){
   const out={usable:[],expired:[],reserved:[],used:[]},d=cpnDigits(phone);if(!d)return out;
@@ -4140,9 +4122,14 @@ function vcBillWords(amount,words){
 // ═══════════════════════════════════════════
 // VERSION — auto-read from spec comment in HTML
 // ═══════════════════════════════════════════
+// The notes at the top of the file. Read directly: turning the whole page into text took far longer.
+const _VC_SPEC=(function(){
+  for(const n of document.head.childNodes)if(n.nodeType===8&&/^\s*APP:/.test(n.data))return n.data.slice(0,2000);
+  return'';
+})();
 (function setHeaderVersion(){
-  const m=document.documentElement.outerHTML.match(/APP:\s*Vismaad Creations\s*(v[\d.]+)/);
-  const lastChange=document.documentElement.outerHTML.match(/LAST_CHANGE:\s*(\d{2}-[A-Za-z]{3}-\d{4})/);
+  const m=_VC_SPEC.match(/APP:\s*Vismaad Creations\s*(v[\d.]+)/);
+  const lastChange=_VC_SPEC.match(/LAST_CHANGE:\s*(\d{2}-[A-Za-z]{3}-\d{4})/);
   const el=document.getElementById('hdr-version');
   if(el&&m)el.textContent=m[1]+(lastChange?' · '+lastChange[1]:'');
 })();
@@ -4179,7 +4166,6 @@ const SHEETS={invoices:'Invoices',inventory:'Inventory',purchases:'Purchases',se
 const GITHUB_OWNER='vismaadcreations';
 const GITHUB_REPO='vismaad';
 const GITHUB_BRANCH='main';
-const CAT_SHEET_SCRIPT_URL='https://script.google.com/macros/s/AKfycbwpfwN3NXnsxyOnYUyiMvEYCLJJaqzFqzuIWMSJ2XLucP6LEHZ4nLhGuuew2HtDmEIgbQ/exec'; // same script, catalogue sheet uses separate sheetId param
 
 // ═══════════════════════════════════════════
 // v14.49.0: EMAIL SIGN-IN
@@ -5177,9 +5163,6 @@ function makePayload(flat){
 function gsDelete(sheet,id){
   fetch(SCRIPT_URL+'?'+new URLSearchParams({action:'delete',sheet,id:String(id),t:vcAuthToken()}).toString(),{method:'GET',mode:'no-cors',keepalive:true}).catch(()=>{});
 }
-function gsClearSheet(sheet){
-  fetch(SCRIPT_URL+'?'+new URLSearchParams({action:'clearSheet',sheet,t:vcAuthToken()}).toString(),{method:'GET',mode:'no-cors'}).catch(()=>{});
-}
 function flattenInvoice(inv){
   return flattenForSheet(inv);
 }
@@ -5926,7 +5909,6 @@ function showPage(id,btn){
   if(id==='more')renderSyncInfo();
   vcNavPill();if(_was!==id||_sub)vcSettle(pg); // v15.10.0
 }
-function refreshCurrentPage(){showPage(curPage);}
 function showSubPage(id){
   const container=document.getElementById('sub-page-container');
   const content=document.getElementById('sub-page-content');
@@ -6004,8 +5986,6 @@ function init(){
     // weren't linked to products — runs every init, safe and idempotent)
     backfillAllLinkedInvoices();
     repairLinksOnce(); // v14.37.0: one-time repair of dangling / one-way link data
-    // Clear the bad v14.10 migration flag so all devices re-normalise with correct logic
-    lsSet('vc_migration_v14_10', false);
     // Recompute qtySold for every product as qtyOriginal - qty (clamped to 0).
     // qty is the authoritative source of truth: decremented on invoice save, restored on delete.
     // qtySold is purely derived. This runs every init, is idempotent, and fixes past corruption.
@@ -6319,7 +6299,7 @@ async function completeSetup(){
 function loadSettings(){
   vcAuthRenderStatus(); // v14.49.0
   ['gstin','address','phone','email'].forEach(k=>{
-    ['s-','ms-'].forEach(pfx=>{const el=document.getElementById(pfx+k);if(el&&S[k])el.value=S[k];});
+    const el=document.getElementById('ms-'+k);if(el&&S[k])el.value=S[k];
   });
   const calEl=document.getElementById('ms-cal-key');
   if(calEl&&S.calKey)calEl.value=S.calKey;
@@ -6349,7 +6329,7 @@ function loadSettings(){
 }
 
 function saveSettings(){
-  const g=v=>document.getElementById('ms-'+v)||document.getElementById('s-'+v);
+  const g=v=>document.getElementById('ms-'+v);
   S={...S,
     gstin:isGSTEnabled()?(g('gstin')?.value||'').trim().toUpperCase():'',
     address:(g('address')?.value||'').trim(),
@@ -6515,7 +6495,7 @@ function vcDiscOpen(id){
 }
 function renderItems(){
   const c=document.getElementById('items-container');if(!c)return;
-  // v14.65.0: a single suit keeps its own discount (was moved to Overall by _foldSuitDisc)
+  // v14.65.0: a single suit keeps its own discount (was moved to Overall)
   c.innerHTML=items.map((it,idx)=>`
     <div class="item-row${_vcRowCls(it)}" id="irow-${it.id}">
       <div class="item-row-header">
@@ -6733,13 +6713,6 @@ function lookupProduct(rowId,val,quiet,keepPrice){
   renderVariantDropdown(rowId, prod);
   recalc();if(!quiet)toast('✅ #'+num+': '+prod.name);
   it._oosKept='';if(!quiet)_oosSchedule(rowId); // v14.65.0
-}
-function buildProdNameOptions(){
-  return inventory.filter(p=>p.qty>0).sort((a,b)=>parseInt(a.prodNo)-parseInt(b.prodNo))
-    .map(p=>`<option value="#${p.prodNo} — ${esc(p.name)}">`).join('');
-}
-function lookupProductByName(rowId,val){ // kept for old callers; v14.66.1 uses _nsPick
-  const m=String(val||'').match(/^#(\d+)\s*—/);if(m)_nsPick(rowId,parseInt(m[1]));
 }
 
 // ═══ v14.66.1 NAME SEARCH LIST ═══
@@ -7016,16 +6989,6 @@ function formDiscParts(){
 }
 function _itemNetTxt(it){const line=(it.qty||1)*(it.unitPrice||0);return'₹'+(Math.round((line-itemDisc(it))*100)/100).toLocaleString('en-IN');}
 function _itemDiscNote(it){const d=itemDisc(it);if(d<=0)return'';const line=(it.qty||1)*(it.unitPrice||0);return'−₹'+d.toLocaleString('en-IN')+' off ₹'+line.toLocaleString('en-IN');}
-function _foldSuitDisc(){
-  if(items.length>=2)return;
-  const moved=Math.round(items.reduce((s,i)=>s+itemDisc(i),0)*100)/100;
-  items.forEach(i=>{i.discVal='';i.disc=0;i.discType='rs';});
-  if(moved>0){
-    const d=document.getElementById('discount');
-    if(d)d.value=String(Math.round((Math.max(0,_discNum(d.value))+moved)*100)/100);
-    toast('ℹ️ Suit discount ₹'+moved.toLocaleString('en-IN')+' moved to Overall discount');
-  }
-}
 function calcTotals(arr,ship,disc){
   const suits=arr.reduce((s,i)=>s+(i.qty||1)*(i.unitPrice||0),0);
   // Suits taxed at 5% GST (HSN 540754); shipping taxed at 18% GST (SAC 9965)
@@ -7808,6 +7771,14 @@ function renderSales(){
   const _badNote=()=>_salesBad.length?'<div style="background:#fde8e8;border:1px solid #e6b0aa;border-radius:10px;padding:10px 12px;font-size:13px;color:#c0392b;margin-bottom:10px;line-height:1.5;">⚠️ '+_salesBad.length+' damaged invoice row'+(_salesBad.length>1?'s':'')+' skipped: '+esc([...new Set(_salesBad)].slice(0,10).join(', '))+'. Please check '+(_salesBad.length>1?'them':'it')+' in the Invoices tab of your Google Sheet.</div>':'';
   const _noDateNote=()=>_salesNoDate.length?'<div style="background:#fff8e1;border:1px solid #f5c26b;border-radius:10px;padding:10px 12px;font-size:13px;color:#7a5200;margin-bottom:10px;line-height:1.5;">📅 '+_salesNoDate.length+' bill'+(_salesNoDate.length>1?'s':'')+' left out because the date could not be read: '+esc(_salesNoDate.slice(0,20).join(', '))+(_salesNoDate.length>20?' and more':'')+'. Check the date on these bills.</div>':''; // v14.66.1
   if(!salesFiltered.length){el.innerHTML=_badNote()+_noDateNote()+'<div style="color:#636366;text-align:center;padding:30px;">No invoices found</div>';updateSelCount();return;}
+  // The phone draws only the bills on screen (content-visibility in the style). Each bill's height is kept
+  // from the last draw, so a sync redraw does not move the page under the reader's thumb.
+  const _salesH=Object.create(null);
+  const _c0=el.querySelector(':scope>.card[data-sid]');
+  if(_c0&&_c0.offsetHeight){
+    const cs=getComputedStyle(_c0),edge=['paddingTop','paddingBottom','borderTopWidth','borderBottomWidth'].reduce((t,k)=>t+(parseFloat(cs[k])||0),0);
+    el.querySelectorAll(':scope>.card[data-sid]').forEach(c=>{_salesH[c.dataset.sid]=Math.max(0,Math.round((c.getBoundingClientRect().height-edge)*100)/100);});
+  }
   const _salesRows=salesFiltered.map((inv,idx)=>{try{
     // ── v14.35.0 C19: badge comes from getInvoiceBucket(), the same call the filter above makes ──
     const _bk=getInvoiceBucket(inv);
@@ -7832,7 +7803,8 @@ function renderSales(){
       :_dsTagged.length>0
         ?'<span style="margin-left:5px;font-size:10px;font-weight:700;color:#e67e22;background:#fff3e0;border:1px solid #e67e22;padding:1px 6px;border-radius:6px;">📦 Partial DS</span>'
         :'';
-    return`<div class="card" style="margin-bottom:10px;">
+    const _h=_salesH[String(inv.id)];
+    return`<div class="card" data-sid="${esc(String(inv.id))}" style="margin-bottom:10px;${_h?'contain-intrinsic-size:auto '+_h+'px;':''}">
       <div style="display:flex;align-items:flex-start;gap:10px;">
         <input type="checkbox" class="sale-cb" data-idx="${idx}" onchange="updateSelCount()" style="width:18px;height:18px;margin-top:3px;flex-shrink:0;"/>
         <div class="sc" style="flex:1;min-width:0;">
@@ -7859,13 +7831,10 @@ function renderSales(){
     </div>`;
   }catch(e){_salesBad.push(String(inv.invNo||inv.id));return'';}}).join('');
   const _f=document.activeElement,_typing=_f&&_f.id==='vsh-no'?[_f.selectionStart,_f.selectionEnd]:null; // a sync must not stop the typing
+  el.classList.toggle('many',salesFiltered.length>30); // a short list needs no help
   el.innerHTML=_badNote()+_noDateNote()+_salesRows;
   if(_typing){const n=document.getElementById('vsh-no');if(n){n.focus({preventScroll:true});try{n.setSelectionRange(_typing[0],_typing[1]);}catch(e){}}}
   updateSelCount();
-
-  // Credit notes are now rendered inside each invoice card
-  const cnSection=document.getElementById('cn-section');
-  if(cnSection)cnSection.style.display='none';
 }
 function updateSelCount(){
   const cbs=document.querySelectorAll('.sale-cb:checked');
@@ -8317,7 +8286,6 @@ function _vcBuildPrintPage(name){
 const _VC_GV_FONT='<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap" rel="stylesheet"/>';
 const _VC_LG_LABEL={head:_VC_GV_FONT,script:'window.onload=function(){var go=function(){window.print();};if(document.fonts&&document.fonts.ready){document.fonts.ready.then(function(){setTimeout(go,600);});}else{setTimeout(go,1600);}};',keep:30000};
 const _VC_LG_PARCEL={head:_VC_GV_FONT,script:'window.onload=function(){setTimeout(function(){window.print();},500);};',keep:60000};
-const _VC_LG_TAGS={head:'',script:'window.onload=function(){setTimeout(function(){window.print();},800);};',keep:30000};
 function _vcLegacyPage(css,body,lg){
   const html='<!DOCTYPE html><html><head><meta charset="UTF-8"/>'+(lg.head||'')+'<style>'+css+'</style><script>'+lg.script+'</'+'script></head><body>'+body+'</body></html>';
   const url=URL.createObjectURL(new Blob([html],{type:'text/html'}));
@@ -8429,11 +8397,6 @@ function viewInvoiceByIdx(idx){
   const ps=document.getElementById('inv-preview-section');if(ps){ps.style.display='block';}
   currentInv=inv;
   setTimeout(()=>document.getElementById('inv-preview-section')?.scrollIntoView({behavior:'smooth'}),100);
-}
-function printInvoiceByIdx(idx){
-  const inv=salesFiltered[idx];if(!inv)return;
-  if(isBillLocked(inv)){vcBillCopyMenu([inv]);return;} // v14.49.1
-  document.getElementById('print-area').innerHTML=`<div class="print-page">${getInvHtml(inv)}</div>`;vcPrint('Invoice-'+(inv.invNo||''),true);
 }
 function toggleShippedByIdx(idx){
   const inv=salesFiltered[idx];if(!inv)return;
@@ -9209,10 +9172,6 @@ function toTitleCase(str){
   return str;
 }
 
-// Normalise a phone string — strips spaces, dashes, brackets, dots, slashes, commas, NBSP
-function normalisePhone(str){
-  return String(str||'').replace(/[\s\u00a0\u202f\-\(\)\.\/,]/g,'');
-}
 
 // ── PHONE NORMALISATION (v14.36.0 D2) ──────────────────────────────────────
 // phoneKey() reduces any way a number can be written down to ONE comparison key.
@@ -9223,7 +9182,20 @@ function normalisePhone(str){
 // duplicate Outreach rows, follow-ups firing twice, and an opt-out on one form not
 // covering the other. International numbers keep their country code (there is nothing
 // to strip) and are returned digits-only, never with a leading '+'.
+// Each number is worked out once and remembered: after every sync the same few hundred numbers are compared
+// with the message log hundreds of thousands of times.
+const _phKeyMem=new Map();
 function phoneKey(raw){
+  const s=String(raw==null?'':raw);
+  let k=_phKeyMem.get(s);
+  if(k===undefined){
+    k=_phoneKeyOf(s);
+    if(_phKeyMem.size>=5000)_phKeyMem.clear();
+    _phKeyMem.set(s,k);
+  }
+  return k;
+}
+function _phoneKeyOf(raw){
   let d=String(raw==null?'':raw).replace(/\D/g,'');
   if(!d)return '';
   if(d.length>10&&d.slice(0,2)==='00')d=d.slice(2);            // 00 international prefix
@@ -12843,35 +12815,6 @@ let _AR_counter=0;
 function _ar(data){const key='ar'+(++_AR_counter);_AR[key]=data;return key;}
 function _ag(key){return _AR[key]||{};}
 
-function setReligionOverride(arKey){
-  const d=_ag(arKey);
-  // Need either phone or name to save
-  if(!d.phone&&!d.name)return;
-  const phone=d.phone||'',name=d.name||'',newReligion=d.religion;
-  const overrides=lsGet('vc_religion_overrides',{});
-  // Save by phone if available, otherwise by name key
-  const saveKey=phone||('name:'+name.trim().toLowerCase());
-  overrides[saveKey]=newReligion;
-  lsSet('vc_religion_overrides',overrides);
-  // Update Muslim/not-Muslim lists if needed
-  if(name){
-    const first=(name.trim().split(/\s+/)[0]||'').toLowerCase();
-    if(newReligion==='Muslim'){
-      const custom=lsGet('vc_muslim_names',[]);
-      if(!custom.includes(first)){custom.push(first);lsSet('vc_muslim_names',custom);}
-      lsSet('vc_not_muslim',lsGet('vc_not_muslim',[]).filter(n=>n!==first));
-    }else{
-      if(MUSLIM_NAMES.has(first)||lsGet('vc_muslim_names',[]).includes(first)){
-        const notM=lsGet('vc_not_muslim',[]);
-        if(!notM.includes(first)){notM.push(first);lsSet('vc_not_muslim',notM);}
-      }
-    }
-  }
-  document.getElementById('religion-override-overlay')?.remove();
-  toast('Religion updated to '+newReligion);
-  renderSales();
-  renderOutreachWidget();
-}
 
 
 function showReligionOverride(elOrKey){
@@ -13226,12 +13169,6 @@ function normaliseMsgLogOnce(){
   lsSet('vc_msglog_year_norm_v1','1');
   if(fixed)console.log('v14.35.0 A1: normalised',fixed,'message-log field(s)');
 }
-// Registry-based version — avoids inline string bugs
-function logMsgAR(arKey){
-  const d=_ag(arKey);
-  if(!d.phone)return;
-  logMsg(d.phone,d.type,d.year,d.name);
-}
 function hasSentFollowupSinceLastOrder(phone,lastOrder){
   // Returns true if a followup was sent on or after the customer's last order date
   return msgLog.some(l=>_phEq(l.phone,phone)&&l.type==='followup'&&l.sentDate&&l.sentDate>=lastOrder);
@@ -13422,14 +13359,6 @@ function getDeliveredTrackNos(){
     });
   });
   return result;
-}
-// Legacy alias — kept for any remaining callers
-function getDeliveredInvNos(){
-  return invoices.filter(inv=>{
-    if(!inv.tracking)return false;
-    const nos=inv.tracking.split(',').map(t=>t.trim().toUpperCase()).filter(Boolean);
-    return nos.length>0&&nos.every(t=>{const td=tdGet(t);return td&&/^delivered$/i.test(td.status||'');});
-  }).map(inv=>inv.invNo);
 }
 
 // ── DELIVERY REVIEW POPUP — fires per delivered tracking number ──
@@ -13865,11 +13794,6 @@ function skipFollowup(){
   showFollowupPopup();
 }
 
-// Registry-based sendAllVisible
-function sendAllVisibleAR(arKey){
-  // Legacy — redirect to direct
-  sendAllVisibleDirect(0,'',0);
-}
 function sendAllVisibleDirect(count,festKey,yr){
   const data=window._sendAllData&&window._sendAllData[festKey];
   if(!data||!data.links.length){toast('⚠️ No customers to send');return;}
@@ -14161,12 +14085,6 @@ function bulkSendReviews(){
 let _sendAllQueue=[];
 let _sendAllFestKey='';
 let _sendAllYear=0;
-function sendAllVisible(links,festKey,yr){
-  _sendAllQueue=[...links];
-  _sendAllFestKey=festKey;
-  _sendAllYear=yr;
-  sendNextInQueue();
-}
 function sendNextInQueue(){
   if(!_sendAllQueue.length){toast('✅ All messages opened');renderOutreachPage();return;}
   const next=_sendAllQueue.shift();
@@ -21558,31 +21476,6 @@ function uiSheet(title,items,anchor){
 window.addEventListener('resize',()=>{const bg=_ui$('ui-sheet-bg');if(bg&&bg.classList.contains('pop'))uiCloseSheet();});
 
 // Invoice card "..." menu. The labels follow the same state the old buttons showed.
-function uiInvMenu(idx,btn){
-  const inv=salesFiltered[idx];if(!inv)return;
-  const shipped=btn.dataset.shipped==='1',mdel=btn.dataset.mdel==='1',st=btn.dataset.st||'Active';
-  const items=[
-    {label:shipped?'↩ Mark as Pending':'🚚 Mark as Shipped',fn:()=>toggleShippedByIdx(idx)},
-    {label:mdel?'↩ Undo Delivered':'✅ Mark Delivered',fn:()=>toggleDeliveredByIdx(idx)},
-    st==='Active'
-      ?{label:'📋 Status (Cancel / Return)',fn:()=>openInvStatusModal(salesFiltered[idx])}
-      :{label:'↺ Reactivate',fn:()=>_applyInvoiceStatus(salesFiltered[idx],'Active')},
-    {label:'🗑 Delete',danger:true,fn:()=>deleteInvoiceByIdx(idx)}
-  ];
-  uiSheet((inv.invNo||'Invoice')+(inv.custName?' · '+inv.custName:''),items,btn);
-}
-// Bulk toolbar "More" menu
-function uiBulkMore(btn){
-  const n=document.querySelectorAll('.sale-cb:checked').length;
-  uiSheet(n+' selected',[
-    {label:'↩ Mark as Pending',fn:()=>bulkMarkShipped(false)},
-    {label:'📦 Dropship',fn:()=>bulkMarkDropshipped()},
-    {label:'💰 Batch Ship Cost',fn:()=>showBatchShipping()},
-    {label:'📤 Partner Report',fn:()=>showPartnerReport()},
-    {label:'🗑 Delete',danger:true,fn:()=>bulkDelete()}
-  ],btn);
-}
-
 // ── Dashboard eye icon ──
 const _UI_EYE='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>';
 function uiMoneyIcon(){
@@ -21769,7 +21662,6 @@ function _gpInvLines(inv){
   if(sp.shipTaxable>0)out.push(Object.assign({hsn:'9965',qty:0,rate:18,taxable:sp.shipTaxable,gst:sp.shipGST},_vcTaxLine(sp.shipGST,intra)));
   return{sp,intra,lines:out,items:ls};
 }
-function _gpScale(lines,f,keepQty){return lines.map(l=>{const g=vcMoney(l.gst*f),t=vcMoney(l.taxable*f);return{hsn:l.hsn,qty:keepQty?l.qty:0,rate:l.rate,taxable:t,gst:g,cgst:vcMoney(l.cgst*f),sgst:vcMoney(l.sgst*f),igst:vcMoney(l.igst*f)};});}
 // Spread a credit/debit note's own figures over its bill's HSN lines, so HSN totals always equal the return totals
 function _gpSpread(base,taxable,cg,sg,ig,sign){
   const tot=base.reduce((s,l)=>s+l.taxable,0)||1;const out=[];let a=[taxable,cg,sg,ig];
@@ -22493,7 +22385,6 @@ function vcTrialFromLabelPage(){
     vcxPush().then(()=>vcxPull(!!m)).then(()=>{if(document.getElementById('vc-sb')&&!_sbBatch)vcSbRender();}).catch(()=>{});
     return r;
   };
-  const prev=window.uiInvMenu;
   window.uiInvMenu=function(idx,btn){
     const inv=salesFiltered[idx];
     if(!inv)return;
@@ -22509,8 +22400,6 @@ function vcTrialFromLabelPage(){
     if(!lock)items2.push({label:'🗑 Delete',danger:true,fn:()=>deleteInvoiceByIdx(idx)});
     uiSheet((inv.invNo||'Invoice')+(inv.custName?' · '+inv.custName:''),items2,btn);
   };
-  void prev;
-  const pm=window.uiBulkMore;void pm;
   window.uiBulkMore=function(btn){
     const n=document.querySelectorAll('.sale-cb:checked').length;
     uiSheet(n+' selected',[
@@ -23880,7 +23769,7 @@ function vcPaySettingsSave(){
 // The reload uses a fresh ?vcu= address so neither the phone nor GitHub's cache can hand back the old file;
 // the tag is removed from the address once loaded. If the same version was tried in the last 15 minutes
 // and the page is still old (a stale cache), it shows the banner instead of reloading again (no loop).
-const _VC_SELF_VER=(function(){const m=document.documentElement.outerHTML.match(/APP:\s*Vismaad Creations\s*(v\d+(?:\.\d+){0,3})/);return m?m[1]:'';})();
+const _VC_SELF_VER=(function(){const m=_VC_SPEC.match(/APP:\s*Vismaad Creations\s*(v\d+(?:\.\d+){0,3})/);return m?m[1]:'';})();
 function _updParseVer(txt){const m=String(txt==null?'':txt).slice(0,8192).match(/APP:\s*Vismaad Creations\s*(v\d+(?:\.\d+){0,3})(?![\w.])/);return m?m[1]:'';}
 function _updVerCmp(a,b){
   const p=v=>{const m=String(v||'').match(/^v(\d+(?:\.\d+){0,3})$/);return m?m[1].split('.').map(Number):null;};
@@ -23961,14 +23850,13 @@ VCX.cpn={sheet:'Coupons',ls:'vc_coupons',get:()=>coupons,set:v=>{coupons=v;},gua
 var CPN_SCAN_TS='2000-01-01T00:00:00.000Z';
 function _vcCpnAutoTs(c){const n=c&&c.updatedAt?new Date(c.updatedAt).getTime():NaN;return new Date((isFinite(n)?n:Date.parse(CPN_SCAN_TS))+1).toISOString();}
 _VC_NUM.cpn=['amount','extra','profit','grand','avg','base','days'];_VC_DATE.cpn=['expDate','invDate','start'];
-let _vcCpnForm=null,_vcCpnFormOff='',_vcTakeCpn=null,_vcTakeCpnOff='',_vcCpnPromptShown=0,_vcCpnTimer=null,_vcCpnTakeTimer=null,_vcCpnFilter='active';
+let _vcCpnForm=null,_vcCpnFormOff='',_vcTakeCpn=null,_vcTakeCpnOff='',_vcCpnTimer=null,_vcCpnTakeTimer=null,_vcCpnFilter='active';
 function vcCpnList(){return coupons.filter(c=>c&&typeof c==='object'&&c.id!=='cfg');}
 function vcCpnCfg(){return coupons.find(c=>c&&c.id==='cfg')||{id:'cfg',on:false,start:'',base:''};}
 function vcCpnOn(){return _cpnB(vcCpnCfg().on);}
 function vcCpnGet(id){return vcCpnList().find(c=>String(c.id)===String(id))||null;}
 function vcCpnSet(id,patch){const c=vcCpnGet(id);if(!c)return null;const n=Object.assign({},c,patch);vcxStore('cpn',n);return n;}
 function vcCpnRand(){try{const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]/4294967296;}catch(e){return Math.random();}}
-function vcCpnToday(){return today();}
 function vcCpnNums(){const ap=cpnAvgPostage(invoices);return{ap,avg:cpnLiveAvg(invoices,ap).margin};}
 function vcCpnPct(x){return x===null||x===undefined||!isFinite(x)?'–':(Math.round(x*1000)/10).toFixed(1)+'%';}
 function vcCpnDmy(iso){return iso?fmtDate(iso):'';}
@@ -24325,18 +24213,6 @@ function _vcCpnPick(phone,orderValue,offFor){
   const ok=f.usable.find(c=>cpnCheckApply(c,orderValue,today()).ok)||f.usable[0];
   return ok?{id:ok.id,code:ok.code,amount:parseFloat(ok.amount)||0}:null;
 }
-function _vcCpnByCodeMsg(where,cur){
-  const inp=document.getElementById(where+'-cpn-code'),msg=document.getElementById(where+'-cpn-msg');
-  const raw=String(inp&&inp.value||'');const c=cpnByCode(vcCpnList(),raw);
-  if(!cpnNormCode(raw)){if(msg)msg.textContent='That does not look like a coupon code (VC-50-K7MP).';return null;}
-  if(!c){if(msg)msg.textContent='Code not found.';return null;}
-  const st=cpnState(c,today());
-  if(st==='expired'){if(msg)msg.textContent='Expired on '+vcCpnDmy(c.expDate)+'. Use Reactivate and apply on the Coupons page, or below the number.';return null;}
-  if(st==='used'){if(msg)msg.textContent='Already used'+(c.usedInvNo?' on '+c.usedInvNo:'')+'.';return null;}
-  if(st==='reserved'&&!(cur&&String(c.claimId)===String(cur))){if(msg)msg.textContent='Held for another payment QR. Release it on the Coupons page first.';return null;}
-  if(st!=='active'&&st!=='reserved'){if(msg)msg.textContent='This coupon cannot be used.';return null;}
-  return{id:c.id,code:c.code,amount:parseFloat(c.amount)||0,owner:(c.name||'')+(c.phones?' ('+vcCpnMask(c.phones)+')':'')};
-}
 // ── bill form and Order Slip ──
 function _vcFormPhone(){return document.getElementById('c-whatsapp')?.value||document.getElementById('c-phone')?.value||'';}
 function _vcFormOrderValue(){
@@ -24361,10 +24237,6 @@ function vcCpnFormRender(){
   if(!has&&!_vcCpnForm){b.innerHTML='';return;}
   b.innerHTML='<div class="fg"><label>Coupon</label>'+_vcCpnBox('form',ph,_vcFormOrderValue(),_vcCpnForm,_vcCpnFormOff)+'</div>';
 }
-function vcFormCpnOff(){_vcCpnFormOff=cpnDigits(_vcFormPhone())||'-';_vcCpnForm=null;recalc();}
-function vcFormCpnOn(){_vcCpnFormOff='';_vcCpnForm=null;vcCpnFormCheck();recalc();}
-function vcFormCpnReact(id){const n=vcCpnReactivate(id,true);if(!n)return;_vcCpnFormOff='';_vcCpnForm={id:n.id,code:n.code,amount:parseFloat(n.amount)||0,typed:true};recalc();toast('🎟 '+n.code+' reactivated and applied');}
-function vcFormCpnCode(){const p=_vcCpnByCodeMsg('form','');if(!p)return;p.typed=true;_vcCpnForm=p;_vcCpnFormOff='';recalc();}
 function vcCpnFormFinal(){const a=_vcCpnFormAmt();return a>0&&_vcCpnForm?{id:_vcCpnForm.id,code:_vcCpnForm.code,amt:a}:null;}
 function vcCpnFormReset(){_vcCpnForm=null;_vcCpnFormOff='';}
 function vcCpnFormFromSlip(s){
@@ -24394,10 +24266,6 @@ function vcTakeCpnCheck(){
   const has=vcCpnList().some(c=>c.code);
   b.innerHTML=has||_vcTakeCpn?_vcCpnBox('take',_vcTakePhone(),_vcTakePrice(),_vcTakeCpn,_vcTakeCpnOff):'';
 }
-function vcTakeCpnOff(){_vcTakeCpnOff=cpnDigits(_vcTakePhone())||'-';_vcTakeCpn=null;vcTakeCpnCheck();}
-function vcTakeCpnOn(){_vcTakeCpnOff='';_vcTakeCpn=null;vcTakeCpnCheck();}
-function vcTakeCpnReact(id){const n=vcCpnReactivate(id,true);if(!n)return;_vcTakeCpnOff='';_vcTakeCpn={id:n.id,code:n.code,amount:parseFloat(n.amount)||0,typed:true};vcTakeCpnCheck();toast('🎟 '+n.code+' reactivated and applied');}
-function vcTakeCpnCode(){const p=_vcCpnByCodeMsg('take','');if(!p)return;p.typed=true;_vcTakeCpn=p;_vcTakeCpnOff='';vcTakeCpnCheck();}
 function vcTakeCpnReset(){_vcTakeCpn=null;_vcTakeCpnOff='';}
 // The coupon to take off this QR, checked against the price. null = none.
 function vcTakeCpnFinal(price){

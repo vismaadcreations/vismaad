@@ -1,4 +1,6 @@
 // Vismaad Creations — Google Apps Script Backend (CORS-safe version)
+// v14.1 - CLEAN-UP (for app v15.11.0). The clearSheet action (empty a whole tab) is gone; nothing used it.
+//      SETUP: none. Merging to main deploys it.
 // v14 - WIDGET "INDIA POST UPDATED" (for app v15.8.0). ipUpdated is now a day (its start in India). While any undelivered
 //      parcel was left out of the newest update it is the oldest such parcel's day, or blank if none was ever tracked,
 //      so the widget no longer says "updated today" then. SETUP: none. Merging to main deploys it.
@@ -889,14 +891,13 @@ function mainAction(action, sheet, params) {
   if (action === 'catCounts')     return { ok: true, days: catCountsRead() };                   // v12
   if (action === 'linkKey')       return withLock(() => linkKey());                            // v13
   if (action === 'widgetOff')     return withLock(() => widgetSwitchOff());                    // v10
-  if (['read', 'write', 'writeBatch', 'delete', 'clearSheet'].indexOf(action) < 0) return { error: 'Unknown action: ' + action };
+  if (['read', 'write', 'writeBatch', 'delete'].indexOf(action) < 0) return { error: 'Unknown action: ' + action };
   if (!sheet || typeof sheet !== 'string' || sheet.length > 100) return { error: 'No sheet given' };
   if (isPrivateTab(sheet)) return { error: 'This tab cannot be used here' };
   if (action === 'read')       return readSheet(sheet);
   if (action === 'write')      return withLock(() => writeSheet(sheet, JSON.parse(params.data || '{}')));
   if (action === 'writeBatch') return withLock(() => writeBatch(sheet, JSON.parse(params.data || '[]'))); // v5
-  if (action === 'delete')     return withLock(() => deleteRow(sheet, params.id));
-  return withLock(() => clearSheet(sheet));
+  return withLock(() => deleteRow(sheet, params.id));
 }
 
 // ── JSONP / JSON response helper ─────────────────────────────
@@ -1154,15 +1155,6 @@ function deleteRow(sheetName, id) {
     }
   }
   return removed ? { ok: true, removed: removed } : { error: 'Not found' };
-}
-
-// ── Clear all data rows from a sheet (keep header) ───────────
-function clearSheet(sheetName) {
-  const ss = SpreadsheetApp.openById(SHEET_ID);
-  const sh = getOrCreateSheet(ss, sheetName);
-  const lastRow = sh.getLastRow();
-  if (lastRow > 1) sh.deleteRows(2, lastRow - 1);
-  return { ok: true, cleared: sheetName };
 }
 
 // ── Helper ────────────────────────────────────────────────────
