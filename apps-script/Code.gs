@@ -1,5 +1,5 @@
 // Vismaad Creations — Google Apps Script Backend (CORS-safe version)
-// v14 - WIDGET "INDIA POST UPDATED" (for app v15.6.0). ipUpdated is now a day (its start in India). While any undelivered
+// v14 - WIDGET "INDIA POST UPDATED" (for app v15.8.0). ipUpdated is now a day (its start in India). While any undelivered
 //      parcel was left out of the newest update it is the oldest such parcel's day, or blank if none was ever tracked,
 //      so the widget no longer says "updated today" then. SETUP: none. Merging to main deploys it.
 // v13.1 - gift also answers how many days the coupon lasts (special coupons: 30, 60 or 90), for app v15.3.0.
