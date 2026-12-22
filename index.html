@@ -3,10 +3,14 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.13.0
+APP: Vismaad Creations v15.14.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.13.0: QUICK SYNC (ONLY CHANGES) AND ONE REQUEST FOR PAYMENTS. Code.gs v16 (deploys itself). Nothing to paste or set up.
+LAST_CHANGE: 23-Dec-2026 - v15.14.0: NEW: WHAT TO BUY REPORT AND INTEREST IN EACH SUIT. Code.gs v17 and catalogue v2.1.0 (both deploy themselves). Nothing to set up.
+(BJ1) More > Reports > What to buy: suits received in the chosen time (last month, 3, 6, 12 months or all), grouped by fabric, price band (under ₹1,000, ₹1,000–1,499, ₹1,500–1,999, ₹2,000 and up) or supplier. Each shows bought, sold (with %), left, average days to sell, profit a piece and money tied up in unsold stock. "Buy more" (3+ bought, 60%+ sold, sells within 45 days, makes a profit) and "Go slow" (under 30% sold with stock 45+ days old, or selling at a loss) picks at the top; "not set" groups are never picked. Price is the bill line less its discount and its share of any bill discount, shipping left out; on GST bills price and cost are without GST. No cost price: 20% estimate (PL_EST_MARKUP), marked "est.". Cancelled, returned and dropship lines are not sales. Follows the GST-era view (vcWtbData, vcWtbRender).
+(BJ2) Catalogue visits: new "Interest in each suit" card (catSuits, last 62 days): each suit's 3D views and Buy Now taps, pieces left or sold out, days in stock. Flagged ⚑ and listed first: in stock, 30+ days old, no sale in 30 days and views + 3 x Buy Now taps of 10 or more. Server numbers are cleaned before showing (vcCsRows, vcCsHtml).
+(BJ3) The catalogue sends only the suit number with a 3D view or a Buy Now tap (p=); nothing about the visitor. Code.gs keeps per-suit counts in one Script Property a day (at most 250 suits, 3000 a suit a day, 62 days).
+PREV_CHANGE: 23-Dec-2026 - v15.13.0: QUICK SYNC (ONLY CHANGES) AND ONE REQUEST FOR PAYMENTS. Code.gs v16 (deploys itself). Nothing to paste or set up.
 Why: every sync downloaded every row of every tab, then 12 more tabs one by one, and each open device read three whole payment tabs every 30 seconds. As bills pile up that gets slower and uses more data and battery.
 (BI1) Code.gs v16 stamps each saved row with the sheet's own time (srvUpdatedAt). After the day's first whole read, a sync asks readAll only for rows saved since the last read's sheet time less 5 minutes (qsSince / _qsSet, kept in vc_qs_cur per group: main, pay, x). Settings, PopupState and DeletedIds always come whole. The first sync of each day, a sync after Full sync, and every sync on an old Code.gs, read the whole sheet, so rows typed by hand still arrive daily.
 (BI2) On a quick read the reconciles that compare the whole sheet with this device (tracking records missing from the sheet, message log records missing) wait for the day's whole read (_qd), so nothing is uploaded again by mistake.
@@ -2195,6 +2199,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
       <button type="button" class="ui-row" onclick="showSubPage('pl')"><span class="ui-ico" style="background:#34C759;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5h16M7 16v-5M12 16V7M17 16v-8"/></svg></span><span class="ui-lbl">P&amp;L Report</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="showSubPage('courierspend')"><span class="ui-ico" style="background:#FF9500;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7h11v9h-11zM13.5 10h4l3 3v3h-7"/><circle cx="6.5" cy="17.5" r="1.6"/><circle cx="17" cy="17.5" r="1.6"/></svg></span><span class="ui-lbl">Courier Spend</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="showSubPage('dsreport')"><span class="ui-ico" style="background:#AF52DE;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5 12 3.5l8.5 4v9L12 20.5l-8.5-4z"/><path d="M3.5 7.5 12 11.5l8.5-4M12 11.5v9"/></svg></span><span class="ui-lbl">DS Report</span><span class="ui-chev" aria-hidden="true">›</span></button>
+      <button type="button" id="vc-wtb-row" class="ui-row" onclick="showSubPage('whattobuy')"><span class="ui-ico" style="background:#34C759;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1 12.5H6z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg></span><span class="ui-lbl">What to buy</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" id="vc-cv-row" class="ui-row" onclick="showSubPage('catvisits')"><span class="ui-ico" style="background:#C9933A;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="ui-lbl">Catalogue visits</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="showSubPage('export')"><span class="ui-ico" style="background:#30B0C7;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg></span><span class="ui-lbl">Export to Excel</span><span class="ui-chev" aria-hidden="true">›</span></button>
   </div>
@@ -6079,7 +6084,8 @@ function showSubPage(id){
     printwait:'🖨 Waiting to print', // v14.77.0 (was Night printing)
     reelcheck:'🎬 Reels to check', // v14.77.0
     widget:'📱 iPhone widget', // v14.94.0
-    catvisits:'👀 Catalogue visits' // v14.98.0
+    catvisits:'👀 Catalogue visits', // v14.98.0
+    whattobuy:'🛍 What to buy' // v15.14.0
   };
   if(titleEl)titleEl.textContent=titles[id]||id;
   content.innerHTML=buildSubPage(id);
@@ -6092,7 +6098,8 @@ function showSubPage(id){
   if(id==='dsreport')renderDSReport();
   if(id==='courierspend')setCourierSpendPeriod('thismonth');
   if(id==='stockcount')scInitPage(); // v14.46.0
-  if(id==='catvisits')vcCvRefresh(); // v14.98.0
+  if(id==='catvisits'){_csAll=false;vcCvRefresh();} // v14.98.0
+  if(id==='whattobuy')vcWtbRender(); // v15.14.0
   if(id==='coupons'){vcCpnRenderPage();vcCpnFresh().then(ok=>{if(ok)vcCpnRenderPage();}).catch(()=>{});} // v14.67.0; v14.80.0: then the latest from the sheet
 }
 function closeSubPage(){
@@ -11284,6 +11291,7 @@ function buildSubPage(id){
   if(id==='reelcheck')return buildReelCheckPage(); // v14.77.0
   if(id==='widget')return buildWidgetPage(); // v14.94.0
   if(id==='catvisits')return'<div id="vc-cv"></div>'; // v14.98.0
+  if(id==='whattobuy')return'<div id="vc-wtb"></div>'; // v15.14.0
   return '<p>Coming soon</p>';
 }
 // ═══════════════════════════════════════════
@@ -19205,10 +19213,128 @@ function vcCvHtml(days){
     +rows.map(r=>'<tr style="border-top:1px solid #E5E5EA;"><td style="padding:10px 4px;">'+r[0]+'</td>'+r[1].map(n=>'<td style="text-align:right;padding:10px 4px;font-weight:600;">'+n+'</td>').join('')+'</tr>').join('')
     +'</tbody></table><div style="font-size:13px;color:#636366;margin-top:10px;line-height:1.45;">One phone counts once a day. Phones and browsers signed in to this app are not counted. No names or numbers are collected.</div></div>';
 }
+// ── v15.14.0: WHAT TO BUY (More > Reports). Stock received in the range, grouped by fabric, price band or supplier. ──
+const WTB_BANDS=[[0,1000,'Under ₹1,000'],[1000,1500,'₹1,000–1,499'],[1500,2000,'₹1,500–1,999'],[2000,Infinity,'₹2,000 and up']];
+const WTB_NOFAB='Fabric not set',WTB_NOSUP='Supplier not recorded',WTB_NOPRICE='No price';
+let _wtbBy='fabric',_wtbMonths='6';
+function _wtbN(v){const n=parseFloat(v);return isFinite(n)?n:0;}
+function _wtbDayMs(d){const s=toISODate(d);if(!s)return NaN;return new Date(s+'T12:00:00').getTime();}
+function _wtbTitle(s){return String(s==null?'':s).replace(/\s+/g,' ').trim().toLowerCase().replace(/(^|[\s\-\/(])([a-z])/g,(m,a,b)=>a+b.toUpperCase()).slice(0,60);}
+function _wtbBand(price){if(!(price>0))return WTB_NOPRICE;const b=WTB_BANDS.find(x=>price>=x[0]&&price<x[1]);return b?b[2]:WTB_NOPRICE;}
+function vcWtbData(invs,stock,o){
+  o=o||{};const now=o.now||Date.now(),months=String(o.months||'6');
+  let fromMs=months==='all'?-Infinity:now-(parseInt(months)||6)*30.44*864e5;
+  const era=o.eraStart===undefined?(vcGstViewOn()?gstEraStart():''):(o.eraStart||'');if(era){const e=_wtbDayMs(era);if(isFinite(e)&&e>fromMs)fromMs=e;}
+  const prods=new Map();
+  (Array.isArray(stock)?stock:[]).forEach(p=>{
+    if(!p||typeof p!=='object')return;const no=parseInt(p.prodNo);if(!(no>0)||prods.has(no))return;
+    const rec=_wtbDayMs(p.dateAdded);
+    if(isFinite(fromMs)&&!(isFinite(rec)&&rec>=fromMs))return;
+    const cost=Math.max(0,_wtbN(p.cost)),sell=Math.max(0,_wtbN(p.sellPrice));
+    prods.set(no,{p,no,rec,cost,sell,left:Math.max(0,parseInt(p.qty)||0),orig:Math.max(0,parseInt(p.qtyOriginal)||0),sold:0,days:0,daysN:0,profit:0,profEst:false,lastSale:-Infinity,unitSum:0});
+  });
+  (Array.isArray(invs)?invs:[]).forEach(inv=>{
+    if(!inv||typeof inv!=='object')return;try{if(isVoidInvoice(inv))return;}catch(e){return;}
+    const items=Array.isArray(inv.itemsArr)?inv.itemsArr.filter(it=>it&&typeof it==='object'&&!it.dsSupId&&_wtbN(it.unitPrice)>0&&(parseInt(it.qty)||0)>0):[];
+    if(!items.length)return;
+    const gst=isTaxInv(inv),ms=_wtbDayMs(inv.invDate);
+    const val=it=>{let d=0;try{d=_wtbN(itemDisc(it));}catch(e){}return Math.max(0,(parseInt(it.qty)||0)*_wtbN(it.unitPrice)-d);};
+    const V=items.reduce((s,it)=>s+val(it),0);
+    const grand=_wtbN(inv.grandTotal),net=Math.max(0,grand-Math.max(0,_wtbN(inv.shipping)));
+    const scale=V>0&&grand>0?Math.min(1.5,net/V):1;
+    items.forEach(it=>{
+      const r=prods.get(parseInt(it.prodNo));if(!r)return;
+      const q=parseInt(it.qty)||0,per=val(it)*scale/q;let c=Math.max(0,_wtbN(it.costPrice));
+      if(!(c>0))c=r.cost;if(!(c>0)){c=_wtbN(it.unitPrice)/PL_EST_MARKUP;r.profEst=true;}
+      const rev=gst?per/1.05:per,cost=gst?c/1.05:c;
+      r.sold+=q;r.profit+=(rev-cost)*q;r.unitSum+=_wtbN(it.unitPrice)*q;
+      if(isFinite(ms)&&isFinite(r.rec)){r.days+=Math.max(0,(ms-r.rec)/864e5)*q;r.daysN+=q;}
+      if(isFinite(ms)&&ms>r.lastSale)r.lastSale=ms;
+    });
+  });
+  const keyOf={fabric:r=>_wtbTitle(r.p.fabric)||WTB_NOFAB,band:r=>_wtbBand(r.sell||(r.sold?r.unitSum/r.sold:0)),supplier:r=>String(r.p.billSupplier==null?'':r.p.billSupplier).replace(/\s+/g,' ').trim().slice(0,60)||WTB_NOSUP};
+  const groups={},picks={};
+  Object.keys(keyOf).forEach(by=>{
+    const m=new Map();
+    prods.forEach(r=>{const k=keyOf[by](r);let g=m.get(k.toLowerCase());if(!g){g={label:k,bought:0,sold:0,left:0,days:0,daysN:0,profit:0,profitEst:false,tied:0,tiedEst:false,oldest:0,suits:0};m.set(k.toLowerCase(),g);}
+      g.suits++;g.bought+=Math.max(r.orig,r.left+r.sold);g.sold+=r.sold;g.left+=r.left;g.days+=r.days;g.daysN+=r.daysN;g.profit+=r.profit;if(r.profEst)g.profitEst=true;
+      if(r.left>0){let c=r.cost;if(!(c>0)){c=r.sell/PL_EST_MARKUP;if(c>0)g.tiedEst=true;}g.tied+=r.left*c;if(isFinite(r.rec))g.oldest=Math.max(g.oldest,Math.floor((now-r.rec)/864e5));}});
+    const list=[...m.values()].map(g=>({label:g.label,suits:g.suits,bought:g.bought,sold:g.sold,left:g.left,sellThrough:g.bought?g.sold/g.bought:0,avgDays:g.daysN?Math.round(g.days/g.daysN*10)/10:null,
+      profitPer:g.sold?Math.round(g.profit/g.sold):null,profitEst:g.profitEst&&g.sold>0,tied:Math.round(g.tied),tiedEst:g.tiedEst,oldest:g.oldest}));
+    const bandOrder=l=>{const i=WTB_BANDS.findIndex(b=>b[2]===l);return i<0?99:i;};
+    list.sort(by==='band'?(a,b)=>bandOrder(a.label)-bandOrder(b.label):(a,b)=>b.sold-a.sold||b.bought-a.bought||a.label.localeCompare(b.label));
+    groups[by]=list;
+    const real=list.filter(g=>g.label!==WTB_NOFAB&&g.label!==WTB_NOSUP&&g.label!==WTB_NOPRICE&&g.bought>=3);
+    picks[by]={more:real.filter(g=>g.sellThrough>=0.6&&g.profitPer>0&&g.avgDays!==null&&g.avgDays<=45).sort((a,b)=>b.sold*b.profitPer-a.sold*a.profitPer).slice(0,3),
+      slow:real.filter(g=>(g.sellThrough<0.3&&g.left>0&&g.oldest>=45)||(g.sold>=2&&g.profitPer<=0)).sort((a,b)=>b.tied-a.tied).slice(0,3)};
+  });
+  return{groups,picks,count:prods.size};
+}
+function _wtbRs(n){return'₹'+fmtNum(Math.round(n||0));}
+function _wtbLine(g){
+  const pct=Math.round(g.sellThrough*100);
+  const a=['Bought '+g.bought,'Sold '+g.sold+' ('+pct+'%)','Left '+g.left].join(' · ');
+  const b=[g.avgDays===null?'Nothing sold yet':'Sells in '+Math.round(g.avgDays)+' day'+(Math.round(g.avgDays)===1?'':'s'),
+    g.profitPer===null?'':_wtbRs(g.profitPer)+' profit a piece'+(g.profitEst?' (est.)':''),
+    g.tied>0?_wtbRs(g.tied)+' tied up'+(g.tiedEst?' (est.)':''):''].filter(Boolean).join(' · ');
+  return'<div style="font-weight:600;font-size:15px;word-break:break-word;">'+esc(g.label)+'</div><div style="font-size:13px;color:#3A3A3C;margin-top:2px;">'+a+'</div><div style="font-size:13px;color:#636366;margin-top:1px;">'+b+'</div>';
+}
+function vcWtbRender(){
+  const el=document.getElementById('vc-wtb');if(!el)return;
+  const gv=vcGstViewOn(),d=vcWtbData(vcViewInvs(),inventory,{months:_wtbMonths,eraStart:gv?gstEraStart():''});
+  const by=_wtbBy,tabs=[['fabric','Fabric'],['band','Price'],['supplier','Supplier']];
+  const ctl='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">'
+    +'<div style="display:flex;gap:6px;flex-wrap:wrap;">'+tabs.map(t=>'<button type="button" class="btn '+(t[0]===by?'btn-primary':'btn-secondary')+'" style="width:auto;padding:0 14px;" data-wtb-by="'+t[0]+'" onclick="_wtbBy=\''+t[0]+'\';vcWtbRender()">'+t[1]+'</button>').join('')+'</div>'
+    +'<select id="vc-wtb-range" aria-label="Stock received in" style="width:auto;min-width:150px;" onchange="_wtbMonths=this.value;vcWtbRender()">'+[['1','Last month'],['3','Last 3 months'],['6','Last 6 months'],['12','Last 12 months'],['all','All time']].map(o=>'<option value="'+o[0]+'"'+(o[0]===_wtbMonths?' selected':'')+'>Received: '+o[1]+'</option>').join('')+'</select></div>';
+  const note=gv?'<div style="font-size:13px;color:#636366;margin-bottom:8px;">GST era only (from '+esc(fmtDate(gstEraStart()))+').</div>':'';
+  if(!d.count){el.innerHTML='<div class="card">'+ctl+note+'<div style="color:#636366;">No stock received in this time. Try a longer range.</div></div>';return;}
+  const p=d.picks[by],list=d.groups[by];
+  const pk=(title,col,arr,empty)=>'<div style="flex:1 1 240px;min-width:0;border-left:4px solid '+col+';padding:4px 0 4px 10px;"><div style="font-weight:700;margin-bottom:4px;">'+title+'</div>'+(arr.length?arr.map(g=>'<div style="margin:6px 0;">'+_wtbLine(g)+'</div>').join(''):'<div style="font-size:13px;color:#636366;">'+empty+'</div>')+'</div>';
+  el.innerHTML='<div class="card">'+ctl+note
+    +'<div style="display:flex;gap:14px;flex-wrap:wrap;">'+pk('👍 Buy more','#34C759',p.more,'Nothing stands out yet.')+pk('✋ Go slow','#FF9500',p.slow,'Nothing is stuck.')+'</div></div>'
+    +'<div class="card"><div class="card-title">'+({fabric:'By fabric',band:'By price',supplier:'By supplier'})[by]+'</div>'
+    +list.map((g,i)=>'<div style="padding:9px 0;'+(i?'border-top:1px solid #E5E5EA;':'')+'">'+_wtbLine(g)+'</div>').join('')
+    +'<div style="font-size:12px;color:#636366;margin-top:10px;line-height:1.45;">Counts suits received in the chosen time. Sales are your bills (cancelled and returned left out, dropship left out). Profit is without GST on GST bills. "est." means no cost price was entered, so 20% profit is assumed. Buy more: at least 3 bought, 60% sold, sells within 45 days. Go slow: under 30% sold with pieces 45+ days old, or selling at a loss.</div></div>';
+}
+// ── v15.14.0: INTEREST IN EACH SUIT (Catalogue visits). Code.gs v17 catSuits: {suits:{prodNo:[3D views, Buy Now taps]}} for 62 days. ──
+function vcCsRows(suits,stock,invs,now){
+  now=now||Date.now();const out=[];const lastSale=new Map();
+  (Array.isArray(invs)?invs:[]).forEach(inv=>{if(!inv||typeof inv!=='object')return;try{if(isVoidInvoice(inv))return;}catch(e){return;}const ms=_wtbDayMs(inv.invDate);if(!isFinite(ms))return;
+    (Array.isArray(inv.itemsArr)?inv.itemsArr:[]).forEach(it=>{const n=it&&!it.dsSupId&&parseInt(it.prodNo);if(n>0&&!(lastSale.get(n)>=ms))lastSale.set(n,ms);});});
+  const src=suits&&typeof suits==='object'&&!Array.isArray(suits)?suits:{};
+  Object.keys(src).forEach(k=>{
+    if(!/^\d{1,5}$/.test(k))return;const a=src[k];if(!Array.isArray(a))return;
+    const cl=v=>{const n=Math.floor(Number(v));return isFinite(n)&&n>0?Math.min(n,1e6):0;};
+    const views=cl(a[0]),buys=cl(a[1]);if(!views&&!buys)return;
+    const no=parseInt(k),p=(Array.isArray(stock)?stock:[]).find(x=>x&&parseInt(x.prodNo)===no)||null;
+    const rec=p?_wtbDayMs(p.dateAdded):NaN,age=isFinite(rec)?Math.max(0,Math.floor((now-rec)/864e5)):null,left=p?Math.max(0,parseInt(p.qty)||0):0;
+    const ls=lastSale.get(no),noSale30=!(ls>=now-30*864e5);
+    const flag=!!p&&left>0&&age!==null&&age>=30&&noSale30&&views+3*buys>=10;
+    out.push({no,name:p?String(p.name||''):'',views,buys,left,inList:!!p,age,flag,score:views+3*buys});
+  });
+  out.sort((a,b)=>(b.flag-a.flag)||b.score-a.score||a.no-b.no);
+  return out;
+}
+let _csAll=false;
+function vcCsHtml(r){
+  if(!r||!r.ok||!r.suits||typeof r.suits!=='object')return'<div class="card"><div class="card-title">Interest in each suit</div><div style="color:#636366;">Could not load the interest in each suit. Check the internet and open this page again.</div></div>';
+  const rows=vcCsRows(r.suits,inventory,invoices);
+  if(!rows.length)return'<div class="card"><div class="card-title">Interest in each suit</div><div style="color:#636366;">No suit has been looked at in 3D or had Buy Now tapped yet.</div></div>';
+  const show=_csAll?rows:rows.slice(0,40),nf=rows.filter(x=>x.flag).length;
+  const st=x=>!x.inList?'Not in stock list':x.left>0?x.left+' left':'Sold out';
+  return'<div class="card"><div class="card-title">Interest in each suit</div>'
+    +(nf?'<div style="font-size:13px;background:#FFF4E5;color:#8A4B00;border-radius:8px;padding:8px 10px;margin-bottom:8px;">⚑ '+nf+' suit'+(nf===1?' is':'s are')+' looked at a lot but not selling. Think about a new photo, reel or price.</div>':'')
+    +show.map(x=>'<div data-cs-row="'+x.no+'"'+(x.flag?' data-cs-flag="'+x.no+'"':'')+' style="display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid #E5E5EA;">'
+      +'<div style="flex:1;min-width:0;"><div style="font-weight:600;word-break:break-word;">'+(x.flag?'⚑ ':'')+'#'+x.no+(x.name?' · '+esc(x.name):'')+'</div>'
+      +'<div style="font-size:13px;color:#636366;">'+st(x)+(x.age!==null?' · '+x.age+' day'+(x.age===1?'':'s')+' in stock':'')+'</div></div>'
+      +'<div style="text-align:right;font-size:13px;white-space:nowrap;"><div><b>'+x.views+'</b> views</div><div><b>'+x.buys+'</b> Buy Now</div></div></div>').join('')
+    +(rows.length>show.length?'<button type="button" class="btn btn-secondary" style="margin-top:8px;" onclick="_csAll=true;vcCvRefresh()">Show all '+rows.length+'</button>':'')
+    +'<div style="font-size:12px;color:#636366;margin-top:10px;line-height:1.45;">Last 62 days. Views are suits opened in the 3D rail; Buy Now counts taps, not orders. ⚑ means in stock 30+ days, no sale in 30 days, and views + 3 × Buy Now is 10 or more.</div></div>';
+}
 async function vcCvRefresh(){
   const el=document.getElementById('vc-cv');if(!el)return;el.innerHTML='<div class="card">Loading…</div>';
-  const r=await _vcWgCall('catCounts'),now=document.getElementById('vc-cv');if(!now)return;
-  now.innerHTML=r&&r.ok&&r.days&&typeof r.days==='object'?vcCvHtml(r.days):'<div class="card">Could not load the counts. Check the internet and open this page again.</div>';
+  const [r,s]=await Promise.all([_vcWgCall('catCounts'),_vcWgCall('catSuits')]),now=document.getElementById('vc-cv');if(!now)return; // v15.14.0: and each suit
+  now.innerHTML=(r&&r.ok&&r.days&&typeof r.days==='object'?vcCvHtml(r.days):'<div class="card">Could not load the counts. Check the internet and open this page again.</div>')+vcCsHtml(s);
 }
 // Push a single product to catalogue sheet silently (called after product save)
 function pushProductToCatalogueSheet(p) {

@@ -1,10 +1,12 @@
 <!DOCTYPE html>
 <html lang="en">
 <!--
-PAGE: Vismaad Creations customer catalogue v2.0.1 (the link shared with customers)
-LAST_CHANGE: 22-Dec-2026 - v2.0.1: suits still carrying the placeholder name from the stock count ("Stock count 97") are not shown
+PAGE: Vismaad Creations customer catalogue v2.1.0 (the link shared with customers)
+LAST_CHANGE: 23-Dec-2026 - v2.1.0: a 3D view or a Buy Now tap also sends the suit number (p=), so the app can show interest in
+each suit. Still nothing about the visitor is sent.
+PREV_CHANGE: 22-Dec-2026 - v2.0.1: suits still carrying the placeholder name from the stock count ("Stock count 97") are not shown
 to customers. Each comes back by itself once it has a real name in Inventory and the app has synced. Stock is not touched.
-PREV_CHANGE: 22-Dec-2026 - v2.0.0: opens on a 3D suit rail (catalogue-rail.js, three.js in assets/lib); the list is one tap away and
+OLDER: 22-Dec-2026 - v2.0.0: opens on a 3D suit rail (catalogue-rail.js, three.js in assets/lib); the list is one tap away and
 is shown by itself on phones that cannot show 3D. Buy Now names the colour. Counts opens, 3D views and Buy Now taps (no names,
 own signed-in devices not counted). Links and text from the sheet are checked before they reach the page.
 DATA: public tabs Catalogue and CatSettings, through Apps Script (JSONP). FABRIC_AREAS is the same list as in index.html.
@@ -228,15 +230,16 @@ function areaOf(v, photos){
   return ph ? {url:ph.full, x:d[1], y:d[2], w:d[3], h:d[4]} : null;
 }
 
-// ── COUNTS (opens, 3D views, Buy Now taps). No name, number or device id is sent. ──
+// ── COUNTS (opens, 3D views, Buy Now taps). No name, phone or device id is sent; views and taps carry the suit number (v2.1.0). ──
 function isOwner(){ try { return !!localStorage.getItem('vc_auth'); } catch { return false; } } // the shop's own signed-in phones
-function count(kind, once){
+function count(kind, once, pno){
   if(isOwner()) return;
   try {
     const store=kind==='open'?localStorage:sessionStorage, key='vc_hit_'+kind+'_'+(once||''), day=new Date().toDateString();
     if(store.getItem(key)===day) return; store.setItem(key, day);
   } catch {}
-  new Image().src=`${SCRIPT_URL}?action=catHit&k=${kind}&r=${Date.now()}`;
+  const sn = String(pno === undefined || pno === null ? '' : pno).trim();
+  new Image().src=`${SCRIPT_URL}?action=catHit&k=${kind}${kind !== 'open' && /^\d{1,5}$/.test(sn) ? '&p=' + sn : ''}&r=${Date.now()}`;
 }
 
 // ── WHATSAPP ──
@@ -306,7 +309,7 @@ async function showRail() {
     rail = SuitRail.start({canvas: document.getElementById('stage'), items: railItems, manual: !!window.RAIL_MANUAL,
       space: () => { const c = document.getElementById('rail').getBoundingClientRect(), d = document.getElementById('dock').getBoundingClientRect(), low = innerHeight <= 480;
         return {width: c.width || innerWidth, height: c.height || innerHeight, top: document.getElementById('hdr').offsetHeight, bottom: low ? 8 : Math.max(0, innerHeight - d.top)}; },
-      onChange: showItem, onView: i => count('view', railItems[i].p.prodNo + '-' + railItems[i].vi), onFail: () => railFailed()});
+      onChange: showItem, onView: i => count('view', railItems[i].p.prodNo + '-' + railItems[i].vi, railItems[i].p.prodNo), onFail: () => railFailed()});
     if (document.documentElement.classList.contains('list')) rail.pause(true);
   } catch (e) { console.warn('3D rail:', e); railFailed(); }
 }
@@ -326,7 +329,7 @@ function showItem(i, open) {
       <div class="d-txt"><div class="d-name">${esc(p.name || 'Suit')}</div><div class="d-sub">#${esc(p.prodNo)}${it.label ? ' · ' + esc(it.label) : ''}${p.fabric ? ' · ' + esc(p.fabric) : ''}</div>${it.price ? `<div class="d-price">${it.price}</div>` : ''}</div>
       <button type="button" class="d-ar" id="d-prev" aria-label="Previous suit" ${i ? '' : 'disabled'}>‹</button><button type="button" class="d-ar" id="d-next" aria-label="Next suit" ${i < railItems.length - 1 ? '' : 'disabled'}>›</button>
     </div>
-    <div class="d-act">${buy ? `<a class="d-buy" href="${esc(buy)}" target="_blank" rel="noopener" data-buy="r${i}">Buy Now</a>` : ''}<button type="button" class="d-alt" id="d-photos">Photos</button>${it.reel ? `<a class="d-alt" href="${esc(it.reel)}" target="_blank" rel="noopener">Reel</a>` : ''}</div>
+    <div class="d-act">${buy ? `<a class="d-buy" href="${esc(buy)}" target="_blank" rel="noopener" data-buy="r${i}" data-pno="${esc(it.p.prodNo)}">Buy Now</a>` : ''}<button type="button" class="d-alt" id="d-photos">Photos</button>${it.reel ? `<a class="d-alt" href="${esc(it.reel)}" target="_blank" rel="noopener">Reel</a>` : ''}</div>
     <div class="d-note">${open ? (cloth ? 'Pull the fabric. The movement is computer-made, so see the photos too.' : 'Tap the wall to go back.') : 'Swipe the rail. Tap a suit to open it.'}</div>`;
   document.getElementById('d-prev').onclick = () => rail && rail.go(i - 1);
   document.getElementById('d-next').onclick = () => rail && rail.go(i + 1);
@@ -340,7 +343,7 @@ function openPhotos(it) {
 document.getElementById('ph-close').onclick = () => { const d = document.getElementById('photos'); if (d.close) d.close(); else d.removeAttribute('open'); };
 document.getElementById('v-rail').onclick = () => { remember('rail'); showRail(); };
 document.getElementById('v-list').onclick = () => { remember('list'); setView('list'); };
-document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('[data-buy]'); if (a) count('buy', a.getAttribute('href')); }, true);
+document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('[data-buy]'); if (a) count('buy', a.getAttribute('href'), a.getAttribute('data-pno')); }, true);
 document.addEventListener('keydown', e => { if (!rail || !document.documentElement.classList.contains('rail') || document.getElementById('photos').open) return; if (e.key === 'ArrowLeft') rail.go(rail.index() - 1); if (e.key === 'ArrowRight') rail.go(rail.index() + 1); if (e.key === 'Escape') rail.close(); });
 
 function parseVariants(raw) {
@@ -396,7 +399,7 @@ function buildCard(p, n) {
         return `<div class="variant-item">
           <div class="variant-label-row">${labelHtml}${priceHtml}</div>
           ${photosHtml}
-          ${many&&waLink(p,v.label||'Design '+(vi+1))?`<a href="${esc(waLink(p,v.label||'Design '+(vi+1)))}" target="_blank" rel="noopener" class="btn-wa btn-col" data-buy="${n}-${vi}">🛒 Buy this colour</a>`:''}
+          ${many&&waLink(p,v.label||'Design '+(vi+1))?`<a href="${esc(waLink(p,v.label||'Design '+(vi+1)))}" target="_blank" rel="noopener" class="btn-wa btn-col" data-buy="${n}-${vi}" data-pno="${esc(p.prodNo)}">🛒 Buy this colour</a>`:''}
         </div>`;
       }).join('') + `</div>`;
   } else if (p.sellPrice) {
@@ -406,7 +409,7 @@ function buildCard(p, n) {
   const waUrl = many ? '' : waLink(p, variants[0] && variants[0].label);
   const reelUrl = webUrl(p.reelUrl);
   const actionsHtml = `<div class="prod-actions">
-    ${waUrl?`<a href="${esc(waUrl)}" target="_blank" rel="noopener" class="btn-wa" data-buy="${n}">🛒 Buy Now</a>`:''}
+    ${waUrl?`<a href="${esc(waUrl)}" target="_blank" rel="noopener" class="btn-wa" data-buy="${n}" data-pno="${esc(p.prodNo)}">🛒 Buy Now</a>`:''}
     ${reelUrl?`<a href="${esc(reelUrl)}" target="_blank" rel="noopener" class="btn-reel">▶ View Reel</a>`:''}
   </div>`;
 
