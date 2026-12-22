@@ -3,10 +3,18 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.12.0
+APP: Vismaad Creations v15.13.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.12.0: NEW: WEEKLY BACKUP OF THE GOOGLE SHEET. Code.gs v15 (deploys itself). Nothing to paste or set up.
+LAST_CHANGE: 23-Dec-2026 - v15.13.0: QUICK SYNC (ONLY CHANGES) AND ONE REQUEST FOR PAYMENTS. Code.gs v16 (deploys itself). Nothing to paste or set up.
+Why: every sync downloaded every row of every tab, then 12 more tabs one by one, and each open device read three whole payment tabs every 30 seconds. As bills pile up that gets slower and uses more data and battery.
+(BI1) Code.gs v16 stamps each saved row with the sheet's own time (srvUpdatedAt). After the day's first whole read, a sync asks readAll only for rows saved since the last read's sheet time less 5 minutes (qsSince / _qsSet, kept in vc_qs_cur per group: main, pay, x). Settings, PopupState and DeletedIds always come whole. The first sync of each day, a sync after Full sync, and every sync on an old Code.gs, read the whole sheet, so rows typed by hand still arrive daily.
+(BI2) On a quick read the reconciles that compare the whole sheet with this device (tracking records missing from the sheet, message log records missing) wait for the day's whole read (_qd), so nothing is uploaded again by mistake.
+(BI3) Payments every 30 s: one changes request for PayClaims, PayRecs and BankAlerts (was three whole reads). Extra tabs (Coupons, Sales Book, logs and 9 more): one request (was 12). Falls back to one read per tab if the sheet does not answer it (_vcxRead). The Sales Book with older years trimmed on this phone still reads its tabs whole (vcxPull(true,true)).
+(BI4) Safety net (_qsCheckMissed): on each whole read after quick reads, a bill or product the sheet saved inside the covered time that is newer than this device's copy means a quick read missed it; quick sync then switches itself off on this device (vc_qs_off; every sync whole) and More > Google Sheets Sync says so. Nothing is lost either way, the whole read brings it in.
+(BI5) More > Google Sheets Sync: Sync type, Last whole read, and a Full sync button (#vc-qs-full, vcQsFull).
+TESTS: test_changes_gs_v16.js (21: unit, integration, security) and test_quick_sync_v813.js (20: unit, integration in a real browser with a fake sheet, phone and computer sizes, security).
+PREV_CHANGE: 23-Dec-2026 - v15.12.0: NEW: WEEKLY BACKUP OF THE GOOGLE SHEET. Code.gs v15 (deploys itself). Nothing to paste or set up.
 Why: every bill, product and payment lives in one Google Sheet and nothing kept a copy; one wrong bulk action or sync problem could lose it.
 (BH1) Code.gs v15 copies every tab of the sheet every Sunday about 3 am (India) into a backup spreadsheet in the owner's Google Drive ("Vismaad backup dd-Mon-yyyy hh:mm"). 8 copies kept: the oldest is written over, so Drive never fills up. Each copy is checked before it counts. A failed Sunday backup emails the owner.
 (BH2) More page: new "Sheet backup" card under Google Sheets Sync (#vc-bk-card): last backup (dd-mm-yyyy), copies kept (n of 8), amber warning when none in the last 8 days, red box with the last problem, and Back up now (#vc-bk-now; a second tap within 10 minutes makes no new copy). The first signed-in device that opens More turns the Sunday timer on (backupStatus). Status asked at most every 5 minutes; the last answer is kept on the device (vc_bk_status) and shown at once. Calls time out after 150 s (window._vcBkTimeoutMs for tests). All sheet text is escaped.
@@ -4845,6 +4853,123 @@ function gsRead(sheet){
     document.head.appendChild(s);
   });
 }
+// ── v15.13.0: quick sync (Code.gs v16) ──
+// The sheet stamps every saved row with its own time (srvUpdatedAt). After a whole read, a device asks only for
+// rows saved after the last read's sheet time, less 5 minutes (a save still in progress is caught next time).
+// The first read of each day, a read after Full sync, and every read once quick sync is off, are whole.
+// Groups: main (sync), pay (30-second payment check), x (coupons, Sales Book and the other extra tabs).
+const QS_OVERLAP_MS=5*60000;
+let _qsForceFull=false;
+function _qsIso(v){
+  const s=String(v==null?'':v);
+  if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(s))return '';
+  const t=Date.parse(s);
+  if(!isFinite(t)||t>Date.now()+864e5||t<Date.parse('2026-01-01T00:00:00.000Z'))return '';
+  return new Date(t).toISOString();
+}
+function _qsCurAll(){const c=lsGet('vc_qs_cur',{});return c&&typeof c==='object'&&!Array.isArray(c)?c:{};}
+// full=true: a whole read (starts a new day's run of quick reads). Returns false when nothing was kept.
+function _qsSet(group,now,full){
+  const n=_qsIso(now);if(!n)return false;
+  const c=_qsCurAll(),old=c[group]&&typeof c[group]==='object'?c[group]:{};
+  const f=full?n:_qsIso(old.full);if(!f)return false;
+  c[group]={now:n,day:full?today():(old.day||today()),full:f};
+  lsSet('vc_qs_cur',c);return true;
+}
+function qsOff(){const o=lsGet('vc_qs_off',null);return !!o;}
+function qsSince(group){
+  if(qsOff()||(group==='main'&&_qsForceFull))return '';
+  const c=_qsCurAll()[group];if(!c||typeof c!=='object')return '';
+  if(c.day!==today()||!_qsIso(c.full))return '';
+  const n=_qsIso(c.now);if(!n)return '';
+  return new Date(Date.parse(n)-QS_OVERLAP_MS).toISOString();
+}
+// Safety net, on each whole read after quick reads: a bill or product the sheet saved inside the time the quick
+// reads covered, that is newer than this device's copy, means a quick read missed it. Quick sync then switches
+// itself off on this device (every read whole from then on) and Sync info says so.
+function _qsCheckMissed(bulk){
+  try{
+    if(qsOff())return;
+    const c=_qsCurAll().main;if(!c||typeof c!=='object')return;
+    const from=Date.parse(_qsIso(c.full)),to=Date.parse(_qsIso(c.now))-2*60000;
+    if(!isFinite(from)||!isFinite(to)||to<=from)return;
+    const ms=v=>{const t=v?new Date(v).getTime():NaN;return isFinite(t)?t:0;};
+    const inside=r=>{const t=Date.parse(String(r&&r.srvUpdatedAt||''));return isFinite(t)&&t>from&&t<=to;};
+    let n=0;
+    const li={};invoices.forEach(i=>{li[String(i.id).trim()]=i;});
+    (bulk[SHEETS.invoices]||[]).forEach(r=>{if(!r||!r.id||!inside(r))return;const l=li[String(r.id).trim()];if(l&&ms(r.invUpdatedAt)-ms(l.invUpdatedAt)>1000)n++;});
+    const lp={};inventory.forEach(x=>{lp[String(x.prodNo)]=x;});
+    (bulk[SHEETS.inventory]||[]).forEach(r=>{if(!r||!r.prodNo||!inside(r))return;const l=lp[String(r.prodNo)];if(l&&ms(r.updatedAt)-ms(l.updatedAt)>1000)n++;});
+    if(n){lsSet('vc_qs_off',{at:new Date().toISOString(),n});console.warn('Quick sync missed',n,'change(s); switched off on this device');}
+  }catch(e){console.warn('quick sync check',e);}
+}
+function vcQsFull(){_qsForceFull=true;syncAll(true);}
+// readAll with since; resolves {sheets, now, delta}. An old Code.gs ignores since and sends no now (= whole).
+function gsReadAllQ(since){
+  return new Promise((resolve,reject)=>{
+    const cb='_gs_readAll_'+Date.now()+'_'+Math.floor(Math.random()*1e6);
+    const s=document.createElement('script');
+    const timer=setTimeout(()=>{
+      delete window[cb];try{document.head.removeChild(s);}catch{}
+      reject(new Error('Timeout on readAll'));
+    },60000);
+    window[cb]=data=>{
+      clearTimeout(timer);delete window[cb];
+      try{document.head.removeChild(s);}catch{}
+      vcAuthCheck(data);
+      if(data&&data.sheets&&typeof data.sheets==='object')resolve({sheets:data.sheets,now:_qsIso(data.now),delta:data.delta===true&&!!since});
+      else reject(new Error((data&&data.error)||'readAll not supported by deployed script'));
+    };
+    s.src=`${SCRIPT_URL}?action=readAll${since?'&since='+encodeURIComponent(since):''}&callback=${cb}`+_gsT();
+    s.onerror=()=>{clearTimeout(timer);delete window[cb];reject(new Error('Network error on readAll'));};
+    document.head.appendChild(s);
+  });
+}
+// Several tabs in one request (Code.gs v16 action=changes). Resolves {sheets, now, full}; rejects on an old Code.gs.
+function gsChanges(tabs,since){
+  return new Promise((resolve,reject)=>{
+    const cb='_gs_chg_'+Date.now()+'_'+Math.floor(Math.random()*1e6);
+    const s=document.createElement('script');
+    const timer=setTimeout(()=>{delete window[cb];try{document.head.removeChild(s);}catch{}reject(new Error('Timeout reading '+tabs.join(', ')));},60000);
+    window[cb]=data=>{
+      clearTimeout(timer);delete window[cb];try{document.head.removeChild(s);}catch{}
+      vcAuthCheck(data);
+      if(data&&data.ok===true&&data.sheets&&typeof data.sheets==='object')resolve({sheets:data.sheets,now:_qsIso(data.now),full:!since||data.full===true});
+      else reject(new Error((data&&data.error)||'changes not supported'));
+    };
+    s.src=`${SCRIPT_URL}?action=changes&tabs=${encodeURIComponent(tabs.join(','))}${since?'&since='+encodeURIComponent(since):''}&callback=${cb}`+_gsT();
+    s.onerror=()=>{clearTimeout(timer);delete window[cb];reject(new Error('Network error reading '+tabs.join(', ')));};
+    document.head.appendChild(s);
+  });
+}
+// Reads VCX kinds through one changes request (group g), merges them; falls back to one read per tab.
+// Returns {ok, full}. full = every tab came whole.
+async function _vcxRead(kinds,group,whole){
+  const tabs=kinds.map(k=>VCX[k].sheet);
+  const since=whole?'':qsSince(group);
+  try{
+    const r=await gsChanges(tabs,since);
+    kinds.forEach(kind=>{
+      const rows=Array.isArray(r.sheets[VCX[kind].sheet])?r.sheets[VCX[kind].sheet]:[];
+      const m=mergeById(VCX[kind].get(),rows.map(x=>vcxNorm(kind,x)));
+      VCX[kind].set(m);_vcxSave(kind,m);
+    });
+    if(r.now)_qsSet(group,r.now,r.full);
+    return{ok:true,full:r.full};
+  }catch(e){
+    if(/Sign-in required/i.test(e.message||''))throw e;
+    console.warn('One-request read failed, reading tab by tab:',e.message);
+  }
+  let ok=true;
+  for(const kind of kinds){
+    try{
+      const rows=await gsRead(VCX[kind].sheet);
+      const m=mergeById(VCX[kind].get(),rows.map(x=>vcxNorm(kind,x)));
+      VCX[kind].set(m);_vcxSave(kind,m);
+    }catch(e){ok=false;console.warn('Extra sheets sync failed ('+VCX[kind].sheet+'):',e.message);}
+  }
+  return{ok,full:ok};
+}
 // v14.26.0: read ALL sheets in one JSONP round-trip (Apps Script action=readAll).
 // Rejects when the deployed script doesn't support it — caller falls back to per-sheet gsRead.
 function gsReadAll(){
@@ -5280,16 +5405,23 @@ async function syncAll(manual){
   try{
     const cleared=lsGet('vc_inv_cleared',null)==='1';
     // v14.26.0: single readAll round-trip for all sheets; per-sheet fallback keeps old Apps Script working
-    let _bulk=null;
+    let _bulk=null,_qsMeta=null;
     _stage='reading sheets'; // v14.37.0: recorded with any failure so the error says WHERE it broke
-    try{_bulk=await _syncAbortable(gsReadAll());}catch(e){
+    // v15.13.0: quick sync. After the day's first whole read, only rows the sheet saved since the last read
+    // (less 5 minutes overlap) are asked for. _qd = this sync got only changes: reconciles that compare the
+    // whole sheet with this device are left for the next whole read.
+    const _qsAsk=qsSince('main');_qsForceFull=false;
+    const _qsRead=async()=>{const m=await _syncAbortable(gsReadAllQ(_qsAsk));_qsMeta=m;return m.sheets;};
+    try{_bulk=await _qsRead();}catch(e){
       // v14.37.0: one retry before falling back — a single slow response on a weak connection used to
       // drop straight into 12 sequential per-sheet reads, each able to time out and fail the whole sync
       console.warn('readAll failed, retrying once:',e.message);
       await new Promise(r=>setTimeout(r,1500));
       if(!vcAuthToken())throw new Error('Sign-in required'); // v14.49.0
-      _syncCheck();try{_bulk=await _syncAbortable(gsReadAll());}catch(e2){_syncCheck();console.warn('readAll unavailable — per-sheet fallback:',e2.message);}
+      _syncCheck();try{_bulk=await _qsRead();}catch(e2){_syncCheck();console.warn('readAll unavailable — per-sheet fallback:',e2.message);}
     }
+    const _qd=!!(_bulk&&_qsMeta&&_qsMeta.delta===true&&_qsAsk);
+    if(_bulk&&_qsMeta&&!_qd)_qsCheckMissed(_bulk);
     if(!vcAuthToken())throw new Error('Sign-in required'); // v14.49.0
     // v14.37.0: snapshot what THIS device changed since the last confirmed sync, BEFORE the merge.
     // Only these are pushed afterwards. Previously everything with updatedAt>lastSync was pushed,
@@ -5689,7 +5821,7 @@ async function syncAll(manual){
         if(!td||typeof td!=='object')return;
         const K=String(k).trim().toUpperCase();
         if(!K||K==='TRACKING_ALL')return;
-        if(!_remTrkRows.has(K)){_trkReconcile.add(String(k));return;}
+        if(!_remTrkRows.has(K)){if(!_qd)_trkReconcile.add(String(k));return;} // v15.13.0: a quick read leaves most rows out
         const rem=remTrackingMap[K];
         if(_isDeliveredStatus(td.status)&&!_isDeliveredStatus(rem&&rem.status)){
           td.updatedAt=_nowIso;_trkReconcile.add(String(k));return;
@@ -5746,7 +5878,7 @@ async function syncAll(manual){
       // Every sync now uploads, with confirmation, each local record the sheet does not have.
       const _mlNorm=(ph,ty,yr)=>{const n=parseInt(yr,10);return phoneKey(String(ph==null?'':ph))+'|'+String(ty||'')+'|'+(isNaN(n)?String(yr==null?'':yr):String(n));};
       const _remMl=new Set((remMsgLog||[]).filter(r=>r&&r.phone&&r.type).map(r=>_mlNorm(r.phone,r.type,r.year)));
-      msgLog.forEach(l=>{
+      if(!_qd)msgLog.forEach(l=>{ // v15.13.0: only on a whole read
         if(!l||!l.phone||!l.type)return;
         if(_remMl.has(_mlNorm(l.phone,l.type,l.year)))return;
         _msgReconcile.push(['MessageLog',{id:String(l.phone)+'_'+l.type+'_'+l.year,phone:String(l.phone),type:l.type,year:l.year,sentDate:l.sentDate||'',name:l.name||'',updatedAt:l.updatedAt||new Date().toISOString()}]);
@@ -5806,6 +5938,7 @@ async function syncAll(manual){
     _invSyncedThisSession=true; // v14.52.0: bills read and merged
     _stage='saving locally';
     save();saveStk();savePur();saveSup();saveBills();
+    if(_bulk&&_qsMeta)_qsSet('main',_qsMeta.now,!_qd); // v15.13.0: the next sync asks only for what changed after this read
 
     // v14.37.0 — CONFIRMED UPLOADS. Every push here used to be gsWrite (no-cors, fire-and-forget) and
     // vc_last_sync_time was advanced regardless, so any write that was dropped — network blip, Apps
@@ -10883,6 +11016,14 @@ function renderSyncInfo(){
       let _legacy=false;try{_legacy=localStorage.getItem('vc_sync_pending')===null;}catch(e){}
       const ls=lsGet('vc_last_full_sync',0)||(_legacy?lsGet('vc_last_sync_time',0):0);
       let last='<div class="settings-row"><span class="settings-lbl">Last full sync</span><span class="settings-val">'+(ls?esc(_fmtDT(ls)):'Not yet')+'</span></div>';
+      // v15.13.0: quick sync (changes only) and the day's whole read
+      {const off=lsGet('vc_qs_off',null),c=_qsCurAll().main,fr=c&&_qsIso(c.full);
+        last+='<div class="settings-row"><span class="settings-lbl">Sync type</span><span class="settings-val" style="text-align:right;">'
+          +(off?'Whole sheet every time':'Quick (only changes)')+'</span></div>'
+          +'<div class="settings-row"><span class="settings-lbl">Last whole read</span><span class="settings-val">'+(fr?esc(_fmtDT(Date.parse(fr))):'Not yet')+'</span></div>';
+        if(off&&typeof off==='object')last+='<div style="margin-top:8px;padding:10px 12px;background:#FFF4E0;border-radius:8px;font-size:12px;line-height:1.5;color:#7a4b00;word-break:break-word;"><strong>Quick sync is off on this device.</strong> A whole read found '+esc(String(off.n))+' change(s) the quick reads had missed (on '+esc(_fmtDT(off.at)||String(off.at))+'), so this device now reads the whole sheet every time. Nothing was lost.</div>';
+        last+='<button type="button" id="vc-qs-full" class="btn btn-o" style="width:100%;min-height:44px;margin-top:10px;" onclick="vcQsFull()">Full sync (read the whole sheet now)</button>'
+          +'<div style="font-size:11px;color:#888;margin-top:4px;line-height:1.5;">Each sync asks only for what changed. The first sync of each day reads the whole sheet, which also picks up anything typed into the sheet by hand.</div>';}
       if(syncing&&_syncProgress)last+='<div class="settings-row"><span class="settings-lbl">Uploading</span><span class="settings-val">'+_syncProgress.done+' of '+_syncProgress.total+'</span></div>';
       const pend=_syncPendingGet();
       if(pend.length){
@@ -21602,19 +21743,15 @@ async function _vcxGuard(kind,recs){
   return send;
 }
 let _vcxLastPull=0;
-async function vcxPull(force){
+async function vcxPull(force,whole){
   if(!vcAuthToken())return false; // v14.49.0
   if(!force&&Date.now()-_vcxLastPull<300000)return true;
-  let allOk=true; // v14.80.0: each tab on its own, so one that fails cannot stop the rest (coupons are near the end)
-  for(const kind of Object.keys(VCX)){
-    try{
-      const rows=await gsRead(VCX[kind].sheet);
-      const m=mergeById(VCX[kind].get(),rows.map(r=>vcxNorm(kind,r)));
-      VCX[kind].set(m);_vcxSave(kind,m);
-    }catch(e){allOk=false;console.warn('Extra sheets sync failed ('+VCX[kind].sheet+'):',e.message);}
-  }
-  if(allOk){_vcxLastPull=Date.now();_vcxFullLoaded=true;}
-  return allOk;
+  // v15.13.0: one request for every extra tab (was one per tab, 12 in all), changes only after the day's first
+  // whole read. whole=true (Sales Book with older years trimmed on this phone) reads them whole.
+  let r;
+  try{r=await _vcxRead(Object.keys(VCX),'x',!!whole);}catch(e){return false;}
+  if(r.ok){_vcxLastPull=Date.now();if(r.full)_vcxFullLoaded=true;}
+  return r.ok;
 }
 // ── Invoice log (Rule 56(8): a log of every edited entry) ──
 function vcLogField(inv,field,oldV,newV){
@@ -21935,7 +22072,7 @@ function vcSbRender(){
   const el=document.getElementById('vc-sb');if(!el)return;
   if(lsGet('vc_sb_trimmed',false)&&!_vcxFullLoaded){ // v14.49.0: older years must be read first, or they would look unprinted
     el.innerHTML='<div class="card" style="font-size:14px;color:#636366;">Loading older Sales Book years from your sheet…</div>';
-    vcxPull(true).then(ok=>{
+    vcxPull(true,true).then(ok=>{ // v15.13.0: whole, the older years are needed
       if(ok)vcSbRender();
       else el.innerHTML='<div class="card" style="font-size:14px;color:#c0392b;">Older Sales Book years could not be loaded. Please check your internet connection and open this page again.</div>';
     });
@@ -22487,11 +22624,9 @@ function vcPayPull(force){
   _vcPayPulling=(async()=>{
     try{
       await vcxPush();
-      for(const kind of ['payc','payr','bank']){
-        const rows=await gsRead(VCX[kind].sheet);
-        const m=mergeById(VCX[kind].get(),rows.map(r=>vcxNorm(kind,r)));
-        VCX[kind].set(m);_vcxSave(kind,m);
-      }
+      // v15.13.0: one request for the three payment tabs, changes only after the day's first whole read
+      const r=await _vcxRead(['payc','payr','bank'],'pay',false);
+      if(!r.ok)throw new Error('payment tabs not read');
       _vcPayPullAt=Date.now();_payPulledOnce=true; // v14.52.0
       vcPayAutoMatch();
       return true;
