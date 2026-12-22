@@ -1,5 +1,5 @@
 // Vismaad Creations — Google Apps Script Backend (CORS-safe version)
-// v15 - WEEKLY BACKUP OF THE WHOLE SHEET (for app v15.11.0). Every Sunday about 3 am (India) every tab of the main sheet is
+// v15 - WEEKLY BACKUP OF THE WHOLE SHEET (for app v15.12.0). Every Sunday about 3 am (India) every tab of the main sheet is
 //      copied into a backup spreadsheet in the owner's Google Drive, named "Vismaad backup dd-Mon-yyyy hh:mm". 8 copies
 //      are kept: after the 8th, the oldest copy is written over, so Drive never fills up. Each copy is checked (same tabs,
 //      same rows and columns) before it counts. Failure = email to the owner (unless the day's email allowance is nearly
@@ -7,6 +7,8 @@
 //      ids) and backupNow (a second tap within 10 minutes makes no new copy). Uses only permissions the project already
 //      has (spreadsheets, timers, mail), so no new Allow is needed. State in Script Properties BACKUP_STATE.
 //      SETUP: none (the app turns the timer on). Merging to main deploys it. Fallback: run setupBackup in the editor.
+// v14.1 - CLEAN-UP (for app v15.11.0). The clearSheet action (empty a whole tab) is gone; nothing used it.
+//      SETUP: none. Merging to main deploys it.
 // v14 - WIDGET "INDIA POST UPDATED" (for app v15.8.0). ipUpdated is now a day (its start in India). While any undelivered
 //      parcel was left out of the newest update it is the oldest such parcel's day, or blank if none was ever tracked,
 //      so the widget no longer says "updated today" then. SETUP: none. Merging to main deploys it.
@@ -899,14 +901,13 @@ function mainAction(action, sheet, params) {
   if (action === 'widgetOff')     return withLock(() => widgetSwitchOff());                    // v10
   if (action === 'backupStatus')  return withLock(() => backupStatus());                       // v15
   if (action === 'backupNow')     return backupNow();                                          // v15: own running mark, not the write lock
-  if (['read', 'write', 'writeBatch', 'delete', 'clearSheet'].indexOf(action) < 0) return { error: 'Unknown action: ' + action };
+  if (['read', 'write', 'writeBatch', 'delete'].indexOf(action) < 0) return { error: 'Unknown action: ' + action };
   if (!sheet || typeof sheet !== 'string' || sheet.length > 100) return { error: 'No sheet given' };
   if (isPrivateTab(sheet)) return { error: 'This tab cannot be used here' };
   if (action === 'read')       return readSheet(sheet);
   if (action === 'write')      return withLock(() => writeSheet(sheet, JSON.parse(params.data || '{}')));
   if (action === 'writeBatch') return withLock(() => writeBatch(sheet, JSON.parse(params.data || '[]'))); // v5
-  if (action === 'delete')     return withLock(() => deleteRow(sheet, params.id));
-  return withLock(() => clearSheet(sheet));
+  return withLock(() => deleteRow(sheet, params.id));
 }
 
 // ── JSONP / JSON response helper ─────────────────────────────
@@ -1164,15 +1165,6 @@ function deleteRow(sheetName, id) {
     }
   }
   return removed ? { ok: true, removed: removed } : { error: 'Not found' };
-}
-
-// ── Clear all data rows from a sheet (keep header) ───────────
-function clearSheet(sheetName) {
-  const ss = SpreadsheetApp.openById(SHEET_ID);
-  const sh = getOrCreateSheet(ss, sheetName);
-  const lastRow = sh.getLastRow();
-  if (lastRow > 1) sh.deleteRows(2, lastRow - 1);
-  return { ok: true, cleared: sheetName };
 }
 
 // ── v15: weekly backup of the whole sheet ────────────────────
