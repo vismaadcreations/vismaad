@@ -1,8 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
 <!--
-PAGE: Vismaad Creations customer catalogue v2.0.0 (the link shared with customers)
-LAST_CHANGE: 22-Dec-2026 - v2.0.0: opens on a 3D suit rail (catalogue-rail.js, three.js in assets/lib); the list is one tap away and
+PAGE: Vismaad Creations customer catalogue v2.0.1 (the link shared with customers)
+LAST_CHANGE: 22-Dec-2026 - v2.0.1: suits still carrying the placeholder name from the stock count ("Stock count 97") are not shown
+to customers. Each comes back by itself once it has a real name in Inventory and the app has synced. Stock is not touched.
+PREV_CHANGE: 22-Dec-2026 - v2.0.0: opens on a 3D suit rail (catalogue-rail.js, three.js in assets/lib); the list is one tap away and
 is shown by itself on phones that cannot show 3D. Buy Now names the colour. Counts opens, 3D views and Buy Now taps (no names,
 own signed-in devices not counted). Links and text from the sheet are checked before they reach the page.
 DATA: public tabs Catalogue and CatSettings, through Apps Script (JSONP). FABRIC_AREAS is the same list as in index.html.
@@ -245,9 +247,11 @@ function waLink(p, label){
   return `https://wa.me/${n}?text=${encodeURIComponent(msg)}`;
 }
 
+// "Stock count 97" / "Stock count #97": the name the app gives a suit found in the stock count
+function isUnnamed(name) { return /^\s*stock\s+count\s*#?\s*\d*\s*$/i.test(String(name == null ? '' : name)); }
 function renderCatalogue(rows) {
-  // Filter in-stock only
-  const products = rows.filter(r => r.inStock === '1' || r.inStock === 1 || r.inStock === true);
+  // In stock, and not still waiting for a real name after the stock count
+  const products = rows.filter(r => (r.inStock === '1' || r.inStock === 1 || r.inStock === true) && !isUnnamed(r.name));
 
   const app = document.getElementById('app');
   if (!products.length) {
