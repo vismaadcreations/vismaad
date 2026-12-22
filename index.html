@@ -3,10 +3,17 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.4.0
+APP: Vismaad Creations v15.5.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 22-Dec-2026 - v15.4.0: IPHONE WIDGET: PHULKARI LOOK, SIZED TO THE REAL WIDGET. No Code.gs change. Upload index.html only. Paste the new script into Scriptable once (More > Tools > iPhone widget > Copy script); the key stays the same.
+LAST_CHANGE: 22-Dec-2026 - v15.5.0: FOUR SMALL SCREEN CHANGES. No Code.gs change. Needs assets/lib/three-0.158.0.min.js (already in the repo).
+Why: less scrolling in daily use. The owner picked these from before-and-after pictures; same look and sizes (a 3D shop design was rejected).
+(BB1) Sales: religion, dropship, dates and sort sit behind one Filters button (#sales-filt). Closed, it says how many are on ("Filters · 2"); Reset clears them. "Select all (n)" shows the count, so the separate "n invoices" line is gone.
+(BB2) Inventory: Register first, then Add Product and Import Supplier Bill (both closed). "+ Add product" at the top opens the form (vcAddProductOpen).
+(BB3) Home: Tracking, Labels, Payments and Coupons shortcuts (#dash-tools) in place of the Tracking Status row.
+(BB4) Payment received popup: a 3D gold coin with the amount (celCoin). three.js loads only when a payment arrives; without it the party emoji stays. It stops drawing after 5 s, a tap spins it again. Settings > Test shows it with a sample amount.
+TESTS: test_small_v805.js (21: phone, small phone and laptop sizes, no internet, reduced motion, odd values).
+PREV_CHANGE: 22-Dec-2026 - v15.4.0: IPHONE WIDGET: PHULKARI LOOK, SIZED TO THE REAL WIDGET. No Code.gs change. Upload index.html only. Paste the new script into Scriptable once (More > Tools > iPhone widget > Copy script); the key stays the same.
 Why: Rose ivory came out badly on the owner's iPhone 16 Pro: it was about 16 pt too wide and 22 pt too tall, so iOS squeezed it (tiny amounts, oval bars, uneven margins). The owner then chose the Phulkari look, without its top stitch strip.
 (BA1) WG_SCRIPT_SRC: box() takes the real widget size from Apple's table by screen size (other iPhones scaled from the 6.1-inch size, 1.5% smaller, never above the 6.7-inch size). Lines and the 7-day picture use that width; nothing has a fixed 330 width; no text shrinks below 80%.
 (BA2) Phulkari: ivory gradient #FFFBF4 to #F6EADB (dark: deep plum #2A0F1E to #1A0A14), maroon #4B1429 Didot amounts, antique gold #A8792B / #C9A45C, hairlines, no boxes, no strip. 0 = green tick, more = maroon Didot count.
@@ -1259,6 +1266,13 @@ body{
 .ui-searchrow #sales-filter{flex:0 0 auto;width:auto;max-width:44%;}
 
 /* ── S2: selection row + floating bulk toolbar ── */
+#dash-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:8px 4px;margin-bottom:14px;}
+#dash-tools button{border:0;background:none;border-radius:12px;display:grid;justify-items:center;align-content:center;gap:6px;min-height:60px;padding:4px 0;font:500 13px var(--font);color:var(--label);cursor:pointer;}
+#dash-tools button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
+@media(hover:hover){#dash-tools button:hover{background:var(--fill);}}
+.vc-coin{height:150px;margin:0 0 6px;display:grid;place-items:center;font-size:56px;line-height:1;cursor:pointer;overflow:hidden;}
+.vc-coin canvas{width:260px;height:150px;display:block;}
+@media(max-height:620px){.vc-coin{height:110px;}.vc-coin canvas{width:190px;height:110px;}}
 .ui-selrow{display:flex;align-items:center;justify-content:space-between;margin:2px 2px 10px;}
 .ui-selall{display:inline-flex;align-items:center;gap:10px;cursor:pointer;min-height:36px;font-size:14px;color:var(--label2);}
 .ui-selall input{width:20px;height:20px;cursor:pointer;}
@@ -1608,7 +1622,12 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
     <div class="stat-card"><div class="stat-val" id="ds-stock">—</div><div class="stat-lbl">In Stock</div></div>
     <div class="stat-card"><div class="stat-val" id="ds-products">—</div><div class="stat-lbl">Products</div></div>
   </div>
-  <div class="ui-group" style="margin-bottom:14px;"><button type="button" id="dash-track-btn" class="ui-row" onclick="showSubPage('tracking')"><span class="ui-ico" style="background:#0A84FF;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-5.6-6-10.5a6 6 0 0 1 12 0C18 15.4 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg></span><span class="ui-lbl">Tracking Status</span><span class="ui-chev" aria-hidden="true">›</span></button></div><!-- v14.74.0 -->
+  <div class="card" id="dash-tools"><!-- v15.5.0: replaces the Tracking Status row -->
+    <button type="button" onclick="showSubPage('tracking')"><span class="ui-ico" style="background:#0A84FF;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-5.6-6-10.5a6 6 0 0 1 12 0C18 15.4 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg></span><span>Tracking</span></button>
+    <button type="button" onclick="showSubPage('labels')"><span class="ui-ico" style="background:#FF9500;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12.5v-8h8l9 9-8 8z"/><circle cx="8" cy="9" r="1.4"/></svg></span><span>Labels</span></button>
+    <button type="button" onclick="showSubPage('payments')"><span class="ui-ico" style="background:#34C759;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg></span><span>Payments</span></button>
+    <button type="button" onclick="showSubPage('coupons')"><span class="ui-ico" style="background:#FF2D55;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5V6.5a1 1 0 0 1 1-1h15a1 1 0 0 1 1 1v2a2.5 2.5 0 0 0 0 5v2a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-2a2.5 2.5 0 0 0 0-5z"/><path d="M9.5 9.5l5 5M9.5 14.5h.01M14.5 9.5h.01"/></svg></span><span>Coupons</span></button>
+  </div>
   <div id="dash-ip-note" role="button" tabindex="0" onclick="showSubPage('tracking')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showSubPage('tracking');}" style="display:none;cursor:pointer;font-size:12.5px;margin:-6px 4px 14px;line-height:1.45;"></div><!-- v14.85.0 -->
   <div class="card" id="vc-pay-card" style="display:none;"></div>
   <div class="card" id="dash-await" style="display:none;"></div>
@@ -1792,13 +1811,106 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 
 <!-- ════ INVENTORY PAGE ════ -->
 <div class="page" id="page-inventory">
-  <div class="sec-title">Inventory</div>
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;">
+    <div class="sec-title" style="margin-bottom:0;">Inventory</div>
+    <button type="button" class="btn btn-p btn-sm" id="inv-add-btn" style="width:auto;" onclick="vcAddProductOpen()">+ Add product</button>
+  </div>
   <div class="stat-grid cols3">
     <div class="stat-card"><div class="stat-val" id="ist-total">0</div><div class="stat-lbl">Active Products</div></div>
     <div class="stat-card"><div class="stat-val" id="ist-stock" style="color:#27ae60;">0</div><div class="stat-lbl">Units in Stock</div></div>
     <div class="stat-card"><div class="stat-val" id="ist-value">₹0</div><div class="stat-lbl">Stock Value</div></div>
   </div>
   <div id="ist-cost-note" style="display:none;font-size:11px;color:#c47b00;margin:-6px 0 12px;text-align:center;"></div>
+
+  <!-- Register (v14.33.0 — moved directly below Add Product; collapsible, open by default) -->
+  <details class="card collapse-card" id="inv-register-card" open>
+    <summary class="collapse-summary">
+      <span class="card-title" style="margin:0;display:inline;">📋 Register</span>
+      <span class="collapse-chevron">▾</span>
+    </summary>
+    <div style="margin-top:12px;">
+      <div class="ui-toolbar" style="margin-bottom:10px;">
+        <select id="inv-status-filter" onchange="renderInventory()" style="padding:6px 10px;border-radius:8px;border:1.5px solid var(--border);background:var(--cream);font-size:12px;">
+          <option value="">All</option><option value="instock" selected>In Stock</option><option value="sold">Sold Out</option><option value="pending">⏳ Pending review</option>
+        </select>
+        <button class="btn btn-o btn-sm" onclick="toggleInvPrintMode()" id="inv-print-mode-btn" style="white-space:nowrap;">🖨️ Price List</button>
+        <button class="btn btn-o btn-sm" onclick="toggleCatalogueMode()" id="inv-cat-mode-btn" style="white-space:nowrap;">📖 Catalogue</button>
+        <button class="btn btn-o btn-sm" onclick="openCleanupModal()" style="white-space:nowrap;color:#c0392b;border-color:#c0392b;">🗑 Cleanup</button>
+      </div>
+      <!-- v14.33.0 — inventory Register search -->
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <input type="text" id="inv-search" placeholder="🔍 Search name, #, HSN, fabric, notes…" oninput="renderInventory()" style="flex:1;padding:11px 14px;border-radius:10px;border:1.5px solid var(--border);background:var(--warm);font-size:14px;"/>
+        <button class="btn btn-o btn-sm" onclick="clearInvSearch()" style="white-space:nowrap;">✕</button>
+      </div>
+      <!-- Print mode action bar (hidden until print mode active) -->
+      <div id="inv-print-bar" style="display:none;background:var(--goldp);border-radius:10px;padding:10px 12px;margin-bottom:12px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+          <span id="inv-print-count" style="font-size:13px;font-weight:600;color:var(--brown);">0 selected</span>
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-o btn-sm" onclick="selectAllInvForPrint()">Select All</button>
+            <button class="btn btn-g btn-sm" onclick="openInvPrintDialog()">🖨️ Print / By Date</button>
+            <button class="btn btn-o btn-sm" onclick="toggleInvPrintMode()">✕ Cancel</button>
+          </div>
+        </div>
+      </div>
+      <!-- Catalogue mode action bar -->
+      <div id="inv-cat-bar" style="display:none;background:var(--goldp);border-radius:10px;padding:10px 12px;margin-bottom:12px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+          <span id="inv-cat-count" style="font-size:13px;font-weight:600;color:var(--brown);">0 selected</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-o btn-sm" onclick="selectAllInvForCatalogue()">Select All In Stock</button>
+            <button class="btn btn-g btn-sm" onclick="openCatalogueDialog()">📖 Generate</button>
+            <button class="btn btn-o btn-sm" onclick="toggleCatalogueMode()">✕ Cancel</button>
+          </div>
+        </div>
+      </div>
+      <div id="inv-pending-banner" style="display:none;background:#fff3cd;border:1.5px solid #f5c26b;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:13px;color:#7a5200;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;"></div>
+      <div id="inv-list"></div>
+    </div>
+  </details>
+
+  <!-- Add product (v14.45.0: collapsible, open by default) -->
+  <details class="card collapse-card" id="ip-card">
+    <summary class="collapse-summary">
+      <span class="card-title" style="margin:0;display:inline;">➕ Add Product</span>
+      <span class="collapse-chevron">▾</span>
+    </summary>
+    <div style="margin-top:12px;">
+    <div class="row2">
+      <div class="fg"><label>Product No. *</label><input type="number" id="ip-num" placeholder="Auto" min="1"/></div>
+      <div class="fg"><label>Date Received</label><input type="date" id="ip-date"/></div>
+    </div>
+    <div class="fg"><label>Product Name *</label>
+      <input id="ip-name" placeholder="e.g. Blossom Silk" oninput="suggestLinks(this.value);onProductNameInput('ip')"/>
+      <div id="ip-link-suggestions" style="display:none;margin-top:6px;background:var(--goldp);border-radius:8px;padding:10px 12px;">
+        <div style="font-size:12px;font-weight:600;color:var(--brown);margin-bottom:6px;">🔗 Similar products found — link them?</div>
+        <div id="ip-link-list"></div>
+      </div>
+      <div id="ip-linked-display" style="display:none;margin-top:6px;">
+        <div style="font-size:12px;color:#888;margin-bottom:4px;">Linked to:</div>
+        <div id="ip-linked-list" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+      </div>
+    </div>
+    <div class="fg"><label>Fabric Type</label>
+      <input id="ip-fabric" placeholder="e.g. Georgette (optional)" oninput="onProductNameInput('ip')"/>
+    </div>
+    <div class="fg"><label>HSN Code <span style="font-weight:400;color:#aaa;">(auto-picked from name/fabric — editable)</span></label>
+      <select id="ip-hsn" onchange="onHsnSelect('ip')" style="width:100%;padding:11px 12px;border-radius:8px;border:1.5px solid var(--border);background:var(--cream);font-size:13px;"></select>
+      <div id="ip-hsn-note" style="font-size:11px;color:#888;margin-top:3px;"></div>
+    </div>
+    <div class="row3">
+      <div class="fg"><label>Qty</label><input type="number" id="ip-qty" value="1" min="1"/></div>
+      <div class="fg"><label>Cost Price Paid (₹ incl. 5% GST)</label><input type="number" id="ip-cost" placeholder="0" oninput="onCostOrMarginInput('ip')"/></div>
+      <div class="fg"><label>Sell Price (₹)</label><input type="number" id="ip-sell" placeholder="0" oninput="onSellInput('ip')"/></div>
+    </div>
+    <div class="fg"><label>Margin % over cost <span style="font-weight:400;color:#aaa;">(two-way — type here to set sell price, or type sell price to see margin)</span></label>
+      <input type="number" id="ip-margin" placeholder="e.g. 30" step="0.1" oninput="onCostOrMarginInput('ip')"/>
+      <div id="ip-margin-note" style="font-size:11px;color:#888;margin-top:3px;"></div>
+    </div>
+    <div class="fg"><label>Notes</label><input id="ip-notes" placeholder="Colour, design details…"/></div>
+    <button class="btn btn-p" onclick="saveProduct()">💾 Add to Inventory</button>
+    </div>
+  </details>
 
   <!-- v14.38.0 — Supplier bill import (collapsible, collapsed by default) -->
   <details class="card collapse-card" id="sb-card">
@@ -1848,96 +1960,6 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
     </div>
   </details>
 
-  <!-- Add product (v14.45.0: collapsible, open by default) -->
-  <details class="card collapse-card" id="ip-card" open>
-    <summary class="collapse-summary">
-      <span class="card-title" style="margin:0;display:inline;">➕ Add Product</span>
-      <span class="collapse-chevron">▾</span>
-    </summary>
-    <div style="margin-top:12px;">
-    <div class="row2">
-      <div class="fg"><label>Product No. *</label><input type="number" id="ip-num" placeholder="Auto" min="1"/></div>
-      <div class="fg"><label>Date Received</label><input type="date" id="ip-date"/></div>
-    </div>
-    <div class="fg"><label>Product Name *</label>
-      <input id="ip-name" placeholder="e.g. Blossom Silk" oninput="suggestLinks(this.value);onProductNameInput('ip')"/>
-      <div id="ip-link-suggestions" style="display:none;margin-top:6px;background:var(--goldp);border-radius:8px;padding:10px 12px;">
-        <div style="font-size:12px;font-weight:600;color:var(--brown);margin-bottom:6px;">🔗 Similar products found — link them?</div>
-        <div id="ip-link-list"></div>
-      </div>
-      <div id="ip-linked-display" style="display:none;margin-top:6px;">
-        <div style="font-size:12px;color:#888;margin-bottom:4px;">Linked to:</div>
-        <div id="ip-linked-list" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
-      </div>
-    </div>
-    <div class="fg"><label>Fabric Type</label>
-      <input id="ip-fabric" placeholder="e.g. Georgette (optional)" oninput="onProductNameInput('ip')"/>
-    </div>
-    <div class="fg"><label>HSN Code <span style="font-weight:400;color:#aaa;">(auto-picked from name/fabric — editable)</span></label>
-      <select id="ip-hsn" onchange="onHsnSelect('ip')" style="width:100%;padding:11px 12px;border-radius:8px;border:1.5px solid var(--border);background:var(--cream);font-size:13px;"></select>
-      <div id="ip-hsn-note" style="font-size:11px;color:#888;margin-top:3px;"></div>
-    </div>
-    <div class="row3">
-      <div class="fg"><label>Qty</label><input type="number" id="ip-qty" value="1" min="1"/></div>
-      <div class="fg"><label>Cost Price Paid (₹ incl. 5% GST)</label><input type="number" id="ip-cost" placeholder="0" oninput="onCostOrMarginInput('ip')"/></div>
-      <div class="fg"><label>Sell Price (₹)</label><input type="number" id="ip-sell" placeholder="0" oninput="onSellInput('ip')"/></div>
-    </div>
-    <div class="fg"><label>Margin % over cost <span style="font-weight:400;color:#aaa;">(two-way — type here to set sell price, or type sell price to see margin)</span></label>
-      <input type="number" id="ip-margin" placeholder="e.g. 30" step="0.1" oninput="onCostOrMarginInput('ip')"/>
-      <div id="ip-margin-note" style="font-size:11px;color:#888;margin-top:3px;"></div>
-    </div>
-    <div class="fg"><label>Notes</label><input id="ip-notes" placeholder="Colour, design details…"/></div>
-    <button class="btn btn-p" onclick="saveProduct()">💾 Add to Inventory</button>
-    </div>
-  </details>
-
-  <!-- Register (v14.33.0 — moved directly below Add Product; collapsible, open by default) -->
-  <details class="card collapse-card" id="inv-register-card" open>
-    <summary class="collapse-summary">
-      <span class="card-title" style="margin:0;display:inline;">📋 Register</span>
-      <span class="collapse-chevron">▾</span>
-    </summary>
-    <div style="margin-top:12px;">
-      <div class="ui-toolbar" style="margin-bottom:10px;">
-        <select id="inv-status-filter" onchange="renderInventory()" style="padding:6px 10px;border-radius:8px;border:1.5px solid var(--border);background:var(--cream);font-size:12px;">
-          <option value="">All</option><option value="instock" selected>In Stock</option><option value="sold">Sold Out</option><option value="pending">⏳ Pending review</option>
-        </select>
-        <button class="btn btn-o btn-sm" onclick="toggleInvPrintMode()" id="inv-print-mode-btn" style="white-space:nowrap;">🖨️ Price List</button>
-        <button class="btn btn-o btn-sm" onclick="toggleCatalogueMode()" id="inv-cat-mode-btn" style="white-space:nowrap;">📖 Catalogue</button>
-        <button class="btn btn-o btn-sm" onclick="openCleanupModal()" style="white-space:nowrap;color:#c0392b;border-color:#c0392b;">🗑 Cleanup</button>
-      </div>
-      <!-- v14.33.0 — inventory Register search -->
-      <div style="display:flex;gap:8px;margin-bottom:12px;">
-        <input type="text" id="inv-search" placeholder="🔍 Search name, #, HSN, fabric, notes…" oninput="renderInventory()" style="flex:1;padding:11px 14px;border-radius:10px;border:1.5px solid var(--border);background:var(--warm);font-size:14px;"/>
-        <button class="btn btn-o btn-sm" onclick="clearInvSearch()" style="white-space:nowrap;">✕</button>
-      </div>
-      <!-- Print mode action bar (hidden until print mode active) -->
-      <div id="inv-print-bar" style="display:none;background:var(--goldp);border-radius:10px;padding:10px 12px;margin-bottom:12px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-          <span id="inv-print-count" style="font-size:13px;font-weight:600;color:var(--brown);">0 selected</span>
-          <div style="display:flex;gap:8px;">
-            <button class="btn btn-o btn-sm" onclick="selectAllInvForPrint()">Select All</button>
-            <button class="btn btn-g btn-sm" onclick="openInvPrintDialog()">🖨️ Print / By Date</button>
-            <button class="btn btn-o btn-sm" onclick="toggleInvPrintMode()">✕ Cancel</button>
-          </div>
-        </div>
-      </div>
-      <!-- Catalogue mode action bar -->
-      <div id="inv-cat-bar" style="display:none;background:var(--goldp);border-radius:10px;padding:10px 12px;margin-bottom:12px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-          <span id="inv-cat-count" style="font-size:13px;font-weight:600;color:var(--brown);">0 selected</span>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn btn-o btn-sm" onclick="selectAllInvForCatalogue()">Select All In Stock</button>
-            <button class="btn btn-g btn-sm" onclick="openCatalogueDialog()">📖 Generate</button>
-            <button class="btn btn-o btn-sm" onclick="toggleCatalogueMode()">✕ Cancel</button>
-          </div>
-        </div>
-      </div>
-      <div id="inv-pending-banner" style="display:none;background:#fff3cd;border:1.5px solid #f5c26b;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:13px;color:#7a5200;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;"></div>
-      <div id="inv-list"></div>
-    </div>
-  </details>
-
   <!-- Aging view (v14.33.0 — moved below Register; collapsible, collapsed by default) -->
   <details class="card collapse-card" id="inv-aging-card">
     <summary class="collapse-summary">
@@ -1977,6 +1999,12 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
       <option value="Returned">Returned</option>
     </select>
   </div>
+  <!-- v15.5.0: selection and the Filters button on one line; every filter row sits in #sales-filt -->
+  <div class="ui-selrow" style="gap:10px;">
+    <label class="ui-selall"><input type="checkbox" id="sel-all-cb" onchange="toggleSelectAll(this)"/><span id="sel-count">Select all</span></label>
+    <button type="button" class="btn btn-o btn-sm" id="sales-filt-btn" style="width:auto;margin-left:auto;" aria-expanded="false" aria-controls="sales-filt" onclick="vcSalesFiltToggle()">Filters ▾</button>
+  </div>
+  <div id="sales-filt" hidden>
   <!-- Religion filter -->
   <div class="ui-scrollrow" style="display:flex;gap:6px;margin-bottom:8px;align-items:center;">
     <span style="font-size:11px;color:#888;">Religion:</span>
@@ -2019,11 +2047,10 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
     <button class="sort-btn" data-sort="amount-desc" onclick="setSort(this,'amount-desc')" style="padding:7px 13px;border-radius:20px;border:1.5px solid var(--border);background:var(--cream);color:var(--brown);font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;">₹ High–Low</button>
     <button class="sort-btn" data-sort="amount-asc" onclick="setSort(this,'amount-asc')" style="padding:7px 13px;border-radius:20px;border:1.5px solid var(--border);background:var(--cream);color:var(--brown);font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;">₹ Low–High</button>
   </div>
+    <button type="button" class="btn btn-plain btn-sm" id="sales-filt-reset" style="width:auto;margin-bottom:8px;" onclick="vcSalesFiltReset()">Reset filters</button>
+  </div>
 
   <!-- Selection row (v14.45.0: bulk actions appear in a floating toolbar once an invoice is ticked) -->
-  <div class="ui-selrow">
-    <label class="ui-selall"><input type="checkbox" id="sel-all-cb" onchange="toggleSelectAll(this)"/><span id="sel-count">Select all</span></label>
-  </div>
 
   <!-- Danger zone -->
   <div id="sales-danger" style="display:none;background:#fde8e8;border:2px solid #e74c3c;border-radius:12px;padding:16px;margin-bottom:10px;">
@@ -2036,10 +2063,6 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
         style="flex:1;opacity:.4;cursor:not-allowed;">🗑 Delete All Invoices</button>
       <button class="btn btn-o" onclick="closeDangerZone()" style="width:auto;padding:13px 16px;">Cancel</button>
     </div>
-  </div>
-
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-    <span id="sales-count" style="font-size:13px;color:#888;"></span>
   </div>
 
   <div id="sales-list"></div>
@@ -7423,6 +7446,18 @@ function _salesFilterUI(){
   if(l){const a=_salesRange.from,b=_salesRange.to;
     l.textContent=a&&b?'Showing '+fmtDate(a)+' to '+fmtDate(b):a?'Showing from '+fmtDate(a):b?'Showing up to '+fmtDate(b):'All dates';}
   ['all','only','hide'].forEach(k=>{const e=document.getElementById('sdsbtn-'+k);if(e)e.classList.toggle('on',_salesDs===k);});
+  vcSalesFiltBtn();
+}
+// v15.5.0: the filter rows are closed until the Filters button is tapped; the button says how many are on.
+function vcSalesFiltBtn(){
+  const b=document.getElementById('sales-filt-btn'),box=document.getElementById('sales-filt');if(!b||!box)return;
+  const n=(_salesReligionFilter!=='All'?1:0)+(_salesDs!=='all'?1:0)+(_salesRange.from||_salesRange.to?1:0)+(currentSort==='date-desc'||currentSort==='invno-desc'?0:1); // both are newest first
+  b.textContent='Filters'+(n?' · '+n:'')+(box.hidden?' ▾':' ▴');b.setAttribute('aria-expanded',box.hidden?'false':'true');
+}
+function vcSalesFiltToggle(){const box=document.getElementById('sales-filt');if(!box)return;box.hidden=!box.hidden;vcSalesFiltBtn();}
+function vcSalesFiltReset(){
+  _salesDs='all';_salesRange={from:'',to:''};
+  toggleSalesReligionFilter('All');setSort(document.querySelector('.sort-btn[data-sort="date-desc"]'),'date-desc');
 }
 function toggleSalesReligionFilter(r){
   _salesReligionFilter=r;
@@ -7480,8 +7515,6 @@ function renderSales(){
     }
     return true;
   }catch(e){_salesBad.push(String(inv.invNo||inv.id));return false;}}));
-  const cnt=document.getElementById('sales-count');
-  if(cnt)cnt.textContent=salesFiltered.length+' invoice'+(salesFiltered.length!==1?'s':'');
   updateSelCount();
   const el=document.getElementById('sales-list');if(!el)return;
   const _badNote=()=>_salesBad.length?'<div style="background:#fde8e8;border:1px solid #e6b0aa;border-radius:10px;padding:10px 12px;font-size:13px;color:#c0392b;margin-bottom:10px;line-height:1.5;">⚠️ '+_salesBad.length+' damaged invoice row'+(_salesBad.length>1?'s':'')+' skipped: '+esc([...new Set(_salesBad)].slice(0,10).join(', '))+'. Please check '+(_salesBad.length>1?'them':'it')+' in the Invoices tab of your Google Sheet.</div>':'';
@@ -10389,6 +10422,10 @@ function renderInventory(){
 // v14.74.0: tap a product card to see its details and buttons; tap again to close.
 function vcInvToggle(n){n=parseInt(n)||0;if(!n)return;if(_invOpen.has(n))_invOpen.delete(n);else _invOpen.add(n);renderInventory();}
 function vcAgeWords(d){d=parseInt(d)||0;if(d<1)return'added today';if(d===1)return'1 day old';if(d<60)return d+' days old';const m=Math.floor(d/30);return m+' months old';}
+// v15.5.0: the Add Product form sits below the Register; the button at the top opens it.
+function vcAddProductOpen(){const c=document.getElementById('ip-card'),sa=document.getElementById('scroll-area');if(!c||!sa)return;c.open=true;
+  const h=document.querySelector('.hdr'),y=sa.scrollTop+c.getBoundingClientRect().top-(h?h.getBoundingClientRect().bottom:sa.getBoundingClientRect().top)-12;
+  sa.scrollTo({top:Math.max(0,y),behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});}
 function updateInventoryStats(){
   // v14.26.0: Active Products = count with qty>0 · Units in Stock = total in-stock pieces · Stock Value = in-stock qty×cost
   const active=inventory.filter(p=>(parseInt(p.qty)||0)>0);
@@ -22863,7 +22900,7 @@ function _paySetConfirmed(r){
 
 // ── v14.52.0 payment-received prompt ──
 let _payPulledOnce=false,_payLater=new Set(),_payPromptKey=null;
-function _payPromptClose(){const m=document.getElementById('vc-pay-rcv-modal');if(m)m.classList.remove('open');_payPromptKey=null;_celPendingAt=0;}
+function _payPromptClose(){const m=document.getElementById('vc-pay-rcv-modal');if(m)m.classList.remove('open');celCoinStop();_payPromptKey=null;_celPendingAt=0;}
 function _payPromptBlocked(){
   if(document.visibilityState==='hidden'||!vcAuthToken())return true;
   const ag=document.getElementById('auth-gate');if(ag&&ag.style.display&&ag.style.display!=='none')return true;
@@ -22889,7 +22926,7 @@ function vcPayPromptCheck(){
       +'<button class="btn btn-o" id="vc-pay-rcv-done" style="width:100%;" onclick="vcPayPromptDone()">Already sent</button>'
       +'<button class="btn btn-plain" id="vc-pay-rcv-later" style="width:100%;" onclick="vcPayPromptLater()">Later</button>';
     _vcEnsureModal('vc-pay-rcv-modal','<div class="modal" style="max-width:420px;">'
-      +'<div class="modal-title">🎉 Payment received</div>'
+      +'<div class="vc-coin" aria-hidden="true">🎉</div><div class="modal-title">Payment received</div>'
       +'<div style="font-size:32px;font-weight:700;letter-spacing:-.5px;">'+esc(_payInr(r.paid))+'</div>'
       +'<div class="list-sub" style="margin:4px 0 10px;line-height:1.5;word-break:break-all;">'+esc(_payTimeTxt((r.pays[r.pays.length-1]||{}).txnAt))+(r.utrs.length?' · Ref '+esc(r.utrs.join(', ')):'')
       +' · '+(ph?esc(vcFormatPhone(r.claim.phone,false)):'No WhatsApp number saved')+(r.claim&&_payCents(r.claim.price)!==_payCents(r.paid)?' · price '+esc(_payInr(r.claim.price)):'')+'</div>'
@@ -22898,6 +22935,7 @@ function vcPayPromptCheck(){
       +(list.length>1?'<div style="text-align:center;font-size:12px;color:#636366;margin-top:10px;">1 of '+list.length+' payments to confirm</div>':'')
       +'</div>');
     const _m=document.getElementById('vc-pay-rcv-modal');_m.style.zIndex='99995';_m.classList.add('open'); // v14.63.1: above every window
+    celCoin(_m.querySelector('.vc-coin'),_payInr(r.paid)); // v15.5.0
     vcCelebrate(k); // v14.63.0
   }catch(e){console.warn('Payment prompt:',e);}
 }
@@ -23010,7 +23048,52 @@ function vcCelebrate(key){
   list.push(k);lsSet('vc_cel_keys',list.slice(-200));
   celPlay();return true;
 }
-function celTest(){_celAudio();celConfetti();if(celSoundOn())celSound();}
+function celTest(){
+  _celAudio();
+  const m=_vcEnsureModal('vc-cel-test','<div class="modal" style="max-width:420px;"><div class="vc-coin" aria-hidden="true">🎉</div><div class="modal-title">Payment received</div>'
+    +'<div style="font-size:15px;margin-bottom:14px;">This is only a test. The amount is a sample.</div><button type="button" class="btn btn-o" id="vc-cel-test-close" style="width:100%;" onclick="celCoinStop();document.getElementById(\'vc-cel-test\').classList.remove(\'open\')">Close</button></div>');
+  m.classList.add('open');celCoin(m.querySelector('.vc-coin'),'₹2,450');celConfetti();if(celSoundOn())celSound();
+}
+// ── v15.5.0 GOLD COIN: a small 3D coin with the amount, in the Payment received popup. three.js is fetched only when one is shown.
+// box holds the 🎉 until the coin is ready, and keeps it if 3D or the file is not available. Draws for 5 s, then stops; a tap spins it again.
+let _coin=null,_coinJob=0,_coinLib=null;
+function _celThree(){
+  if(window.THREE)return Promise.resolve(window.THREE);
+  if(!_coinLib)_coinLib=new Promise((ok,no)=>{const s=document.createElement('script');s.src='assets/lib/three-0.158.0.min.js';s.onload=()=>window.THREE?ok(window.THREE):no(new Error('no THREE'));s.onerror=()=>{s.remove();no(new Error('3D file did not load'));};document.head.appendChild(s);}).catch(e=>{_coinLib=null;throw e;});
+  return _coinLib;
+}
+function celCoinStop(){_coinJob++;const c=_coin;_coin=null;if(c)c.end();}
+async function celCoin(box,label){
+  celCoinStop();if(!box)return;const job=_coinJob;
+  try{const T=await _celThree();if(job!==_coinJob||!box.isConnected)return;_coin=_celCoinMake(T,box,String(label==null?'':label));}catch(e){console.warn('Coin:',e);}
+}
+function _celCoinMake(T,box,label){
+  const W=260,H=150,cv=document.createElement('canvas'),gl=new T.WebGLRenderer({canvas:cv,alpha:true,antialias:true,preserveDrawingBuffer:true});
+  gl.setPixelRatio(Math.min(2,window.devicePixelRatio||1));gl.setSize(W,H,false);gl.toneMapping=T.ACESFilmicToneMapping;gl.toneMappingExposure=1.15;
+  const junk=[],keep=x=>{junk.push(x);return x;},scene=new T.Scene(),cam=new T.PerspectiveCamera(30,W/H,.1,50);cam.position.set(0,0,5);
+  // light panels for the gold to reflect
+  const room=new T.Scene();room.background=new T.Color('#a89070');
+  [[5,3,0,6,1,7],[2,6,-6,1,2,5],[1.5,6,6,1,3,5],[4,1.5,0,2,7,3]].forEach(p=>{const m=new T.Mesh(keep(new T.PlaneGeometry(p[0],p[1])),keep(new T.MeshBasicMaterial({color:new T.Color('#fff4e0').multiplyScalar(p[5]),side:T.DoubleSide})));m.position.set(p[2],p[3],p[4]);m.lookAt(0,0,0);room.add(m);});
+  const pm=new T.PMREMGenerator(gl);scene.environment=keep(pm.fromScene(room,.03)).texture;pm.dispose();
+  const sun=new T.DirectionalLight('#fff1dc',2);sun.position.set(-2,4,5);scene.add(sun);
+  const face=(txt,px)=>{const k=document.createElement('canvas');k.width=k.height=512;const g=k.getContext('2d');g.fillStyle='#f6c35a';g.fillRect(0,0,512,512);g.strokeStyle=g.fillStyle='#8a5208';
+    g.lineWidth=20;g.beginPath();g.arc(256,256,235,0,7);g.stroke();g.lineWidth=4;g.beginPath();g.arc(256,256,200,0,7);g.stroke();
+    g.textAlign='center';g.textBaseline='middle';g.font='700 '+px+'px Arial,sans-serif';g.fillText(txt,256,262,350);
+    const t=keep(new T.CanvasTexture(k));t.colorSpace=T.SRGBColorSpace;t.center.set(.5,.5);t.rotation=Math.PI/2;t.anisotropy=8;return keep(new T.MeshStandardMaterial({map:t,metalness:.85,roughness:.28}));};
+  const rim=keep(new T.MeshStandardMaterial({color:'#eeb040',metalness:1,roughness:.3})),small=face('₹',280);
+  const coin=(r,h,f,x,y,z)=>{const m=new T.Mesh(keep(new T.CylinderGeometry(r,r,h,64)),[rim,f,f]),g=new T.Group();m.rotation.x=Math.PI/2;g.add(m);g.position.set(x,y,z);scene.add(g);return g;};
+  const big=coin(1.1,.17,face(label.slice(0,18)||'₹',128),0,0,0);
+  const few=[[-1.72,-.72,.1],[1.72,-.8,.1],[-1.85,.68,-.3],[1.8,.62,-.2]].map((p,i)=>{const g=coin(.27,.07,small,p[0],p[1],p[2]);g.y0=p[1];g.k=i;return g;});
+  const LIFE=5,calm=matchMedia('(prefers-reduced-motion:reduce)').matches;let t=0,last=0,dead=false;
+  const pose=()=>{const e=Math.pow(1-Math.min(1,t/LIFE),3);big.rotation.set(-.08,.22-e*Math.PI*8,0);big.position.y=Math.min(1,t/.5)<1?1.9*Math.pow(1-t/.5,2):0;
+    few.forEach(g=>{const u=Math.min(1,Math.max(0,(t-.15-g.k*.08)/.6));g.position.y=g.y0+2.2*(1-u)*(1-u);g.rotation.set(.35+e*7*(g.k%2?1:-1),.4*(g.k%2?-1:1)+e*9,0);});gl.render(scene,cam);};
+  const me={running:false,set(v){me.running=false;t=v;pose();},
+    spin(){if(dead)return;t=0;if(calm){me.set(LIFE);return;}if(me.running)return;me.running=true;last=performance.now();requestAnimationFrame(step);},
+    end(){dead=true;me.running=false;junk.forEach(x=>x.dispose());gl.dispose();gl.forceContextLoss();cv.remove();box.onclick=null;}};
+  function step(now){if(!me.running)return;if(!cv.isConnected||!cv.offsetParent){celCoinStop();return;}t+=Math.min(.05,(now-last)/1000);last=now;pose();if(t>=LIFE)me.running=false;else requestAnimationFrame(step);}
+  box.textContent='';box.appendChild(cv);box.onclick=()=>me.spin();me.spin();
+  return me;
+}
 function vcPayPromptDone(){const r=_payPromptRow();if(r)_paySetConfirmed(r);_payPromptNext();}
 function vcPayPromptLater(){if(_payPromptKey)_payLater.add(_payPromptKey);_payPromptNext();}
 
