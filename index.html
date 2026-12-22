@@ -3,10 +3,18 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.12.0
+APP: Vismaad Creations v15.13.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.12.0: NEW: WEEKLY BACKUP OF THE GOOGLE SHEET. Code.gs v15 (deploys itself). Nothing to paste or set up.
+LAST_CHANGE: 23-Dec-2026 - v15.13.0: QUICK SYNC (ONLY CHANGES) AND ONE REQUEST FOR PAYMENTS. Code.gs v16 (deploys itself). Nothing to paste or set up.
+Why: every sync downloaded every row of every tab, then 12 more tabs one by one, and each open device read three whole payment tabs every 30 seconds. As bills pile up that gets slower and uses more data and battery.
+(BI1) Code.gs v16 stamps each saved row with the sheet's own time (srvUpdatedAt). After the day's first whole read, a sync asks readAll only for rows saved since the last read's sheet time less 5 minutes (qsSince / _qsSet, kept in vc_qs_cur per group: main, pay, x). Settings, PopupState and DeletedIds always come whole. The first sync of each day, a sync after Full sync, and every sync on an old Code.gs, read the whole sheet, so rows typed by hand still arrive daily.
+(BI2) On a quick read the reconciles that compare the whole sheet with this device (tracking records missing from the sheet, message log records missing) wait for the day's whole read (_qd), so nothing is uploaded again by mistake.
+(BI3) Payments every 30 s: one changes request for PayClaims, PayRecs and BankAlerts (was three whole reads). Extra tabs (Coupons, Sales Book, logs and 9 more): one request (was 12). Falls back to one read per tab if the sheet does not answer it (_vcxRead). The Sales Book with older years trimmed on this phone still reads its tabs whole (vcxPull(true,true)).
+(BI4) Safety net (_qsCheckMissed): on each whole read after quick reads, a bill or product the sheet saved inside the covered time that is newer than this device's copy means a quick read missed it; quick sync then switches itself off on this device (vc_qs_off; every sync whole) and More > Google Sheets Sync says so. Nothing is lost either way, the whole read brings it in.
+(BI5) More > Google Sheets Sync: Sync type, Last whole read, and a Full sync button (#vc-qs-full, vcQsFull).
+TESTS: test_changes_gs_v16.js (21: unit, integration, security) and test_quick_sync_v813.js (20: unit, integration in a real browser with a fake sheet, phone and computer sizes, security).
+PREV_CHANGE: 23-Dec-2026 - v15.12.0: NEW: WEEKLY BACKUP OF THE GOOGLE SHEET. Code.gs v15 (deploys itself). Nothing to paste or set up.
 Why: every bill, product and payment lives in one Google Sheet and nothing kept a copy; one wrong bulk action or sync problem could lose it.
 (BH1) Code.gs v15 copies every tab of the sheet every Sunday about 3 am (India) into a backup spreadsheet in the owner's Google Drive ("Vismaad backup dd-Mon-yyyy hh:mm"). 8 copies kept: the oldest is written over, so Drive never fills up. Each copy is checked before it counts. A failed Sunday backup emails the owner.
 (BH2) More page: new "Sheet backup" card under Google Sheets Sync (#vc-bk-card): last backup (dd-mm-yyyy), copies kept (n of 8), amber warning when none in the last 8 days, red box with the last problem, and Back up now (#vc-bk-now; a second tap within 10 minutes makes no new copy). The first signed-in device that opens More turns the Sunday timer on (backupStatus). Status asked at most every 5 minutes; the last answer is kept on the device (vc_bk_status) and shown at once. Calls time out after 150 s (window._vcBkTimeoutMs for tests). All sheet text is escaped.
