@@ -3,10 +3,18 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v14.99.0
+APP: Vismaad Creations v15.0.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 22-Dec-2026 - v14.99.0: IPHONE WIDGET: NEW "ROSE IVORY" LOOK. No Code.gs change. Upload index.html only. Paste the new script into Scriptable once (More > Tools > iPhone widget > Copy script); the key stays the same.
+LAST_CHANGE: 22-Dec-2026 - v15.0.0: INDIA POST RESULTS SHEET: TARIFF, LATEST EVENT AND MORE. No Code.gs change (new Tracking columns are added by themselves). Upload index.html only.
+Why: the sheet now has Service Type, Booking Office, Latest Event, Latest Event On, Latest Location, Tariff and Booking Ref. The app looked for the old names (Booked At, Last Event), so booking office and latest event were not read at all.
+(AV1) _vcIpCols reads the new names and the old ones. Shown under each India Post parcel on the Tracking page: latest event, place, date and time (Indian time), booking office, destination, tariff, booking ref. Saved to the Tracking tab, so phones get them.
+(AV2) TARIFF (GST included, owner checked) always replaces "Actual shipping cost" on the bill. Two parcels are added; a parcel on two active bills is split; a bill with a parcel that has no tariff, or that went by another courier, is left alone. The green box lists each bill changed with old and new amount.
+(AV3) A delivered parcel now gets India Post's delivery date (Latest Event On) instead of the import date, so "delivered N days early" in the message is right.
+(AV4) Amber "No tariff in sheet" / "No latest event" on the parcel, counted in the green box.
+(AV5) "Download all": every India Post number on active bills, 1,000 per file. The 20-minimum file is unchanged.
+TESTS: test_ip_sheet_v799.js (10: unit, integration in a real browser with a fake sheet, phone and computer sizes, security). Earlier suites still pass.
+PREV_CHANGE: 22-Dec-2026 - v14.99.0: IPHONE WIDGET: NEW "ROSE IVORY" LOOK. No Code.gs change. Upload index.html only. Paste the new script into Scriptable once (More > Tools > iPhone widget > Copy script); the key stays the same.
 Why: the owner wanted more grace in the widget and picked "Rose ivory" from three drawn looks (Phulkari, Midnight silk, Rose ivory).
 (AU1) WG_SCRIPT_SRC: white (dark mode #1F1B1D), ink #2A2024, one rose-gold accent #B76E79 (dark #E3A1AB); Didot amounts (paise smaller), Avenir Next labels in small capitals; logo kept. Small: TODAY, whole rupees, trend, "bill" and "send" pills. Medium: month ring (this month so far against the same days of last month, ₹48k and DEC · ↑12% inside), TODAY · n BILLS, amount, trend, pills to bill / at bank / to send / post. Large: name and time, amount, trend, "<Month> so far ₹x", ring, 7 rose capsule bars, NEEDS YOU list with icon, label, detail and Didot count, fine lines between rows. Lock Screen unchanged except ↑.
 (AU2) Trend reads "↑ x% on yesterday"; below yesterday "Yesterday ₹x"; none "No sales yesterday". 0 = green ✓, more = rose. Pills and rows still open #pay, #send, #ip.
@@ -5425,6 +5433,8 @@ async function syncAll(manual){
           destination:r.destination||'',status:r.status||'',lastEvent:r.lastEvent||'',
           lastEventDetail:r.lastEventDetail||'',lastEventTime:r.lastEventTime||'',
           lastEventLocation:r.lastEventLocation||'',
+          tariff:_vcIpTariff(r.tariff)||'',bookingRef:r.bookingRef?String(r.bookingRef):'', // v15.0.0
+          noTariff:_pBool(r.noTariff)?1:'',noEvent:_pBool(r.noEvent)?1:'',
           deliveredOn:r.deliveredOn||null,
           source:r.source||'',
           // v14.39.1: a row with no timestamp used to be stamped NOW here, so it beat every real update
@@ -14524,18 +14534,43 @@ function exportTrackingTemplate(){
   ensureXLSX(function(){
     if(!vcIpPending().length){toast('✅ All India Post parcels are delivered — nothing to check');return;}
     const nos=vcIpExportList(); // v14.87.0: at least 20 numbers
-    const rows=nos.map(function(t){return[t];});
-    const wb=XLSX.utils.book_new();
-    const ws=XLSX.utils.aoa_to_sheet([['Article Numbers']].concat(rows));
-    ws['!cols']=[{wch:22}];
-    XLSX.utils.book_append_sheet(wb,ws,'Sheet1');
-    const d=new Date();
-    const dStr=String(d.getDate()).padStart(2,'0')+'-'+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()]+'-'+d.getFullYear();
-    lsSet('vc_ip_export_at',Date.now());
-    const _ipd=document.getElementById('ipt-done');if(_ipd)_ipd.remove(); // v14.88.0: a new round starts
-    vcSaveXlsx(wb,'Vismaad_Tracking_'+dStr+'.xlsx');
-    const st=document.getElementById('ipt-next-step');if(st)st.style.display='block';
+    _vcIpSaveNos(nos,'');
+    _vcIpExported();
     toast('✅ '+nos.length+' tracking number'+(nos.length>1?'s':'')+' downloaded');
+  });
+}
+function _vcIpSaveNos(nos,suffix){
+  const wb=XLSX.utils.book_new();
+  const ws=XLSX.utils.aoa_to_sheet([['Article Numbers']].concat(nos.map(function(t){return[t];})));
+  ws['!cols']=[{wch:22}];
+  XLSX.utils.book_append_sheet(wb,ws,'Sheet1');
+  const d=new Date();
+  const dStr=String(d.getDate()).padStart(2,'0')+'-'+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()]+'-'+d.getFullYear();
+  vcSaveXlsx(wb,'Vismaad_Tracking_'+dStr+suffix+'.xlsx');
+}
+function _vcIpExported(){
+  lsSet('vc_ip_export_at',Date.now());
+  const done=document.getElementById('ipt-done');if(done)done.remove(); // v14.88.0: a new round starts
+  const st=document.getElementById('ipt-next-step');if(st)st.style.display='block';
+}
+// v15.0.0: every India Post number on active bills, delivered ones too (fills tariff and details on
+// older bills). Newest bill first, each number once, 1,000 per file (the size that always worked).
+const IP_ALL_PER_FILE=1000;
+function vcIpAll(){
+  const seen=new Set();
+  [...invoices]
+    .sort((a,b)=>(b.invDate||'')>(a.invDate||'')?1:(b.invDate||'')<(a.invDate||'')?-1:0)
+    .forEach(inv=>{if((inv.invoiceStatus||'Active')==='Active')_vcIpNosOf(inv).forEach(t=>{if(IP_NO_RE.test(t))seen.add(t);});});
+  return [...seen];
+}
+function vcIpExportAll(){
+  ensureXLSX(function(){
+    const nos=vcIpAll();
+    if(!nos.length){toast('⚠️ No India Post tracking numbers found');return;}
+    const files=Math.ceil(nos.length/IP_ALL_PER_FILE);
+    for(let i=0;i<files;i++)_vcIpSaveNos(nos.slice(i*IP_ALL_PER_FILE,(i+1)*IP_ALL_PER_FILE),'_all'+(files>1?'_part'+(i+1):''));
+    _vcIpExported();
+    toast('✅ All '+nos.length+' India Post numbers downloaded'+(files>1?' in '+files+' files. Upload them one at a time.':''),6000);
   });
 }
 // One tap: open India Post's bulk tracking page (must happen inside the tap, or the browser blocks it), then download the file
@@ -14684,7 +14719,8 @@ function vcIpImportFile(file,opt){
           if(opt.auto&&!_vcIpIsResults(XLSX.utils.sheet_to_json(ws,{header:1,defval:''}).slice(0,1))){resolve('notresults');return;}
           const rows=XLSX.utils.sheet_to_json(ws,{defval:''});
           const res=_vcIpApplyRows(rows)||{updated:0,newDel:0};
-          lsSet('vc_ip_last_import',{at:new Date().toISOString(),file:String(file.name||'').slice(0,120),n:res.updated,newDel:res.newDel}); // v14.88.0
+          lsSet('vc_ip_last_import',{at:new Date().toISOString(),file:String(file.name||'').slice(0,120),n:res.updated,newDel:res.newDel,
+            noTariff:res.noTariff||0,noEvent:res.noEvent||0,shipN:(res.ship||[]).length,ship:(res.ship||[]).slice(0,300)}); // v14.88.0
           _vcIpRefreshCard();
           try{vcIpDashNote();}catch(e){}
           resolve('ok');
@@ -14711,45 +14747,139 @@ function _vcIpDrop(ev){
   if(!/\.xlsx?$/i.test(f.name||'')){toast('⚠️ Drop the .xlsx results file from India Post');return;}
   vcIpImportFile(f,{auto:false});
 }
+// ── v15.0.0: more of India Post's results sheet ──
+function _vcIpNosOf(inv){return [...new Set(String(inv&&inv.tracking||'').split(',').map(t=>t.trim().toUpperCase()).filter(Boolean))];}
+// Which column holds what. Exact names of the current sheet first, then the older sheet's names.
+function _vcIpCols(keys){
+  const find=(...names)=>{
+    for(const n of names){const k=keys.find(k=>k.trim().toLowerCase()===n);if(k!==undefined)return k;}
+    return '';
+  };
+  const has=w=>keys.find(k=>k.toLowerCase().includes(w))||'';
+  return{
+    article:find('article number')||has('article number')||has('article')||keys[0]||'',
+    type:find('service type','article type'),
+    at:find('booking office','booked at'),
+    on:find('booked on')||has('booked on'),
+    ref:find('booking ref','booking reference'),
+    dest:find('destination')||has('destination'),
+    status:find('status')||has('status'),
+    event:find('latest event','last event')||has('last event'),
+    eventOn:find('latest event on','last event on'),
+    loc:find('latest location','last location'),
+    tariff:find('tariff')||has('tariff')
+  };
+}
+// "₹1,107.44" -> 1107.44. Blank, N/A, zero or anything that is not a plain amount -> null (missing).
+function _vcIpTariff(v){
+  const m=String(v==null?'':v).trim().match(/^(?:₹|rs\.?|inr)?\s*(\d[\d,]*(?:\.\d+)?)$/i);
+  const n=m?parseFloat(m[1].replace(/,/g,'')):0;
+  return n>0&&n<=50000?Math.round(n*100)/100:null;
+}
+// India Post writes "20/12/2026 06:30:54" (day first, Indian time). Kept as an ISO time, which Google
+// Sheets leaves alone; "02/12/2026" as typed would come back as 12 February.
+function _vcIpEventIso(v){
+  const m=String(v==null?'':v).trim().match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})(?:[ T,]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+  if(!m||+m[3]<=2001||+m[2]<1||+m[2]>12||+m[1]<1||+m[1]>31)return '';
+  const p=x=>String(x||0).padStart(2,'0');
+  const d=new Date(m[3]+'-'+p(m[2])+'-'+p(m[1])+'T'+p(m[4])+':'+p(m[5])+':'+p(m[6])+'+05:30');
+  return isNaN(d.getTime())?'':d.toISOString();
+}
+// ISO time -> {date:'yyyy-mm-dd', text:'20-12-2026, 6:30 am'} in Indian time, on any device
+function _vcIpIst(isoStr){
+  const t=Date.parse(isoStr||'');if(isNaN(t))return null;
+  const d=new Date(t+330*60000).toISOString(),h=+d.slice(11,13);
+  return{date:d.slice(0,10),text:d.slice(8,10)+'-'+d.slice(5,7)+'-'+d.slice(0,4)+', '+((h%12)||12)+':'+d.slice(14,16)+' '+(h<12?'am':'pm')};
+}
+// India Post's tariff (GST included) is what was paid, so it replaces "Actual shipping cost" on the bill.
+// Two parcels are added; one parcel shared by two active bills is split between them. A bill is left
+// alone when any of its parcels has no tariff yet or went by another courier.
+function _vcIpApplyShipping(arts){
+  const isVoid=i=>(i.invoiceStatus||'Active')!=='Active';
+  const share=new Map(),changes=[];
+  invoices.forEach(i=>{if(!isVoid(i))_vcIpNosOf(i).forEach(t=>share.set(t,(share.get(t)||0)+1));});
+  invoices.forEach(inv=>{
+    const nos=_vcIpNosOf(inv);
+    if(!nos.some(t=>arts.has(t)))return;
+    if(isVoid(inv)&&nos.some(t=>share.get(t)))return; // the parcel now belongs to the active bill
+    let sum=0;
+    for(const t of nos){
+      const td=IP_NO_RE.test(t)?tdGet(t):null,p=td?_vcIpTariff(td.tariff):null;
+      if(!p)return;
+      sum+=p/(share.get(t)||1);
+    }
+    sum=Math.round(sum*100)/100;
+    const old=parseFloat(inv.shippingCost)||0;
+    if(Math.abs(old-sum)<0.005)return;
+    inv.shippingCost=sum;delete inv.html;
+    inv.invUpdatedAt=new Date().toISOString();
+    changes.push({inv,old,now:sum});
+  });
+  return changes;
+}
+// Extra lines for an India Post parcel on the Tracking page
+function _vcIpDetail(td){
+  if(!td||td.source==='track123')return '';
+  const ok=v=>!_isNoDataValue(v),bits=[],t=_vcIpIst(td.lastEventTime),p=_vcIpTariff(td.tariff);
+  const chip=x=>'<span style="display:inline-block;background:#fff3cd;color:#7a5200;border:1px solid #f0c36d;border-radius:6px;padding:1px 7px;font-size:11px;font-weight:600;margin:3px 5px 0 0;">⚠️ '+x+'</span>';
+  let h='';
+  if(ok(td.lastEvent))h+='<div><span style="font-weight:600;">'+esc(td.lastEvent)+'</span>'
+    +(ok(td.lastEventLocation)?' <span style="color:#666;">📍 '+esc(td.lastEventLocation)+'</span>':'')
+    +(t?'<br/><span style="color:#777;font-size:11px;">'+esc(t.text)+'</span>':'')+'</div>';
+  if(ok(td.bookedAt))bits.push('Booked at '+esc(td.bookedAt));
+  if(ok(td.destination))bits.push('To '+esc(td.destination));
+  if(p)bits.push('Tariff ₹'+p.toFixed(2));
+  if(ok(td.bookingRef))bits.push(esc(td.bookingRef));
+  if(bits.length)h+='<div style="color:#777;font-size:11px;">'+bits.join(' · ')+'</div>';
+  if(!p&&td.noTariff)h+=chip('No tariff in sheet');
+  if(td.noEvent&&!ok(td.lastEvent))h+=chip('No latest event');
+  return h?'<div style="font-size:12px;color:#555;margin-top:5px;line-height:1.5;overflow-wrap:anywhere;">'+h+'</div>':'';
+}
 function _vcIpApplyRows(rows){
     let _ipNewDel=0; // v14.88.0
     if(!rows.length){toast('⚠️ No rows found in file');return;}
     // Find column keys (case-insensitive)
-    const keys=Object.keys(rows[0]).map(function(k){return k.trim();});
-    const findCol=function(search){return keys.find(function(k){return k.toLowerCase().includes(search.toLowerCase());})||'';};
-    const colArticle=findCol('Article Number')||findCol('article')||keys[0]||'';
-    const colType=findCol('Article Type');
-    const colAt=findCol('Booked At');
-    const colOn=findCol('Booked On');
-    const colDest=findCol('Destination');
-    const colStatus=findCol('Status');
-    const colEvent=findCol('Last Event');
-
+    const C=_vcIpCols(Object.keys(rows[0]));
+    const cell=function(row,c){const v=c?row[c]:'';return _isNoDataValue(v)?'':String(v).trim().slice(0,200);};
+    const shipArts=new Set();let noTariff=0,noEvent=0; // v15.0.0
     let updated=0,skipped=0,keptDelivered=0,noData=0;
     const changedArts=[]; // v14.39.1: only rows that actually changed are uploaded
     rows.forEach(function(row){
-      const art=(row[colArticle]||'').toString().trim().toUpperCase();
+      const art=(row[C.article]||'').toString().trim().toUpperCase();
       if(!art){skipped++;return;}
-      const statusVal=String(colStatus?row[colStatus]||'':'').trim();
+      const statusVal=String(C.status?row[C.status]||'':'').trim();
       // v14.39.1: India Post answers "N/A" for articles it no longer holds data on. Those rows used
       // to overwrite whatever we had (82 parcels became "In Transit" on 3 Oct). Ignored now.
       if(_isNoDataValue(statusVal)){noData++;return;}
-      // Stamp deliveredOn: use today's import date if status is Delivered and no prior deliveredOn
       const existing=tdGet(art);
+      const tariff=_vcIpTariff(C.tariff?row[C.tariff]:'')||(existing&&_vcIpTariff(existing.tariff))||'';
+      if(tariff)shipArts.add(art);else if(C.tariff)noTariff++;
+      const ref=cell(row,C.ref),event=cell(row,C.event);
       // v14.39.1: Delivered is final — a later file saying otherwise never downgrades it
-      if(existing&&_isDeliveredStatus(existing.status)&&!_isDeliveredStatus(statusVal)){keptDelivered++;return;}
+      if(existing&&_isDeliveredStatus(existing.status)&&!_isDeliveredStatus(statusVal)){
+        keptDelivered++;
+        if(tariff&&tariff!==_vcIpTariff(existing.tariff)){existing.tariff=tariff;existing.noTariff='';existing.updatedAt=new Date().toISOString();changedArts.push(art);}
+        return;
+      }
+      if(C.event&&!event)noEvent++;
       const wasDelivered=existing&&/^delivered$/i.test(existing.status||'');
       const isNowDelivered=/^delivered$/i.test(statusVal);
-      const deliveredOn=(isNowDelivered&&existing&&existing.deliveredOn)?existing.deliveredOn
-        :(isNowDelivered&&!wasDelivered)?new Date().toISOString().substring(0,10):null;
+      // v15.0.0: India Post's own delivery date when the sheet has it; else as before, the import date
+      const eventIso=_vcIpEventIso(C.eventOn?row[C.eventOn]:''),eventIst=_vcIpIst(eventIso);
+      const deliveredOn=!isNowDelivered?null:(eventIst&&/deliver/i.test(event))?eventIst.date
+        :(existing&&existing.deliveredOn)||(!wasDelivered?new Date().toISOString().substring(0,10):null);
       if(isNowDelivered&&!wasDelivered)_ipNewDel++;
       trackingData[art]={
-        articleType:colType?row[colType]||'':'',
-        bookedAt:colAt?row[colAt]||'':'',
-        bookedOn:colOn?(vcBookedIso(row[colOn])||String(row[colOn]||'')):'', // v14.73.0: saved as yyyy-mm-dd
-        destination:colDest?row[colDest]||'':'',
+        articleType:cell(row,C.type),
+        bookedAt:cell(row,C.at),
+        bookedOn:C.on?(vcBookedIso(row[C.on])||String(row[C.on]||'')):'', // v14.73.0: saved as yyyy-mm-dd
+        destination:cell(row,C.dest),
         status:statusVal,
-        lastEvent:colEvent?row[colEvent]||'':'',
+        lastEvent:event,
+        lastEventTime:eventIso,
+        lastEventLocation:cell(row,C.loc),
+        bookingRef:ref?'Ref '+ref:(existing&&existing.bookingRef)||'', // "Ref " keeps the sheet from turning a long number into 1.6E+15
+        tariff,noTariff:C.tariff&&!tariff?1:'',noEvent:C.event&&!event?1:'',
         deliveredOn:deliveredOn||(existing&&existing.deliveredOn)||null,
         updatedAt:new Date().toISOString()
       };
@@ -14782,13 +14912,16 @@ function _vcIpApplyRows(rows){
         }
       }
     });
-    if(dispUpdated>0){save();}
+    const shipChanges=_vcIpApplyShipping(shipArts); // v15.0.0
+    if(dispUpdated>0||shipChanges.length){save();}
     saveTracking();
     // v14.39.1: upload through the confirmed pool (3 at a time) instead of the slow one-by-one batch.
     // Anything not confirmed is picked up by the tracking reconcile on the next sync.
-    const trackRecords=[...new Set(changedArts)].filter(art=>tdGet(art)).map(art=>[SHEETS.tracking,{id:art,...tdGet(art)}]);
+    const trackRecords=[...new Set(changedArts)].filter(art=>tdGet(art)).map(art=>[SHEETS.tracking,{id:art,...tdGet(art)}])
+      .concat(shipChanges.map(c=>[SHEETS.invoices,flattenInvoice(c.inv)]));
     renderTrackingPage();
     renderSales(); // refresh badges
+    if(shipChanges.length)try{renderDashboard();}catch(e){}
     // Check for newly-delivered items and show review popup if any
     setTimeout(()=>checkReviewPopup(),800);
     const _notes=[];
@@ -14797,9 +14930,19 @@ function _vcIpApplyRows(rows){
     if(skipped)_notes.push(skipped+' skipped');
     toast('✅ '+updated+' tracking records imported'+(_notes.length?' ('+_notes.join(', ')+')':'')+(trackRecords.length?' — uploading…':''),6000);
     if(trackRecords.length)_uploadTrackingRecords(trackRecords);
-    return{updated,newDel:_ipNewDel};
+    return{updated,newDel:_ipNewDel,noTariff,noEvent,ship:shipChanges.map(c=>[String(c.inv.invNo||''),c.old,c.now])};
 }
 
+// v15.0.0: rest of the green box: shipping costs changed (with old and new amounts), values the sheet did not have
+function _vcIpDoneExtra(li){
+  const n=+li.shipN||0,a=+li.noTariff||0,b=+li.noEvent||0,f=v=>'₹'+(+v||0).toFixed(2),list=Array.isArray(li.ship)?li.ship:[];
+  let h='';
+  if(n)h+='<details style="margin-top:4px;"><summary style="cursor:pointer;">🚚 '+n+' shipping cost'+(n===1?'':'s')+' updated from India Post (see which)</summary><div style="max-height:180px;overflow:auto;margin-top:4px;">'
+    +list.map(c=>esc(c[0])+': '+f(c[1])+' → <strong>'+f(c[2])+'</strong>').join('<br/>')+(n>list.length?'<br/>and '+(n-list.length)+' more':'')+'</div></details>';
+  const miss=[a?a+' with no tariff':'',b?b+' with no latest event':''].filter(Boolean);
+  if(miss.length)h+='<div style="margin-top:4px;color:#7a5200;font-weight:600;">⚠️ '+miss.join(', ')+' (marked in amber below)</div>';
+  return h;
+}
 // Build the tracking sub-page HTML (static shell — table rendered by renderTrackingPage)
 function buildTrackingPage(){
   const total=Object.keys(trackingData).length;
@@ -14827,7 +14970,7 @@ function buildTrackingPage(){
     <button class="btn btn-p" id="ipt-update-btn" style="width:100%;margin-bottom:8px;" onclick="vcIpUpdate()">🔄 Update India Post tracking${ipPend?' ('+ipPend+')':''}</button>
     ${(()=>{const li=lsGet('vc_ip_last_import',null);const ex=+lsGet('vc_ip_export_at',0)||0;
       if(!li||!li.at||new Date(li.at).getTime()<ex)return '';
-      return '<div id="ipt-done" style="background:#e8f5e9;border:1px solid #81c784;border-radius:8px;padding:9px 11px;font-size:12.5px;color:#1b5e20;line-height:1.55;margin-bottom:8px;">✅ Imported at <strong>'+esc(_vcIpTime(li.at))+'</strong>'+(_vcIpDaysAgo(li.at)?' ('+esc(_vcIpAgoText(li.at))+')':'')+' from <strong>'+esc(li.file||'file')+'</strong>: '+(+li.n||0)+' record'+((+li.n||0)===1?'':'s')+', '+(+li.newDel||0)+' newly delivered</div>';})()}
+      return '<div id="ipt-done" style="background:#e8f5e9;border:1px solid #81c784;border-radius:8px;padding:9px 11px;font-size:12.5px;color:#1b5e20;line-height:1.55;margin-bottom:8px;">✅ Imported at <strong>'+esc(_vcIpTime(li.at))+'</strong>'+(_vcIpDaysAgo(li.at)?' ('+esc(_vcIpAgoText(li.at))+')':'')+' from <strong>'+esc(li.file||'file')+'</strong>: '+(+li.n||0)+' record'+((+li.n||0)===1?'':'s')+', '+(+li.newDel||0)+' newly delivered'+_vcIpDoneExtra(li)+'</div>';})()}
     <div id="ipt-next-step" style="display:none;background:#eaf3ff;border:1px solid #9cc7ff;border-radius:8px;padding:9px 11px;font-size:12.5px;color:#0b4a8b;line-height:1.55;margin-bottom:8px;">
       <strong>Next:</strong> on India Post's page, upload the file just downloaded, tap Track, then download the results.<br/>
       Come back here: ${vcIpFolderSupported()?'the results import by themselves if the Downloads folder is connected. Or ':''}tap <strong>Import results</strong>${vcIpFolderSupported()?' or drag the file onto this card':''}.
@@ -14835,6 +14978,7 @@ function buildTrackingPage(){
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
       <button class="btn btn-g" style="flex:1;min-width:140px;" onclick="document.getElementById('tracking-import').click()">📤 Import results</button>
       <button class="btn btn-o" style="flex:1;min-width:140px;" onclick="exportTrackingTemplate()">⬇️ Download file only</button>
+      <button class="btn btn-o" id="ipt-all-btn" style="flex:1;min-width:140px;" onclick="vcIpExportAll()">⬇️ Download all (${vcIpAll().length})</button>
     </div>
     <input type="file" id="tracking-import" accept=".xlsx,.xls" style="display:none;" onchange="handleTrackingImport(event)"/>
     <div id="ipt-folder" style="margin-bottom:8px;"></div>
@@ -15048,7 +15192,7 @@ function renderTrackingPage(){
           +(td.lastEventLocation?' <span style="color:#888;">📍 '+esc2(td.lastEventLocation)+'</span>':'')
           +(td.lastEventTime?'<br/><span style="color:#aaa;font-size:11px;">'+esc2(fmtDateTxt(td.lastEventTime))+'</span>':'')
           +'</div>'
-          :td&&td.lastEvent&&td.lastEvent.trim().toLowerCase()!=='n/a'?'<div style="font-size:12px;color:#555;margin-top:4px;font-style:italic;">'+esc2(td.lastEvent)+'</div>':''}
+          :_vcIpDetail(td)}
       </div>`;
     }).join('');
     _renderTrackingFilterBar(area,allAnnotated,filtered);
@@ -15108,7 +15252,7 @@ function renderTrackingPage(){
             ?('<span style="font-weight:600;">'+(td.lastEventDetail?esc2(td.lastEventDetail):(td.lastEvent?esc2(td.lastEvent):''))+'</span>'
               +(td.lastEventLocation?'<br/><span style="color:#888;">📍 '+esc2(td.lastEventLocation)+'</span>':'')
               +(td.lastEventTime?'<br/><span style="color:#aaa;font-size:10px;">'+esc2(fmtDateTxt(td.lastEventTime))+'</span>':''))
-            :(td.lastEvent&&td.lastEvent.trim().toLowerCase()!=='n/a'?esc2(td.lastEvent):'')
+            :_vcIpDetail(td)
         }</td>
       </tr>`;
     }).join('');
@@ -15268,7 +15412,7 @@ function renderTrackingResults(){
           ${td&&td.bookedOn&&parseBookedOn(td.bookedOn)?'<span>Booked: '+esc2(fmtDateTxt(td.bookedOn))+'</span>':''}
           ${locLine?'<span>📍 '+esc2(locLine)+'</span>':''}
         </div>
-        ${td&&td.source==='track123'&&(td.lastEventDetail||td.lastEvent)?'<div style="font-size:12px;color:#555;margin-top:5px;line-height:1.5;">'+(td.lastEventDetail?'<span style="font-weight:600;">'+esc2(td.lastEventDetail)+'</span>':'')+(td.lastEventLocation?' <span style="color:#888;">📍 '+esc2(td.lastEventLocation)+'</span>':'')+(td.lastEventTime?'<br/><span style="color:#aaa;font-size:11px;">'+esc2(fmtDateTxt(td.lastEventTime))+'</span>':'')+'</div>':td&&td.lastEvent&&td.lastEvent.trim().toLowerCase()!=='n/a'?'<div style="font-size:12px;color:#555;margin-top:4px;font-style:italic;">'+esc2(td.lastEvent)+'</div>':''}
+        ${td&&td.source==='track123'&&(td.lastEventDetail||td.lastEvent)?'<div style="font-size:12px;color:#555;margin-top:5px;line-height:1.5;">'+(td.lastEventDetail?'<span style="font-weight:600;">'+esc2(td.lastEventDetail)+'</span>':'')+(td.lastEventLocation?' <span style="color:#888;">📍 '+esc2(td.lastEventLocation)+'</span>':'')+(td.lastEventTime?'<br/><span style="color:#aaa;font-size:11px;">'+esc2(fmtDateTxt(td.lastEventTime))+'</span>':'')+'</div>':_vcIpDetail(td)}
       </div>`;
     }).join('');
     ra.innerHTML=statsHtml+cards+'<div style="font-size:11px;color:#aaa;text-align:center;margin-top:8px;padding-bottom:8px;">⚠️ Overdue = &gt;6 days since booked, not yet delivered</div>';
@@ -15290,7 +15434,7 @@ function renderTrackingResults(){
       if(isNoTracking)return`<tr style="${rowBg}"><td style="font-weight:600;color:var(--brown);">${i+1}</td><td>${esc2(inv.invNo)}${_tkDSBadge2}</td><td style="font-size:12px;">${esc2(inv.custName)}</td><td style="font-size:11px;color:#666;">${locCell}</td><td style="font-size:11px;color:#aaa;font-style:italic;">—</td><td>${fmtDate(inv.invDate)}</td><td colspan="3"><span class="badge b-yellow">📭 No Tracking</span></td></tr>`;
       if(!td)return`<tr><td style="font-weight:600;color:var(--brown);">${i+1}</td><td>${esc2(inv.invNo)}${pkgLabel}${courierBadge}${_tkDSBadge2}</td><td style="font-size:12px;">${esc2(inv.custName)}</td><td style="font-size:11px;color:#666;">${locCell}</td><td style="font-size:11px;font-family:monospace;">${esc2(trackDisplay)}</td><td>${fmtDate(inv.invDate)}</td><td colspan="3"><span class="badge b-yellow">⏳ Awaiting Update</span></td></tr>`;
       const stBadge=isDelivered?'<span class="badge b-green">Delivered</span>':isOD?'<span class="badge b-red">⚠️ Overdue</span>':'<span class="badge b-blue">'+esc(td.status||'In Transit')+'</span>';
-      return`<tr style="${rowBg}"><td style="font-weight:600;color:var(--brown);">${i+1}</td><td>${esc2(inv.invNo)}${pkgLabel}${courierBadge}${_tkDSBadge2}</td><td style="font-size:12px;">${esc2(inv.custName)}</td><td style="font-size:11px;color:#666;">${locCell}</td><td style="font-size:11px;font-family:monospace;">${esc2(trackDisplay)}</td><td>${fmtDate(inv.invDate)}</td><td>${parseBookedOn(td.bookedOn||'')?esc2(fmtDateTxt(td.bookedOn)):'—'}</td><td>${stBadge}</td><td style="font-size:11px;color:#555;max-width:180px;word-break:break-word;">${td.source==='track123'&&(td.lastEventDetail||td.lastEvent)?('<span style="font-weight:600;">'+(td.lastEventDetail?esc2(td.lastEventDetail):(td.lastEvent?esc2(td.lastEvent):''))+'</span>'+(td.lastEventLocation?'<br/><span style="color:#888;">📍 '+esc2(td.lastEventLocation)+'</span>':'')+(td.lastEventTime?'<br/><span style="color:#aaa;font-size:10px;">'+esc2(fmtDateTxt(td.lastEventTime))+'</span>':'')):((td.lastEvent&&td.lastEvent.trim().toLowerCase()!=='n/a')?esc2(td.lastEvent):'')}</td></tr>`;
+      return`<tr style="${rowBg}"><td style="font-weight:600;color:var(--brown);">${i+1}</td><td>${esc2(inv.invNo)}${pkgLabel}${courierBadge}${_tkDSBadge2}</td><td style="font-size:12px;">${esc2(inv.custName)}</td><td style="font-size:11px;color:#666;">${locCell}</td><td style="font-size:11px;font-family:monospace;">${esc2(trackDisplay)}</td><td>${fmtDate(inv.invDate)}</td><td>${parseBookedOn(td.bookedOn||'')?esc2(fmtDateTxt(td.bookedOn)):'—'}</td><td>${stBadge}</td><td style="font-size:11px;color:#555;max-width:180px;word-break:break-word;">${td.source==='track123'&&(td.lastEventDetail||td.lastEvent)?('<span style="font-weight:600;">'+(td.lastEventDetail?esc2(td.lastEventDetail):(td.lastEvent?esc2(td.lastEvent):''))+'</span>'+(td.lastEventLocation?'<br/><span style="color:#888;">📍 '+esc2(td.lastEventLocation)+'</span>':'')+(td.lastEventTime?'<br/><span style="color:#aaa;font-size:10px;">'+esc2(fmtDateTxt(td.lastEventTime))+'</span>':'')):_vcIpDetail(td)}</td></tr>`;
     }).join('');
     ra.innerHTML=statsHtml+`<div class="card" style="padding:0;overflow:hidden;"><div class="tbl-wrap flush"><table style="min-width:700px;"><thead><tr><th>#</th><th>Invoice</th><th>Customer</th><th>Location</th><th>Tracking No.</th><th>Inv. Date</th><th>Booked On</th><th>Status</th><th>Last Event</th></tr></thead><tbody>${rows}</tbody></table></div></div><div style="font-size:11px;color:#aaa;text-align:center;margin-top:8px;padding-bottom:8px;">⚠️ Flagged overdue = &gt;6 days since Booked On date and not yet delivered</div>`;
   }
