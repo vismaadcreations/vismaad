@@ -1,4 +1,6 @@
 // Vismaad Creations — Google Apps Script Backend (CORS-safe version)
+// v14.1 - CLEAN-UP (for app v15.10.0). The clearSheet action (empty a whole tab) is gone; nothing used it.
+//      SETUP: none. Merging to main deploys it.
 // v14 - WIDGET "INDIA POST UPDATED" (for app v15.8.0). ipUpdated is now a day (its start in India). While any undelivered
 //      parcel was left out of the newest update it is the oldest such parcel's day, or blank if none was ever tracked,
 //      so the widget no longer says "updated today" then. SETUP: none. Merging to main deploys it.

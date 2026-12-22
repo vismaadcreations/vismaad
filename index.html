@@ -3,10 +3,17 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.9.0
+APP: Vismaad Creations v15.10.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.9.0: ELEGANT LETTERS AND SUIT PHOTOS. No Code.gs change. Upload index.html only.
+LAST_CHANGE: 23-Dec-2026 - v15.10.0: FASTER SALES, OUTREACH AND SYNC; UNUSED CODE REMOVED. Code.gs v14.1 (deploys itself). No need to paste the widget script again.
+Why: an audit found the unused code was not what made the app slow; two things in daily use were. The owner approved the speed fixes and the clean-up.
+(BF1) phoneKey remembers each number (_phKeyMem, at most 5,000). After every sync the same numbers were worked out again for every message log row.
+(BF2) Sales: with more than 30 bills, those off the screen are not drawn until scrolled to (#sales-list.many, content-visibility). Heights are kept between draws so a sync does not move the page.
+(BF3) The version is read from this note directly (_VC_SPEC), not by turning the whole page into text twice at each start.
+(BF4) Removed: 25 unused functions, 2 replaced menus, the hidden Business Settings card on the bill page (Settings under More is the one in use), the always-hidden Credit Notes box on Sales (credit notes stay, shown inside each bill), the v14.10 flag, print.pdf. Code.gs: clearSheet.
+TESTS: test_speed_v810.js.
+PREV_CHANGE: 23-Dec-2026 - v15.9.0: ELEGANT LETTERS AND SUIT PHOTOS. No Code.gs change. Upload index.html only.
 Why: the owner asked for a more premium look and picked these two from before-and-after pictures. The blue stays (maroon and ivory was turned down).
 (BE1) Page titles, card titles, popup titles and the main amounts (Home and Inventory boxes, Sales, Pending Orders, stock prices) use Playfair Display, the lettering of the name at the top (--serif), with level numbers. Same sizes and heights. Printed pages are unchanged.
 (BE2) Inventory list: each product shows a small photo (vcInvThumb): the first colour in stock that has one, else any colour. Small photo files only, fetched as they near the screen. No photo, or one that will not load, shows a camera icon.
@@ -1323,7 +1330,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 .sc-nm,.sc-sh,.sc-act{grid-column:1/-1;min-width:0;}
 .sc-nm{margin-top:5px;font-size:12px;color:#636366;overflow-wrap:anywhere;}
 .sc-nm .n{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:14px;font-weight:500;color:var(--label);margin-bottom:2px;}
-#sales-list>.card{content-visibility:auto;contain-intrinsic-size:auto 230px;} /* bills off the screen are not drawn until scrolled to */
+#sales-list.many>.card{content-visibility:auto;contain-intrinsic-size:auto 230px;} /* bills off the screen are not drawn until scrolled to */
 .vsh{display:block;width:100%;min-height:44px;box-sizing:border-box;text-align:left;font:400 12px/1.45 var(--font);border:0;border-radius:10px;background:#f3f5f9;padding:8px 10px;margin-top:8px;color:#3a3a3c;cursor:pointer;overflow-wrap:anywhere;}
 .vsh:focus-visible,#sales-chips button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
 .vsh b,.vjr b{font-weight:600;color:var(--label);}
@@ -7673,7 +7680,7 @@ function renderSales(){
   if(!salesFiltered.length){el.innerHTML=_badNote()+_noDateNote()+'<div style="color:#636366;text-align:center;padding:30px;">No invoices found</div>';updateSelCount();return;}
   // The phone draws only the bills on screen (content-visibility in the style). Each bill's height is kept
   // from the last draw, so a sync redraw does not move the page under the reader's thumb.
-  const _salesH={};
+  const _salesH=Object.create(null);
   const _c0=el.querySelector(':scope>.card[data-sid]');
   if(_c0&&_c0.offsetHeight){
     const cs=getComputedStyle(_c0),edge=['paddingTop','paddingBottom','borderTopWidth','borderBottomWidth'].reduce((t,k)=>t+(parseFloat(cs[k])||0),0);
@@ -7730,6 +7737,7 @@ function renderSales(){
     </div>`;
   }catch(e){_salesBad.push(String(inv.invNo||inv.id));return'';}}).join('');
   const _f=document.activeElement,_typing=_f&&_f.id==='vsh-no'?[_f.selectionStart,_f.selectionEnd]:null; // a sync must not stop the typing
+  el.classList.toggle('many',salesFiltered.length>30); // a short list needs no help
   el.innerHTML=_badNote()+_noDateNote()+_salesRows;
   if(_typing){const n=document.getElementById('vsh-no');if(n){n.focus({preventScroll:true});try{n.setSelectionRange(_typing[0],_typing[1]);}catch(e){}}}
   updateSelCount();
