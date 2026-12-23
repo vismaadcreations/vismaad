@@ -3,10 +3,15 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.31.0
+APP: Vismaad Creations v15.32.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.31.0: TWO OLDER ISSUES CLOSED. Nothing to set up. Code.gs unchanged.
+LAST_CHANGE: 23-Dec-2026 - v15.32.0: EVERY SYNCED DATE IS PUT RIGHT (vcIsoDates). Nothing to set up. Code.gs unchanged. The sheet hands dates back as long text ("Sat Dec 12 2026 ...").
+(CB1) Supplier bills, due dates, payments, credits and returns: right order, OVERDUE shows, and the edit form shows the saved dates.
+(CB2) Follow-up messages: a follow-up sent before the customer's last order no longer counts as sent after it. The "already shown today" mark of the follow-up popup is read right across devices.
+(CB3) Dropship date, marked-delivered date and a credit note's bill date are put right as they arrive.
+TESTS: test_dates_v832.js.
+PREV_CHANGE: 23-Dec-2026 - v15.31.0: TWO OLDER ISSUES CLOSED. Nothing to set up. Code.gs unchanged.
 (CA1) Security: a supplier's id and name are plain text on Suppliers & Bills, in the supplier lists and on the dropship button of a bill. Before, code typed into the Suppliers tab of the Sheet could run in the app. The page's own weaker esc() is gone; the supplier ledger now shows & and ' as typed.
 (CA2) A purchase date from another device is put right in each sync, so P&L and Courier Spend count it.
 TESTS: test_supid_purdate_v831.js.
@@ -4799,6 +4804,8 @@ function _ymdReal(y,m,d){
   if(d>new Date(Date.UTC(y,m,0)).getUTCDate())return'';
   return String(y).padStart(4,'0')+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0');
 }
+// v15.32.0: the sheet hands dates back as long text. Puts the named dates of one record right; one that cannot be read stays as it came.
+function vcIsoDates(o,...keys){keys.forEach(k=>{const d=o[k]&&toISODate(o[k]);if(d)o[k]=d;});return o;}
 function toISODate(d){
   if(!d)return'';
   const str=String(d).trim();
@@ -4958,7 +4965,7 @@ function expandItems(arr){
     costPrice:parseFloat(i.costPrice??i.c)||0,
     dsSupId:i.dsSupId||'',
     dsSupName:i.dsSupName||'',
-    dsDate:i.dsDate||'',
+    dsDate:toISODate(i.dsDate)||i.dsDate||'', // v15.32.0
     dsPaid:i.dsPaid||false,
     dsPaidDate:i.dsPaidDate||'',
     dsUpfront:i.dsUpfront||false,
@@ -5676,6 +5683,7 @@ function parseInvoiceRow(r){
   // v14.60.1: the sheet hands dispatchDate back as long text; keep it YYYY-MM-DD like every stored date
   if(r.dispatchDate)out.dispatchDate=toISODate(r.dispatchDate)||r.dispatchDate;
   if(r.invDate)out.invDate=toISODate(r.invDate)||r.invDate; // v15.30.0: was put right only at the next start, so P&L and Home left the bill out
+  vcIsoDates(out,'deliveredManualOn');
   return out;
 }
 
@@ -5899,7 +5907,7 @@ async function syncAll(manual){
         if(remTime>locTime)pm[key]=r;
       }
     });
-    purchases=Object.values(pm).map(x=>{const d=toISODate(x.date);if(d)x.date=d;return x;}).sort( // v15.31.0: the sheet hands dates back as long text, which P&L and Courier Spend cannot read
+    purchases=Object.values(pm).map(x=>vcIsoDates(x,'date')).sort( // v15.31.0: the sheet hands dates back as long text, which P&L and Courier Spend cannot read
       (a,b)=>(a.date||'')>(b.date||'')?1:-1);
 
     // SUPPLIERS — newer updatedAt wins; remote-only items added
@@ -5939,7 +5947,7 @@ async function syncAll(manual){
       if(typeof b.payments==='string'){try{b.payments=JSON.parse(b.payments);}catch{b.payments=[];}}
       if(!Array.isArray(b.payments))b.payments=[];
     });
-    bills=Object.values(billm);
+    bills=Object.values(billm).map(b=>vcIsoDates(b,'date','dueDate')); // v15.32.0: OVERDUE and the order need real dates
 
     // SUPPLIER TXNS — newer updatedAt wins; remote-only items added
     let remStxn=[];
@@ -5956,7 +5964,7 @@ async function syncAll(manual){
         if(remTime>locTime)stxnm[key]=r;
       }
     });
-    supplierTxns=Object.values(stxnm);
+    supplierTxns=Object.values(stxnm).map(t=>vcIsoDates(t,'date'));
     // CREDIT NOTES — newer updatedAt wins; remote-only items added
     try{
       const remCN=await rd('CreditNotes');
@@ -5971,7 +5979,7 @@ async function syncAll(manual){
           if(remTime>locTime)cnm[key]=r;
         }
       });
-      creditNotes=Object.values(cnm).map(c=>{const d=toISODate(c.cnDate);if(d)c.cnDate=d;return c;}).sort( // v15.30.0: the sheet hands dates back as long text
+      creditNotes=Object.values(cnm).map(c=>vcIsoDates(c,'cnDate','refInvDate')).sort( // v15.30.0: the sheet hands dates back as long text
         (a,b)=>(a.cnDate||'')>(b.cnDate||'')?1:-1);
       saveCNs();
     }catch(e){console.warn('CreditNotes sync failed:',e.message);}
@@ -6133,6 +6141,8 @@ async function syncAll(manual){
             changed=true;
           }
         });
+        // v15.32.0: as long text, every follow-up looked newer than the customer's last order
+        msgLog.forEach(l=>{const was=l.sentDate;if(vcIsoDates(l,'sentDate').sentDate!==was)changed=true;});
         if(changed)saveMsgLog();
       }
       // v14.39.1 — MESSAGE LOG RECONCILE. logMsg() used a fire-and-forget write, and on iPhone the app
@@ -6156,7 +6166,8 @@ async function syncAll(manual){
       _psReadOk=true;
       const localSeen=lsGet('vc_review_popup_seen',[]);
       const localSkipped=lsGet('vc_review_skipped',{});
-      const localFollowupDate=lsGet('vc_followup_shown_date','')||'';
+      const _fuRaw=lsGet('vc_followup_shown_date','')||'',localFollowupDate=toISODate(_fuRaw); // v15.32.0: may be long text from the sheet
+      if(localFollowupDate!==_fuRaw)lsSet('vc_followup_shown_date',localFollowupDate);
       const localUpdatedAt=lsGet('vc_popup_state_updatedAt','')||'';
       const rs=psMergeRows(remPS); // v14.65.1: joins popup_state, popup_state_2, ... (max 20)
       if(rs.rows>lsGet('vc_popup_state_rows',1))lsSet('vc_popup_state_rows',Math.min(PS_MAX_ROWS,rs.rows));
@@ -6175,8 +6186,9 @@ async function syncAll(manual){
           if(_sChanged)lsSet('vc_review_skipped',merged);
         }
         if(remTime>locTime){
-          if(rs.followupShownDate&&rs.followupShownDate>localFollowupDate){
-            lsSet('vc_followup_shown_date',rs.followupShownDate);
+          const _fuRem=toISODate(rs.followupShownDate);
+          if(_fuRem&&_fuRem>localFollowupDate){
+            lsSet('vc_followup_shown_date',_fuRem);
           }
           lsSet('vc_popup_state_updatedAt',rs.updatedAt);
         }
