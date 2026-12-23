@@ -3,10 +3,17 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.24.0
+APP: Vismaad Creations v15.25.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.24.0: MINUS SHIPPING COST REFUSED. Nothing to set up. Code.gs unchanged.
+LAST_CHANGE: 23-Dec-2026 - v15.25.0: DROPSHIP SUITS WITH NO SUPPLIER ARE BACK IN THE REPORT. Nothing to set up. Code.gs unchanged.
+Why: a dropship suit with no supplier saved (dsSupId "__pending__") was left out of the Dropship Report without a word: 28 lines on 26 bills. Edit Invoice used to show the first supplier though none was saved.
+(BU1) Once on each device, in a sync, such suits get the only supplier there is (_dsFillNoSup, vc_ds_sup_fix). Nothing is guessed when there are two or more. They come in as unpaid; suits with a supplier are not touched.
+(BU2) A new dropship tick saves the only supplier at once (_dsStartSup). With two or more it asks as before. Choosing the blank line means "not chosen", it no longer un-marks the dropship.
+(BU3) Dropship Report: "No supplier chosen (n)" at the top (#ds-nosup), whatever the filters: tick, pick the supplier, save. Not shown when there are none.
+(BU4) From and To dates also read dates saved as long text ("Thu Jun 11 2026 ...").
+TESTS: test_ds_nosup_v825.js.
+PREV_CHANGE: 23-Dec-2026 - v15.24.0: MINUS SHIPPING COST REFUSED. Nothing to set up. Code.gs unchanged.
 (BT1) A minus courier cost raised the profit. Edit bill, Bulk edit, the new bill form and one shipping amount for several bills now stop before saving anything, say so, and go to the box (vcShipCostMinus). Blank and 0 are fine.
 TESTS: test_minus_ship_v824.js.
 PREV_CHANGE: 23-Dec-2026 - v15.23.0: NEW: RETURN TO SUPPLIER IN INVENTORY (ONE STEP). Nothing to set up. Code.gs unchanged (the SupplierTxns tab adds its new columns itself).
@@ -6153,6 +6160,7 @@ async function syncAll(manual){
       }
     }catch(e){console.warn('PopupState sync failed:',e.message);}
 
+    try{_dsFillNoSup(_dirty.inv);}catch(e){console.warn('DS supplier fill',e);} // v15.25.0
     try{vcHsnFix511(_dirty.stk);}catch(e){console.warn('HSN fix',e);} // v14.90.0
     _invSyncedThisSession=true; // v14.52.0: bills read and merged
     _stage='saving locally';
@@ -7076,7 +7084,7 @@ function toggleDSItem(id,n){
   _dsClear(it);
   if(toDS){
     // Enable DS — default date to invoice date
-    it.dsSupId='__pending__';
+    _dsStartSup(it);
     const invDateEl=document.getElementById('inv-date');
     it.dsDate=invDateEl?invDateEl.value:today();
   }else _joinPieces(items,it);
@@ -7086,7 +7094,7 @@ function toggleDSItem(id,n){
 function updateItemDS(id,field,val,optText){
   const it=items.find(i=>i.id===id);if(!it)return;
   if(field==='dsSupId'){
-    it.dsSupId=val;
+    it.dsSupId=val||'__pending__'; // blank = not chosen yet, still dropship
     // Get supplier name from suppliers array
     const sup=suppliers.find(s=>String(s.id)===String(val));
     it.dsSupName=sup?sup.name:(optText&&optText!=='— Select Supplier —'?optText:'');
@@ -9236,7 +9244,7 @@ function toggleEditDSItem(invId,itemIdx,checked,_ans,_n){
   if(checked){
     if(!_noMove)_touched=_flipItemDS(inv,it,true,arr);   // non-DS → DS: restore our stock (uses current spill)
     _dsClear(it);
-    it.dsSupId='__pending__';
+    _dsStartSup(it);
     it.dsDate=inv.invDate||today();
   }else{
     _dsClear(it);
@@ -9264,7 +9272,7 @@ function updateEditDSItem(invId,itemIdx,field,val,optText){
   const arr=expandItems(inv.itemsArr);
   if(!arr[itemIdx])return;
   if(field==='dsSupId'){
-    arr[itemIdx].dsSupId=val;
+    arr[itemIdx].dsSupId=val||'__pending__';
     const sup=suppliers.find(s=>String(s.id)===String(val));
     arr[itemIdx].dsSupName=sup?sup.name:(optText&&optText!=='— Select Supplier —'?optText:'');
   }else if(field==='dsShipPaid'){ // v15.1.0
@@ -17768,6 +17776,23 @@ function _dsSplit(amount,qtys){
   const total=qtys.reduce((a,b)=>a+b,0);let used=0,seen=0;
   return qtys.map(q=>{seen+=q;const upTo=total?Math.round(paise*seen/total):0,part=upTo-used;used=upTo;return part/100;});
 }
+// v15.25.0: a new dropship tick starts with the supplier when there is only one; with more, it waits to be chosen
+function _dsOnlySup(){const l=(Array.isArray(suppliers)?suppliers:[]).filter(x=>x&&x.id&&x.name);return l.length===1?l[0]:null;}
+function _dsStartSup(it){const x=_dsOnlySup();it.dsSupId=x?String(x.id):'__pending__';it.dsSupName=x?String(x.name):'';}
+const _dsNoSup=it=>!!it&&it.dsSupId==='__pending__';
+// Once on each device, in a sync, after the bills are merged: saved suits with no supplier get the only supplier (owner's word, 23-Dec-2026). dirty = ids this sync uploads.
+function _dsFillNoSup(dirty){
+  const x=_dsOnlySup();if(!x||lsGet('vc_ds_sup_fix',''))return 0;
+  let n=0;const now=new Date().toISOString();
+  invoices.forEach(inv=>{
+    const arr=tryParse(inv.itemsArr);if(!Array.isArray(arr)||!arr.some(_dsNoSup))return;
+    inv.itemsArr=arr.map(it=>_dsNoSup(it)?(n++,{...it,dsSupId:String(x.id),dsSupName:String(x.name)}):it);
+    inv.invUpdatedAt=now;dirty.add(String(inv.id));
+  });
+  lsSet('vc_ds_sup_fix',now);
+  if(n)toast('📦 '+n+' dropship suit'+(n===1?'':'s')+' now under '+x.name,5000);
+  return n;
+}
 const _dsLineOk=it=>!!(it.dsSupId&&it.dsSupId!=='__pending__');
 // All dropship lines inside the date and supplier filters (allFilters=false: every line, for the supplier drop-down)
 function _dsRows(allFilters){
@@ -17787,7 +17812,7 @@ function _dsRows(allFilters){
     const mixed=arr.some(it=>!_dsLineOk(it)||it.dsSupId!==arr.find(_dsLineOk).dsSupId);
     arr.forEach((it,idx)=>{
       if(!_dsLineOk(it))return;
-      const dsDate=it.dsDate||inv.invDate,day=String(dsDate||'').slice(0,10);
+      const raw=it.dsDate||inv.invDate,dsDate=toISODate(raw)||raw,day=String(dsDate||'').slice(0,10); // v15.25.0: some dates are saved as long text
       if(allFilters!==false){
         if(_dsDateFrom&&day<_dsDateFrom)return;
         if(_dsDateTo&&day>_dsDateTo)return;
@@ -17965,6 +17990,42 @@ function _dsDuesHtml(){
   </div>`;
 }
 
+// v15.25.0: dropship suits with no supplier; shown whatever the filters, so none is left out unseen
+let _dsNoSel=new Set(),_dsNoPick='';
+function _dsNoList(){
+  const out=[];
+  invoices.forEach(inv=>expandItems(inv.itemsArr).forEach((it,idx)=>{if(_dsNoSup(it))out.push({inv,it,idx,key:inv.id+'_'+idx});}));
+  return out;
+}
+function _dsNoTick(key,on){if(on)_dsNoSel.add(key);else _dsNoSel.delete(key);renderDSReport();}
+function _dsNoAll(){const l=_dsNoList();_dsNoSel=new Set(l.every(x=>_dsNoSel.has(x.key))?[]:l.map(x=>x.key));renderDSReport();}
+function _dsNoSave(){
+  const sup=suppliers.find(x=>String(x.id)===_dsNoPick),l=_dsNoList().filter(x=>_dsNoSel.has(x.key));if(!sup||!l.length)return;
+  const by=new Map();l.forEach(x=>by.set(x.inv,[...(by.get(x.inv)||[]),x.idx]));
+  by.forEach((idxs,inv)=>{const arr=expandItems(inv.itemsArr);idxs.forEach(i=>{arr[i].dsSupId=String(sup.id);arr[i].dsSupName=String(sup.name||'');});inv.itemsArr=arr;});
+  _dsSaveInvs([...by.keys()]);_dsNoSel.clear();
+  toast('✅ '+l.length+' suit'+(l.length===1?'':'s')+' saved under '+sup.name);
+  renderDSReport();
+}
+function _dsNoHtml(){
+  const l=_dsNoList();if(!l.length)return'';
+  if(!suppliers.some(x=>String(x.id)===_dsNoPick)){const o=_dsOnlySup();_dsNoPick=o?String(o.id):'';}
+  const n=l.filter(x=>_dsNoSel.has(x.key)).length;
+  return `<div class="card" id="ds-nosup" style="margin-bottom:12px;background:${_DS_MISS_BG};">
+    <div class="card-title">⚠️ No supplier chosen (${l.length})</div>
+    <div style="font-size:13px;color:#92400e;margin-bottom:8px;">These suits are not in the lists or dues below yet. Tick them, pick the supplier and save.</div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;">
+      <button type="button" id="ds-nosup-all" onclick="_dsNoAll()" class="btn btn-o btn-sm">${n===l.length?'Untick all':'☑ Tick all'}</button>
+      <select id="ds-nosup-pick" aria-label="Supplier" onchange="_dsNoPick=this.value;renderDSReport()" style="flex:1;min-width:140px;max-width:100%;padding:9px 10px;border-radius:8px;border:1.5px solid var(--border);font-size:13px;"><option value="">Select supplier</option>${suppliers.map(x=>`<option value="${esc(String(x.id))}" ${String(x.id)===_dsNoPick?'selected':''}>${esc(x.name)}</option>`).join('')}</select>
+      <button type="button" id="ds-nosup-save" onclick="_dsNoSave()" ${n&&_dsNoPick?'':'disabled'} class="btn btn-p btn-sm">Save${n?' ('+n+')':''}</button>
+    </div>
+    ${suppliers.length?'':'<div style="font-size:13px;margin-bottom:8px;">No suppliers yet. Add one in More, Suppliers &amp; Bills.</div>'}
+    <div style="max-height:320px;overflow-y:auto;">${l.map(x=>`<label data-ds-nosup="${esc(x.key)}" style="display:flex;gap:10px;align-items:flex-start;border-top:1px solid #f0d9a8;padding:9px 2px;font-size:13px;cursor:pointer;">
+      <input type="checkbox" ${_dsNoSel.has(x.key)?'checked':''} onchange="_dsNoTick('${_jsq(x.key)}',this.checked)" style="accent-color:#e67e22;width:22px;height:22px;flex:none;margin:0;"/>
+      <span style="min-width:0;overflow-wrap:anywhere;"><strong>${esc(x.inv.invNo||x.inv.id)}</strong> ${esc(fmtDate(x.it.dsDate||x.inv.invDate))}${isVoidInvoice(x.inv)?' · '+esc(invStatusOf(x.inv)):''}<br/>${esc(x.inv.custName||'—')} · ${x.it.prodNo?'#'+esc(x.it.prodNo)+' ':''}${esc(x.it.desc)}${x.it.qty>1?' × '+esc(String(x.it.qty)):''}</span></label>`).join('')}</div>
+  </div>`;
+}
+
 function renderDSReport(){
   const el=document.getElementById('ds-report-content');
   if(!el)return;
@@ -18108,6 +18169,8 @@ function renderDSReport(){
         <button onclick="exportDSExcel()" class="btn btn-o btn-sm">⬇️ Export Excel</button>
       </div>`:''}
     </div>
+
+    ${_dsNoHtml()}
 
     <!-- Summary cards -->
     ${summaryHtml?`<div class="card" style="margin-bottom:12px;">
