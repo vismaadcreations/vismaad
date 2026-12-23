@@ -3,10 +3,16 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.21.0
+APP: Vismaad Creations v15.22.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.21.0: DROPSHIP REPORT: CANCELLED AND RETURNED SUITS KEPT APART. Nothing to set up. Code.gs unchanged.
+LAST_CHANGE: 23-Dec-2026 - v15.22.0: SAME SUIT, QTY 2 OR MORE: SOME PIECES DROPSHIP, THE REST FROM STOCK. Nothing to set up. Code.gs unchanged.
+(BR1) Marking DS on a line with Qty 2 or more, on a new bill or in Edit Invoice, asks how many pieces. Those pieces go to the supplier's dues and back into stock; the others stay sold from stock. Un-marking asks too, and joins the pieces back.
+(BR2) Stored as two lines with the same splitKey (_splitPieces, _joinPieces). The printed bill, order slip, WhatsApp text, Sales Book and GST pack show one line as sold (vcOneLine).
+(BR3) Out of stock question on a new bill: "1 from stock + 1 dropship".
+(BR4) Edit Invoice: the supplier box says "Select Supplier" until one is chosen. Before, it showed the first supplier though none was saved, so the suit was missing from the Dropship Report.
+TESTS: test_ds_split_v822.js.
+PREV_CHANGE: 23-Dec-2026 - v15.21.0: DROPSHIP REPORT: CANCELLED AND RETURNED SUITS KEPT APART. Nothing to set up. Code.gs unchanged.
 (BQ1) Cancelled and returned suits are no longer in Articles, Total Sale, Ship Collected, shortfall or Profit. They have their own list below the normal one, "Cancelled / returned (n)" (#ds-void-card), and a line on the supplier card.
 (BQ2) Cancelled before posting (no tracking number, shipping cost, shipped or delivered mark; the dispatch date is only a plan): nothing is due, no cost or shipping is asked for, and it is not in Shipping dues.
 (BQ3) Cancelled or returned after posting: shipping and suit stay due until "Supplier took it back" (item field dsBackDate); shipping stays due after that.
@@ -1445,7 +1451,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 .ui-sheet-bg{position:fixed;inset:0;z-index:260;background:rgba(0,0,0,.28);display:flex;flex-direction:column;justify-content:flex-end;
   padding:10px 10px calc(env(safe-area-inset-bottom) + 10px);gap:8px;animation:uiFade .15s ease;}
 .ui-sheet{background:var(--glass-strong);-webkit-backdrop-filter:saturate(180%) blur(30px);backdrop-filter:saturate(180%) blur(30px);
-  border-radius:16px;overflow:hidden;border:.5px solid var(--glass-edge);box-shadow:0 10px 40px rgba(0,0,0,.2);animation:uiUp .34s cubic-bezier(.2,.9,.3,1);}
+  border-radius:16px;overflow:hidden auto;min-height:0;border:.5px solid var(--glass-edge);box-shadow:0 10px 40px rgba(0,0,0,.2);animation:uiUp .34s cubic-bezier(.2,.9,.3,1);}
 .ui-sheet-title{font-size:13px;color:var(--label2);text-align:center;padding:12px 16px 10px;border-bottom:.5px solid rgba(60,60,67,.18);}
 .ui-sheet-item{display:block;width:100%;min-height:52px;padding:0 16px;background:none;border:none;font-family:var(--font);font-size:17px;
   color:var(--accent-text);cursor:pointer;text-align:center;}
@@ -3153,7 +3159,7 @@ function _vcItemNum(i,k,sk){const v=i[k]!==undefined?i[k]:i[sk];return parseFloa
 function _vcPos(st){const c=typeof getStateCode==='function'?getStateCode(st||''):'';return _vcCut((st||'—')+(c?' ('+c+')':''),30);}
 function sbInvoiceEntry(inv){
   const sp=gstSplit(inv.grandTotal,inv.shipping,inv.discount),intra=_vcIntra(inv.custState,inv.isIntra);
-  const arr=_vcItems(inv.itemsArr).filter(i=>_vcItemNum(i,'unitPrice','p')>0);
+  const arr=vcOneLine(_vcItems(inv.itemsArr)).filter(i=>_vcItemNum(i,'unitPrice','p')>0);
   const qty=arr.reduce((s,i)=>s+(parseInt(i.qty!==undefined?i.qty:i.q)||1),0);
   const parts=arr.map(i=>(i.desc||i.d||'Unstitched Suit')+' ×'+(parseInt(i.qty!==undefined?i.qty:i.q)||1)+' ('+(i.hsn||'540754')+')');
   if(parseFloat(inv.shipping)>0)parts.push('Shipping (9965)');
@@ -4886,6 +4892,7 @@ function expandItems(arr){
     dsUpfront:i.dsUpfront||false,
     // v15.1.0: shipping has its own paid mark. A line saved before that has none: if its suit was Paid or Upfront, its shipping counts as paid too (owner's choice).
     ..._dsShipMark(i),
+    ...(i.splitKey?{splitKey:String(i.splitKey)}:{}), // v15.22.0: pieces of one suit, part dropship and part from stock
     dsBackDate:String(i.dsBackDate||''),dsRefundDate:String(i.dsRefundDate||''), // v15.21.0: cancelled/returned suit: supplier took it back on, paid money returned on
     variantLabel:i.variantLabel?String(i.variantLabel):'', // v14.64.0: colour/design name kept on the bill line
     variantId:i.variantId||'', // v14.26.0: was stripped here — sync merge lost variant links, breaking variant stock restores cross-device
@@ -4895,6 +4902,69 @@ function expandItems(arr){
     disc:Math.max(0,_discNum(i.disc)),
     countKept:i.countKept===true||i.countKept==='true', // v14.46.0: this line's piece is settled by a stock count; its stock is never moved again
   }));
+}
+// ── v15.22.0: SOME PIECES OF ONE SUIT DROPSHIP, THE REST FROM STOCK ──
+// The line is stored as two lines that carry the same splitKey, so stock, supplier dues and cost follow each piece.
+// Everything the customer or the CA sees goes through vcOneLine, which shows them as the one line they were sold as.
+const _dsClear=it=>Object.assign(it,{dsSupId:'',dsSupName:'',dsDate:'',dsPaid:false,dsPaidDate:'',dsUpfront:false,dsShipPaid:false,dsShipPaidDate:'',dsBackDate:'',dsRefundDate:''});
+const _lineQty=it=>Math.max(1,parseInt(it&&it.qty)||1);
+const _sameSold=(a,b)=>['prodNo','desc','hsn'].every(k=>String(a[k]??'')===String(b[k]??''))&&Number(a.unitPrice)===Number(b.unitPrice)
+  &&(a.discType==='pct')===(b.discType==='pct')&&(a.discType!=='pct'||String(a.discVal??'')===String(b.discVal??''));
+function _addPieces(a,b){ // a takes b's pieces and discount
+  const disc=Math.round((itemDisc(a)+itemDisc(b))*100)/100,typed=[a,b].some(x=>x.discVal!==''&&x.discVal!=null);
+  a.qty=_lineQty(a)+_lineQty(b);a.disc=disc;
+  if(a.discType!=='pct')a.discVal=typed?disc:'';
+}
+function vcOneLine(arr){
+  const out=[];
+  (Array.isArray(arr)?arr:[]).forEach(it=>{
+    const lab=x=>String(x.variantLabel||'');
+    const a=it&&it.splitKey?out.find(o=>o&&o.splitKey===it.splitKey&&_sameSold(o,it)&&(lab(o)===lab(it)||!lab(o)||!lab(it))):null;
+    if(!a){out.push(it&&it.splitKey?{...it}:it);return;}
+    _addPieces(a,it);if(!lab(a)&&lab(it)){a.variantLabel=it.variantLabel;a.variantId=it.variantId;}
+  });
+  return out;
+}
+// A typed rupee discount is for the whole line: k of its pieces keep their share, the new line n takes the rest.
+function _splitDisc(it,n,k,need){
+  if(it.discVal===''||it.discVal==null)return;
+  if(it.discType==='pct'){n.discVal=it.discVal;return;}
+  const d=Math.max(0,_discNum(it.discVal)),a=Math.round(d*k/need*100)/100;
+  it.discVal=a;n.discVal=Math.round((d-a)*100)/100;
+}
+// Takes n pieces off line ix into a new line right after it, and returns the new line.
+function _splitPieces(arr,ix,n){
+  const it=arr[ix],need=_lineQty(it),k=need-n;
+  if(!it.splitKey)it.splitKey=uid();
+  const b={...it,qty:n,spill:[]},frozen=itemDisc(it);
+  _splitDisc(it,b,k,need);
+  if(it.discVal===''||it.discVal==null){it.disc=Math.round(frozen*k/need*100)/100;b.disc=Math.round((frozen-it.disc)*100)/100;}
+  // which pieces go: first those still waiting for stock, then the suit's own, then those from a linked number
+  let left=n;const keep=[],sp=(Array.isArray(it.spill)?it.spill:[]).map(x=>({...x})),aw=x=>x.await===true||x.await==='true';
+  let own=Math.max(0,need-sp.reduce((s,x)=>s+(parseInt(x.qty)||0),0));
+  const move=x=>{const q=parseInt(x.qty)||0,t=Math.min(q,left);if(t>0){b.spill.push({...x,qty:t});left-=t;}if(q-t>0)keep.push({...x,qty:q-t});};
+  sp.filter(aw).forEach(move);left-=Math.min(left,own);sp.filter(x=>!aw(x)).forEach(move);
+  it.qty=k;it.spill=keep;
+  if(it.discVal!==''&&it.discVal!=null){it.disc=itemDisc(it);b.disc=itemDisc(b);}
+  arr.splice(ix+1,0,b);
+  return b;
+}
+// A piece that is no longer dropship goes back into the line it came from, when nothing about them differs.
+function _joinPieces(arr,b){
+  if(!b.splitKey||isDS(b))return false;
+  const a=arr.find(o=>o!==b&&o.splitKey===b.splitKey&&!isDS(o)&&_sameSold(o,b)&&['variantId','costPrice','afterPrice','_cv'].every(k=>String(o[k]||'')===String(b[k]||''))&&!!o.countKept===!!b.countKept);
+  if(!a)return false;
+  _addPieces(a,b);a.spill=[...(Array.isArray(a.spill)?a.spill:[]),...(Array.isArray(b.spill)?b.spill:[])];
+  arr.splice(arr.indexOf(b),1);
+  if(!arr.some(o=>o!==a&&o.splitKey===a.splitKey))delete a.splitKey;
+  return true;
+}
+// "How many of the N are dropship?" (toDS) or "How many come from your stock?"
+function _dsAskQty(it,toDS,cb){
+  const q=_lineQty(it),opts=[];
+  for(let n=1;n<q&&n<=30;n++)opts.push({label:n+' of '+q,fn:()=>cb(n)});
+  opts.push({label:'All '+q,fn:()=>cb(q)});
+  uiSheet((it.prodNo?'#'+it.prodNo+' ':'')+String(it.desc||'Suit')+': how many '+(toDS?'are dropship?':'come from your stock?'),opts);
 }
 // v14.75.0: PER-SUIT COST. A bill's cost is the sum of its suit lines unless a different
 // whole-bill total was typed by hand (same rule as _plCostOfSold). Lines with no price are skipped,
@@ -6967,18 +7037,20 @@ function renderItems(){
   recalc();
 }
 // DS item helpers
-function toggleDSItem(id){
-  const it=items.find(i=>i.id===id);if(!it)return;
-  if(it.dsSupId){
-    // Clear DS
-    it.dsSupId='';it.dsSupName='';it.dsDate='';it.dsPaid=false;it.dsPaidDate='';it.dsUpfront=false;it.dsShipPaid=false;it.dsShipPaidDate='';it.dsBackDate='';it.dsRefundDate='';
-  }else{
+function toggleDSItem(id,n){
+  const ix=items.findIndex(i=>i.id===id);if(ix<0)return;
+  let it=items[ix];const q=_lineQty(it),toDS=!it.dsSupId;
+  if(n===undefined&&q>1){_dsAskQty(it,toDS,k=>toggleDSItem(id,k));return;} // v15.22.0
+  if(n<q){it=_splitPieces(items,ix,Math.max(1,parseInt(n)||1));it.id=++itemId;items[ix]._oosKept='';it._oosKept='';}
+  _dsClear(it);
+  if(toDS){
     // Enable DS — default date to invoice date
-    it.dsSupId='__pending__';it.dsSupName='';
+    it.dsSupId='__pending__';
     const invDateEl=document.getElementById('inv-date');
     it.dsDate=invDateEl?invDateEl.value:today();
-  }
+  }else _joinPieces(items,it);
   renderItems();
+  items.forEach(i=>{const p=_prodByNo(i.prodNo);if(p)renderVariantDropdown(i.id,p);}); // the colour boxes are drawn after the rows
 }
 function updateItemDS(id,field,val,optText){
   const it=items.find(i=>i.id===id);if(!it)return;
@@ -7041,7 +7113,8 @@ function _oosCheckNow(rowId){
     if(have>0&&la>=need-have)opts.push({label:'✂️ Split: '+have+' from #'+me+' + '+(need-have)+' from #'+ln,fn:()=>_splitLine(rowId,ln,have)});
     opts.push({label:'🔁 Use #'+ln+' ('+la+' in stock)',fn:()=>_switchLine(rowId,ln)});
   });
-  opts.push({label:'📦 Dropship',fn:()=>{if(!isDS(it))toggleDSItem(rowId);}});
+  if(have>0)opts.push({label:'📦 '+have+' from stock + '+(need-have)+' dropship',fn:()=>{if(!isDS(it))toggleDSItem(rowId,need-have);}}); // v15.22.0
+  opts.push({label:'📦 Dropship'+(need>1?' all '+need:''),fn:()=>{if(!isDS(it))toggleDSItem(rowId,need);}});
   opts.push({label:'⏳ Keep #'+me+' (new lot not entered yet)',fn:()=>{it._oosKept=key;}});
   uiSheet('#'+me+' '+String(p.name||'')+(have>0?': only '+have+' in stock, '+need+' needed':': out of stock'),opts);
 }
@@ -7059,10 +7132,7 @@ function _splitLine(rowId,linkedNo,keepQty){
   itemId++;
   const n={id:itemId,prodNo:parseInt(np.prodNo),desc:vcBillDesc(np.name||it.desc),hsn:np.hsn||it.hsn||'540754',qty:rest,unitPrice:it.unitPrice,costPrice:np.cost||it.costPrice||0,discType:it.discType==='pct'?'pct':'rs',discVal:'',afterPrice:it.afterPrice};
   if(it.afterPrice!==''&&it.afterPrice!=null){it.qty=k;_applyAfterPrice(it);_applyAfterPrice(n);}
-  else if(it.discVal!==''&&it.discVal!=null){
-    if(it.discType==='pct'){n.discVal=it.discVal;}
-    else{const d=Math.max(0,_discNum(it.discVal)),a=Math.round(d*k/need*100)/100;it.discVal=a;n.discVal=Math.round((d-a)*100)/100;}
-  }
+  else _splitDisc(it,n,k,need);
   it.qty=k;it._oosKept='';
   items.splice(ix+1,0,n);
   renderItems();
@@ -7571,8 +7641,8 @@ async function generateInvoice(){
     ...(_pl&&_pl.cashAll>0?{payCash:_pl.cashAll,payUpi:_pl.upi||0}:{}), // v14.83.0: split Cash + UPI
     cpnId:_cpnF?String(_cpnF.id):'',cpnCode:_cpnF?_cpnF.code:'',cpnAmt:_cpnF?_cpnF.amt:0, // v14.67.0
     grandTotal:grandIncl,gstAmt,taxableExcl,suitsTotal,
-    itemCount:validItems.length,
-    itemsSummary:_invItemsSummary(validItems),
+    itemCount:vcOneLine(validItems).length,
+    itemsSummary:_invItemsSummary(vcOneLine(validItems)),
     itemsArr:validItems,
     gstin:S.gstin,bizAddress:S.address,bizPhone:S.phone,bizEmail:S.email,
     isShipped:false,status:'Pending',invoiceStatus:'Active',
@@ -7679,7 +7749,7 @@ function buildInvoiceHTML(data){
   const storedGrand=parseFloat(data.grandTotal)||0;
   const storedShipping=parseFloat(data.shipping)||0;
   const storedDiscount=parseFloat(data.discount)||0;
-  const itemsArr=data.itemsArr||[];
+  const itemsArr=vcOneLine(data.itemsArr||[]); // v15.22.0: part-dropship pieces print as one line
 
   const{suitsTotal,grandIncl,taxableExcl,gstAmt,suitTaxable,suitGST,shipTaxable,shipGST}=calcTotals(itemsArr,storedShipping,storedDiscount);
   const displayGrand=storedGrand>0?storedGrand:grandIncl;
@@ -8322,7 +8392,7 @@ function _bulkDSRun(sel,supName,preBack){
         if(it.dsSupId)return;
         if(it.countKept===true||it.countKept==='true'){}            // v14.46.0: settled by a count, stock stays
         else if(_keepHere&&parseInt(it.prodNo))it.countKept=true;    // v14.46.0: answered No, stock stays as counted
-        else _flipItemDS(inv,it,true).forEach(n=>_dsTouched.add(n)); // non-DS → DS: restore stock BEFORE tagging
+        else _flipItemDS(inv,it,true,arr).forEach(n=>_dsTouched.add(n)); // non-DS → DS: restore stock BEFORE tagging
         it.dsSupId=supId;
         it.dsSupName=supName;
         it.dsDate=inv.invDate||today(); // v14.35.0 B9: was UTC
@@ -8971,10 +9041,7 @@ function _openEditInv(inv){ // v15.18.0: also opened from the Dropship Report
   document.getElementById('edit-discount').value=inv.discount||0;
   document.getElementById('edit-ship-cost').value=inv.shippingCost||'';
   document.getElementById('edit-cost').value=inv.costPrice||'';
-  {const _lc=document.getElementById('edit-line-costs');if(_lc){const _ci=vcBillCostInfo(inv); // v14.75.0
-    _lc.innerHTML=_ci.lines.length?'<div style="font-size:12px;font-weight:600;color:#666;margin-bottom:6px;">Cost of each suit (₹ per piece, incl. GST)</div>'
-      +_ci.lines.map((l,j)=>vcLineCostRow(l,'edit-lc-'+j,'vcEditLineCost')).join('')
-      +'<div style="font-size:11px;color:#888;">Typing a suit\'s cost updates the total above.</div>':'';}}
+  _editCostBoxes(inv);
   // Dispatch
   const dm=document.getElementById('edit-dispatch');
   if(dm)dm.value=inv.dispatchMethod||'';
@@ -8988,19 +9055,25 @@ function _openEditInv(inv){ // v15.18.0: also opened from the Dropship Report
   document.getElementById('edit-modal').classList.add('open');
 }
 
+function _editCostBoxes(inv){
+  const _lc=document.getElementById('edit-line-costs');if(!_lc)return;
+  const _ci=vcBillCostInfo(inv); // v14.75.0
+  _lc.innerHTML=_ci.lines.length?'<div style="font-size:12px;font-weight:600;color:#666;margin-bottom:6px;">Cost of each suit (₹ per piece, incl. GST)</div>'
+      +_ci.lines.map((l,j)=>vcLineCostRow(l,'edit-lc-'+j,'vcEditLineCost')).join('')
+      +'<div style="font-size:11px;color:#888;">Typing a suit\'s cost updates the total above.</div>':'';
+}
 function renderEditDSItems(inv){
   const sec=document.getElementById('edit-ds-section');
   const list=document.getElementById('edit-ds-items-list');
   if(!sec||!list)return;
   const arr=expandItems(inv.itemsArr);
-  const supOpts='<option value="">— Select Supplier —</option>'+suppliers.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');
   const rows=arr.map((it,idx)=>{
     const isDS=!!(it.dsSupId);
     const dsDate=it.dsDate||inv.invDate||today();
     return `<div style="background:${isDS?'#fff8ee':'#fafafa'};border:1px solid ${isDS?'#ffe0b2':'#eee'};border-radius:8px;padding:10px 12px;margin-bottom:8px;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:${isDS?'8px':'0'};">
-        <div style="font-size:13px;font-weight:600;color:#444;">${it.prodNo?'#'+it.prodNo+' — ':''}${esc(it.desc)}</div>
-        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;font-weight:600;color:#e67e22;">
+        <div style="font-size:13px;font-weight:600;color:#444;">${it.prodNo?'#'+it.prodNo+' — ':''}${esc(it.desc)}${it.qty>1?' × '+it.qty:it.splitKey?' · 1 piece':''}</div>
+        <label style="display:flex;align-items:center;gap:6px;padding:8px 0 8px 12px;cursor:pointer;font-size:12px;font-weight:600;color:#e67e22;">
           <input type="checkbox" ${isDS?'checked':''} onchange="toggleEditDSItem('${inv.id}',${idx},this.checked)" style="width:16px;height:16px;accent-color:#e67e22;"/>
           DS
         </label>
@@ -9008,7 +9081,7 @@ function renderEditDSItems(inv){
       ${_editVarSelect(inv,it,idx)}
       ${isDS?`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
         <select onchange="updateEditDSItem('${inv.id}',${idx},'dsSupId',this.value,this.options[this.selectedIndex]?.text)" style="flex:1;min-width:120px;padding:7px 8px;border-radius:6px;border:1px solid #ddd;font-size:12px;">
-          ${suppliers.map(s=>`<option value="${s.id}" ${s.id===it.dsSupId?'selected':''}>${esc(s.name)}</option>`).join('')||supOpts}
+          ${suppliers.some(s=>s.id===it.dsSupId)?'':'<option value="">— Select Supplier —</option>'}${suppliers.map(s=>`<option value="${s.id}" ${s.id===it.dsSupId?'selected':''}>${esc(s.name)}</option>`).join('')}
         </select>
         <input type="date" value="${dsDate}" onchange="updateEditDSItem('${inv.id}',${idx},'dsDate',this.value)" style="padding:7px 8px;border-radius:6px;border:1px solid #ddd;font-size:12px;flex:1;min-width:110px;"/>
         <label style="display:flex;align-items:center;gap:5px;font-size:12px;color:#888;white-space:nowrap;">
@@ -9079,7 +9152,7 @@ function _doEditItemVariant(invId,idx,newVid){
     renderEditDSItems(inv);return;
   }
   inv.itemsArr=arr;
-  inv.itemsSummary=_invItemsSummary(arr.filter(i=>i.unitPrice>0));
+  inv.itemsSummary=_invItemsSummary(vcOneLine(arr.filter(i=>i.unitPrice>0)));
   inv.invUpdatedAt=new Date().toISOString();
   delete inv.html;
   save();
@@ -9092,45 +9165,45 @@ function _doEditItemVariant(invId,idx,newVid){
   if(typeof renderSales==='function')try{renderSales();}catch(e){}
   toast('🎨 Colour changed to '+r.newLabel+(r.mode==='stock'?', stock updated':''));
 }
-function toggleEditDSItem(invId,itemIdx,checked,_ans){
+function toggleEditDSItem(invId,itemIdx,checked,_ans,_n){
   const inv=invoices.find(i=>String(i.id)===String(invId));if(!inv)return;
   const arr=expandItems(inv.itemsArr);
   if(!arr[itemIdx])return;
-  const it=arr[itemIdx];
-  const wasDS=isDS(it);
-  const _kept=it.countKept===true||it.countKept==='true';
-  // v14.46.0: on an invoice dated on or before the stock count, ask before moving any stock
-  if(_ans===undefined&&!_kept&&parseInt(it.prodNo)&&_invPreCount(inv)&&invStatusOf(inv)==='Active'&&checked!==wasDS){
+  let it=arr[itemIdx];
+  const wasDS=isDS(it),q=_lineQty(it);
+  if(checked===wasDS)return;
+  if(_n===undefined&&q>1){ // v15.22.0: some of the pieces can be dropship
     renderEditDSItems(inv); // keep the tick as it was until answered
-    setTimeout(()=>_askStockBack(inv.invNo||'This invoice',function(a){toggleEditDSItem(invId,itemIdx,checked,a);},false,checked?'':'out'),50);
+    _dsAskQty(it,checked,n=>toggleEditDSItem(invId,itemIdx,checked,undefined,n));
     return;
   }
+  const _kept=it.countKept===true||it.countKept==='true';
+  // v14.46.0: on an invoice dated on or before the stock count, ask before moving any stock
+  if(_ans===undefined&&!_kept&&parseInt(it.prodNo)&&_invPreCount(inv)&&invStatusOf(inv)==='Active'){
+    renderEditDSItems(inv); // keep the tick as it was until answered
+    setTimeout(()=>_askStockBack(inv.invNo||'This invoice',function(a){toggleEditDSItem(invId,itemIdx,checked,a,_n);},false,checked?'':'out'),50);
+    return;
+  }
+  // v15.22.0: costs typed but not saved yet stay with their suit when lines are split or joined
+  const _open=editingInvId===String(inv.id);
+  if(_open)document.querySelectorAll('#edit-line-costs input').forEach(b=>{const l=arr[parseInt(b.dataset.ix,10)];if(l)l._cv=b.value;});
+  const n=_n===undefined?q:Math.min(q,Math.max(1,parseInt(_n)||1));
+  if(n<q)it=_splitPieces(arr,itemIdx,n);
   const _noMove=_kept||_ans===false; // settled by the count: tag only, stock stays as counted
   if(_ans===false)it.countKept=true;
   // v14.30.0: move stock to match the flip on this already-saved invoice
   let _touched=new Set();
-  if(checked&&!wasDS){
-    if(!_noMove)_touched=_flipItemDS(inv,it,true);   // non-DS → DS: restore our stock (uses current spill)
+  if(checked){
+    if(!_noMove)_touched=_flipItemDS(inv,it,true,arr);   // non-DS → DS: restore our stock (uses current spill)
+    _dsClear(it);
     it.dsSupId='__pending__';
-    it.dsSupName='';
     it.dsDate=inv.invDate||today();
-    it.dsPaid=false;
-    it.dsUpfront=false;
-    it.dsShipPaid=false;it.dsShipPaidDate='';it.dsBackDate='';it.dsRefundDate='';
-  }else if(!checked&&wasDS){
-    it.dsSupId='';
-    it.dsSupName='';
-    it.dsDate='';
-    it.dsPaid=false;
-    it.dsPaidDate='';
-    it.dsUpfront=false;
-    it.dsShipPaid=false;it.dsShipPaidDate='';it.dsBackDate='';it.dsRefundDate='';
-    if(!_noMove)_touched=_flipItemDS(inv,it,false);  // DS → non-DS: deduct from our stock, record fresh spill
   }else{
-    // no genuine state change — keep the fields consistent, move no stock
-    if(checked){it.dsSupId=it.dsSupId||'__pending__';it.dsDate=it.dsDate||inv.invDate||today();}
-    else{it.dsSupId='';it.dsSupName='';it.dsDate='';it.dsPaid=false;it.dsPaidDate='';it.dsUpfront=false;it.dsShipPaid=false;it.dsShipPaidDate='';it.dsBackDate='';it.dsRefundDate='';}
+    _dsClear(it);
+    if(!_noMove)_touched=_flipItemDS(inv,it,false,arr);  // DS → non-DS: deduct from our stock, record fresh spill
+    _joinPieces(arr,it);
   }
+  const _typed=arr.map(l=>{const v=l._cv;delete l._cv;return v;});
   inv.itemsArr=arr;
   inv.invUpdatedAt=new Date().toISOString();
   save();
@@ -9138,6 +9211,10 @@ function toggleEditDSItem(invId,itemIdx,checked,_ans){
   if(_touched.size){
     saveStk();
     inventory.filter(p=>_touched.has(parseInt(p.prodNo))).forEach(p=>gsWriteConfirmed(SHEETS.inventory,flattenProduct(p)).then(ok=>{if(!ok)toast('⚠️ Stock #'+p.prodNo+' sheet sync failed — tap sync to retry');}));
+  }
+  if(_open){
+    _editCostBoxes(inv);
+    document.querySelectorAll('#edit-line-costs input').forEach(b=>{const v=_typed[parseInt(b.dataset.ix,10)];if(v!==undefined&&v!==b.value){b.value=v;_vcMarkLineBox(b);}});
   }
   renderEditDSItems(inv);
 }
@@ -9229,7 +9306,7 @@ function shareInvoiceWhatsApp(){
   const ph=getSharePhone();if(!ph)return;
   const inv=sharingInv;
   const gst=inv.isGST===true||inv.isGST==='true';
-  const items=expandItems(inv.itemsArr).filter(i=>i.unitPrice>0&&i.desc&&i.desc.trim());
+  const items=vcOneLine(expandItems(inv.itemsArr)).filter(i=>i.unitPrice>0&&i.desc&&i.desc.trim());
   const itemList=items.map(i=>i.desc.trim()+(i.qty>1?' (x'+i.qty+')':'')).join(', ');
   const msg=
     'Dear '+inv.custName+',\n\n'
@@ -13743,7 +13820,7 @@ function getPendingDeliveryReviews(dateFilter,showSkipped){
       const msgKey='delivery_review_'+t;
       if(hasSentMsg(phone,msgKey,yr))return;
       if(!showSkipped&&isReviewSkipped(t))return;
-      const items=expandItems(inv.itemsArr).filter(i=>i.desc&&i.desc.trim());
+      const items=vcOneLine(expandItems(inv.itemsArr)).filter(i=>i.desc&&i.desc.trim());
       const productName=items.map(i=>i.desc).join(', ')||'suit';
       results.push({inv,phone,productName,msgKey,trackNo:t,trackIndex:1,totalTracks:1,skipped:isReviewSkipped(t)});
       return; // one prompt per invoice — don't also process its (unrecognised) tracking numbers
@@ -13757,7 +13834,7 @@ function getPendingDeliveryReviews(dateFilter,showSkipped){
       const msgKey='delivery_review_'+t;
       if(hasSentMsg(phone,msgKey,yr))return;
       if(!showSkipped&&isReviewSkipped(t))return;
-      const items=expandItems(inv.itemsArr).filter(i=>i.desc&&i.desc.trim());
+      const items=vcOneLine(expandItems(inv.itemsArr)).filter(i=>i.desc&&i.desc.trim());
       const productName=items.map(i=>i.desc).join(', ')||'suit';
       results.push({inv,phone,productName,msgKey,trackNo:t,trackIndex:idx+1,totalTracks,skipped:isReviewSkipped(t)});
     });
@@ -13836,7 +13913,7 @@ function checkReviewPopup(){
       trackIndex=allNos.indexOf(t)+1;
       totalTracks=allNos.length;
     }
-    const items=expandItems(inv.itemsArr).filter(i=>i.desc&&i.desc.trim());
+    const items=vcOneLine(expandItems(inv.itemsArr)).filter(i=>i.desc&&i.desc.trim());
     const productName=items.map(i=>i.desc).join(', ')||'suit';
     actionable.push({invId:String(inv.id),inv,phone,productName,msgKey,trackNo:t,trackIndex,totalTracks});
   });
@@ -18870,7 +18947,7 @@ function isDS(it){ return !!(it && it.dsSupId); }
 //                              stalls if stock is 0 (matches v14.27.0 pool rules).
 // Returns a Set of touched prodNos (siblings included). Guards double-apply and
 // no-prodNo items. Does NOT persist — caller saves + syncs.
-function _flipItemDS(inv,it,toDS){
+function _flipItemDS(inv,it,toDS,lines){
   const touched=new Set();
   const num=parseInt(it&&it.prodNo);
   if(!num)return touched;
@@ -18883,7 +18960,8 @@ function _flipItemDS(inv,it,toDS){
     const spilled=sp.reduce((s,x)=>s+(parseInt(x.qty)||0),0);
     restoreStock(prod,it.variantId,qty,sp).forEach(n=>touched.add(n));
     prod.qtySold=Math.max(0,(parseInt(prod.qtySold)||0)-Math.max(0,qty-spilled));
-    if(Array.isArray(prod.linkedInvoices))
+    // v15.22.0: the bill stays linked while another line of it still takes this suit from our stock
+    if(Array.isArray(prod.linkedInvoices)&&!(lines||[]).some(o=>o!==it&&!isDS(o)&&parseInt(o.prodNo)===num))
       prod.linkedInvoices=prod.linkedInvoices.filter(id=>String(id)!==String(inv.id));
     it.spill=[]; // nothing of ours is out any more
     prod.updatedAt=new Date().toISOString();
@@ -22275,7 +22353,7 @@ function _gpHsnDesc(h){
 // One bill's tax split by HSN. Suit tax is shared over the lines by their net amount (after the line's own discount).
 function _gpInvLines(inv){
   const sp=gstSplit(inv.grandTotal,inv.shipping,inv.discount),intra=_vcIntra(inv.custState,inv.isIntra);
-  const raw=_vcItems(inv.itemsArr).filter(i=>i&&typeof i==='object');
+  const raw=vcOneLine(_vcItems(inv.itemsArr)).filter(i=>i&&typeof i==='object');
   const ls=raw.map(i=>{const q=parseInt(i.qty!==undefined?i.qty:i.q)||1,p=_vcItemNum(i,'unitPrice','p');
     const n=Math.max(0,q*p-itemDisc({qty:q,unitPrice:p,discType:i.discType,discVal:i.discVal,disc:i.disc}));
     return{hsn:String(i.hsn==null?'':i.hsn).trim(),qty:q,net:n,desc:gpCleanDesc(i.desc||i.d||'Unstitched Suit'),raw:i};}).filter(l=>l.net>0||l.qty>0);
