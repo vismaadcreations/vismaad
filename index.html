@@ -3,10 +3,13 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.23.0
+APP: Vismaad Creations v15.24.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.23.0: NEW: RETURN TO SUPPLIER IN INVENTORY (ONE STEP). Nothing to set up. Code.gs unchanged (the SupplierTxns tab adds its new columns itself).
+LAST_CHANGE: 23-Dec-2026 - v15.24.0: MINUS SHIPPING COST REFUSED. Nothing to set up. Code.gs unchanged.
+(BT1) A minus courier cost raised the profit. Edit bill, Bulk edit, the new bill form and one shipping amount for several bills now stop before saving anything, say so, and go to the box (vcShipCostMinus). Blank and 0 are fine.
+TESTS: test_minus_ship_v824.js.
+PREV_CHANGE: 23-Dec-2026 - v15.23.0: NEW: RETURN TO SUPPLIER IN INVENTORY (ONE STEP). Nothing to set up. Code.gs unchanged (the SupplierTxns tab adds its new columns itself).
 (BS1) Inventory > tap a suit > "↩ Return to supplier" (rtsOpen, #rts-modal): colour, quantity, reason, supplier (picked from the suit's bill), date, value (cost x pieces, can be changed). Saving lowers the stock and what is owed together. One SupplierTxns record, type 'return', with stockQty (pieces taken off stock), variantId, variantLabel, reason.
 (BS2) qtyOriginal goes down with qty, so returned pieces never count as sold (the start-up check works out sold as qtyOriginal less qty) or as bought in What to buy.
 (BS3) The suit's card lists its returns (_rtsFor). Deleting a return, there or in Suppliers & Bills, asks and puts the pieces back in the same colour (_rtsUndo), never onto a new suit that reuses a deleted number. Returns dated on or before a stock count ask first, as bills do.
@@ -7563,6 +7566,13 @@ function updateDispatchFields(){
 // ═══════════════════════════════════════════
 // GENERATE INVOICE
 // ═══════════════════════════════════════════
+// v15.24.0: a courier cost is never minus (it would raise the profit). True = stop and let the person correct it.
+function vcShipCostMinus(id,billNo){
+  const el=document.getElementById(id);if(!el||!(parseFloat(el.value)<0))return false;
+  toast("⚠️ Shipping cost can't be minus"+(billNo?' on '+billNo:'')+'. Please correct it',5000);
+  el.scrollIntoView({block:'center'});el.focus({preventScroll:true});
+  return true;
+}
 async function generateInvoice(){
   let custName=document.getElementById('c-name')?.value.trim();
   if(!custName&&document.getElementById('dispatch-method')?.value==='walkin')custName='Walk-in customer'; // v14.69.0: name only if the buyer asks (under ₹50,000)
@@ -7571,6 +7581,8 @@ async function generateInvoice(){
   if(!custState){toast('⚠️ Select customer state');return;}
   if(isGSTEnabled()&&!S.gstin){toast('⚠️ Enter your GSTIN in Settings first');return;}
   if(items.every(i=>!i.unitPrice)){toast('⚠️ Add at least one suit with price');return;}
+  {const _sc=document.getElementById('shipping-cost');if(_sc&&!_sc.offsetParent&&parseFloat(_sc.value)<0)_sc.value='0';} // walk-in bill: the box is not on screen, so it cannot be corrected there
+  if(vcShipCostMinus('shipping-cost'))return;
   if(!_invSyncedThisSession){ // v14.52.0: never number a bill before this phone has the latest bills
     toast('⏳ Getting latest bills, please wait. Tap Generate again in a moment.',6000);
     if(!syncing)syncAll(true);
@@ -10255,6 +10267,7 @@ function _vcTrackSaved(inv,newTracking,oldTracking){
 }
 async function saveInvoiceEdit(){
   const inv=invoices.find(i=>String(i.id)===editingInvId);if(!inv)return;
+  if(vcShipCostMinus('edit-ship-cost'))return; // before anything is changed
   const _locked=isBillLocked(inv),_before={...inv}; // v14.48.0
   const sc=_locked?(parseFloat(inv.shipping)||0):(parseFloat(document.getElementById('edit-ship-charged').value)||0);
   const di=_locked?(parseFloat(inv.discount)||0):(parseFloat(document.getElementById('edit-discount').value)||0);
@@ -11817,6 +11830,7 @@ function vcBeLineCost(el){
 }
 function saveBulkEdits(){
   const sorted=_beSorted();
+  if(sorted.some((inv,i)=>vcShipCostMinus('be-shipcost-'+i,inv.invNo||'one bill')))return; // v15.24.0: before anything is changed
   let changed=0;const _changedIds=[]; // v14.75.0
   sorted.forEach((inv,i)=>{
     const idEl=document.getElementById('be-id-'+i);
@@ -15120,6 +15134,7 @@ function updateBatchShipPreview(){
 }
 
 function applyBatchShipping(){
+  if(vcShipCostMinus('batch-ship-amount'))return;
   const sel=getSelectedInvoices();
   const total=parseFloat(document.getElementById('batch-ship-amount')?.value)||0;
   if(!total){toast('⚠️ Enter shipping amount');return;}
