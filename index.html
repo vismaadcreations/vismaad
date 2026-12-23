@@ -3,10 +3,16 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.22.0
+APP: Vismaad Creations v15.23.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.22.0: SAME SUIT, QTY 2 OR MORE: SOME PIECES DROPSHIP, THE REST FROM STOCK. Nothing to set up. Code.gs unchanged.
+LAST_CHANGE: 23-Dec-2026 - v15.23.0: NEW: RETURN TO SUPPLIER IN INVENTORY (ONE STEP). Nothing to set up. Code.gs unchanged (the SupplierTxns tab adds its new columns itself).
+(BS1) Inventory > tap a suit > "↩ Return to supplier" (rtsOpen, #rts-modal): colour, quantity, reason, supplier (picked from the suit's bill), date, value (cost x pieces, can be changed). Saving lowers the stock and what is owed together. One SupplierTxns record, type 'return', with stockQty (pieces taken off stock), variantId, variantLabel, reason.
+(BS2) qtyOriginal goes down with qty, so returned pieces never count as sold (the start-up check works out sold as qtyOriginal less qty) or as bought in What to buy.
+(BS3) The suit's card lists its returns (_rtsFor). Deleting a return, there or in Suppliers & Bills, asks and puts the pieces back in the same colour (_rtsUndo), never onto a new suit that reuses a deleted number. Returns dated on or before a stock count ask first, as bills do.
+(BS4) + Return in Suppliers & Bills still changes only the dues, and now says so. A pending suit with a return keeps its number.
+TESTS: test_sup_return_v823.js.
+PREV_CHANGE: 23-Dec-2026 - v15.22.0: SAME SUIT, QTY 2 OR MORE: SOME PIECES DROPSHIP, THE REST FROM STOCK. Nothing to set up. Code.gs unchanged.
 (BR1) Marking DS on a line with Qty 2 or more, on a new bill or in Edit Invoice, asks how many pieces. Those pieces go to the supplier's dues and back into stock; the others stay sold from stock. Un-marking asks too, and joins the pieces back.
 (BR2) Stored as two lines with the same splitKey (_splitPieces, _joinPieces). The printed bill, order slip, WhatsApp text, Sales Book and GST pack show one line as sold (vcOneLine).
 (BR3) Out of stock question on a new bill: "1 from stock + 1 dropship".
@@ -2942,11 +2948,33 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
       </select></div>
     <div class="fg"><label>Note</label><input id="stxn-return-note" placeholder="e.g. Defective fabric, wrong colour"/></div>
     <div style="background:var(--goldp);border-radius:8px;padding:10px 12px;margin-bottom:14px;font-size:12px;color:var(--brown);">
-      ℹ️ Return value will auto-reduce outstanding (treated as credit from supplier).
+      ℹ️ This lowers what you owe. It does not change your stock. For a suit in your stock, use Inventory, tap the suit, then Return to supplier: it does both.
     </div>
     <div class="btn-row">
       <button class="btn btn-p" onclick="saveStxnReturn()">Save Return</button>
       <button class="btn btn-o" onclick="closeStxnModal('stxn-return-modal')" style="width:auto;padding:13px 16px;">Cancel</button>
+    </div>
+  </div>
+</div>
+<div class="modal-bg" id="rts-modal"><!-- v15.23.0 -->
+  <div class="modal">
+    <button class="modal-close" onclick="closeRts()" aria-label="Close">✕</button>
+    <div class="modal-title">↩️ Return to supplier</div>
+    <div style="font-size:14px;font-weight:600;margin-bottom:14px;overflow-wrap:anywhere;" id="rts-sub"></div>
+    <div class="fg" id="rts-var-box"><label for="rts-var">Colour *</label><select id="rts-var" onchange="rtsCalc()"></select></div>
+    <div class="row2">
+      <div class="fg"><label for="rts-qty">Pieces *</label><input type="number" id="rts-qty" min="1" step="1" inputmode="numeric" oninput="rtsCalc()"/></div>
+      <div class="fg"><label for="rts-value">Total value (₹) *</label><input type="number" id="rts-value" min="0" step="0.01" inputmode="decimal" oninput="_rtsValTyped=true;rtsCalc()"/></div>
+    </div>
+    <div class="fg"><label for="rts-reason">Reason</label><select id="rts-reason"></select></div>
+    <div class="fg"><label for="rts-sup">Supplier *</label><select id="rts-sup" onchange="rtsCalc()"></select></div>
+    <div class="fg" id="rts-newsup-box" style="display:none;"><label for="rts-newsup">New supplier name *</label><input id="rts-newsup" maxlength="80"/></div>
+    <div class="fg"><label for="rts-date">Date *</label><input type="date" id="rts-date"/></div>
+    <div class="fg"><label for="rts-note">Note</label><input id="rts-note" maxlength="300" placeholder="Optional"/></div>
+    <div id="rts-sum" aria-live="polite" style="background:var(--goldp);border-radius:8px;padding:10px 12px;margin-bottom:14px;font-size:14px;line-height:1.6;color:var(--brown);overflow-wrap:anywhere;"></div>
+    <div class="btn-row">
+      <button class="btn btn-p" id="rts-save" onclick="rtsSave()">Save return</button>
+      <button class="btn btn-o" onclick="closeRts()" style="width:auto;padding:13px 16px;">Cancel</button>
     </div>
   </div>
 </div>
@@ -11077,6 +11105,7 @@ function renderInventory(){
   const sf=document.getElementById('inv-status-filter')?.value||'';
   const q=(document.getElementById('inv-search')?.value||'').trim().toLowerCase(); // v14.33.0 — register search
   const _am=_awaitMap(); // v14.65.0 pieces waiting for stock, per product
+  const _rm=_rtsMap(); // v15.23.0 returns to supplier, per product
   const filtered=inventory.filter(p=>{
     const s=parseInt(p.qty)||0;
     if(sf==='instock'&&s===0&&_linkedStockOf(p)<=0)return false; // v14.65.0: sold out but a linked product has stock → still shown
@@ -11114,7 +11143,9 @@ function renderInventory(){
     const _aw=_am[n]||0;
     const awaitChip=_aw?chip('⏳ '+_aw+' sold, stock not entered','background:#fff3cd;color:#7a5200;'):'';
     // quiet line: stock and age in words
-    const stockTxt=s===0?'<span style="color:#C0392B;font-weight:600;">Sold out</span>':s+' of '+orig+' in stock';
+    const _ret=_rm[n]||[],_retN=_ret.reduce((a,t)=>a+_rtsQty(t),0); // v15.23.0
+    const stockTxt=s===0?(_retN&&!((parseInt(p.qtySold)||0)>0)?'<span style="color:#7A5200;font-weight:600;">All returned to supplier</span>'
+      :'<span style="color:#C0392B;font-weight:600;">Sold out</span>'+(_retN?' · '+_retN+' returned':'')):s+' of '+orig+' in stock'+(_retN?' · '+_retN+' returned':'');
     const ageTxt=!p.dateAdded?' · <span style="color:#c47b00;">no received date</span>'
       :s>0?' · <span style="'+(days>=60?'color:'+ac.bg+';font-weight:600;':'')+'">'+vcAgeWords(days)+'</span>':'';
     // one action strip, most urgent first
@@ -11142,9 +11173,11 @@ function renderInventory(){
         +(typeof _reelUrl==='function'&&_reelUrl(p.reelUrl)?'<div><a href="'+esc(_reelUrl(p.reelUrl))+'" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">▶ Reel</a></div>':'') // v14.77.0
         +(varCount?'<div>📷 '+varCount+' variant'+(varCount>1?'s':'')+', '+photoCount+' photo'+(photoCount!==1?'s':'')+'</div>':'')
         +(p.notes?'<div>📝 '+esc(p.notes)+'</div>':'')
+        +_rtsListHtml(_ret) // v15.23.0
         +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">'
           +'<button class="btn btn-o btn-sm" style="width:auto;min-height:40px;" onclick="event.stopPropagation();adjustStock('+n+')">± Stock</button>'
           +'<button class="btn btn-o btn-sm" style="width:auto;min-height:40px;" onclick="event.stopPropagation();openInvEdit('+n+')">✏️ Edit</button>'
+          +(s>0?'<button class="btn btn-o btn-sm" style="width:auto;min-height:40px;" onclick="event.stopPropagation();rtsOpen('+n+')">↩️ Return to supplier</button>':'') // v15.23.0
           +(pend?'<button class="btn btn-d btn-sm" style="width:auto;min-height:40px;" title="Delete before confirming" onclick="event.stopPropagation();deletePendingProduct('+n+')">🗑 Delete</button>':'')
         +'</div></div>';
     }
@@ -17557,14 +17590,139 @@ function saveStxnReturn() {
 function deleteStxn(id) {
   const t = supplierTxns.find(x => String(x.id) === String(id));
   if (!t) return;
-  showConfirmModal('🗑 Delete Record','Delete this transaction record?',function(){_doDeleteStxn(id);},null);return;}
-function _doDeleteStxn(id){
+  const p=_rtsQty(t)>0?_rtsProd(t):null; // v15.23.0: the return took pieces off stock
+  if(!p){showConfirmModal('🗑 Delete Record','Delete this transaction record?',function(){_doDeleteStxn(id);},null);return;}
+  const q=_rtsQty(t),pcs=q+' piece'+(q!==1?'s':'');
+  showConfirmModal('🗑 Delete return','Delete this return?<br/><br/>'+pcs+(t.variantLabel?' ('+esc(t.variantLabel)+')':'')+' of #'+parseInt(p.prodNo)+' will go back into your stock, and what you owe goes up by ₹'+(parseFloat(t.amount)||0).toLocaleString('en-IN')+'.',function(){
+    const cd=getStockCountDate(),d=toISODate(t.date);
+    if(cd&&d&&d<=cd){setTimeout(()=>_askStockBack('This return of #'+parseInt(p.prodNo),back=>_doDeleteStxn(id,{noStock:!back})),50);return;}
+    _doDeleteStxn(id);
+  },null);
+}
+function _doDeleteStxn(id,opts){
   const t=supplierTxns.find(x=>String(x.id)===String(id));
   if(!t)return;
   supplierTxns = supplierTxns.filter(x => String(x.id) !== String(id));
   _tombAdd('stx',id); saveSupTxns(); gsDelete(SHEETS.supplierTxns, id);
-  renderSuppliersPage2();
-  toast('🗑 Record deleted');
+  const msg=_rtsQty(t)>0&&!(opts&&opts.noStock)?_rtsUndo(t):'';
+  renderSuppliersPage2();if(t.type==='return')renderInventory();
+  toast(msg||'🗑 Record deleted',msg?4500:3000);
+}
+
+// ── v15.23.0: RETURN TO SUPPLIER FROM INVENTORY ──
+// One SupplierTxns record does both: amount lowers what is owed (supNetOutstanding), stockQty is how many pieces left the stock.
+const RTS_REASONS=['Defective','Wrong colour or design','Not selling','Extra piece sent','Other'];
+let _rtsNo=0,_rtsValTyped=false;
+function _rtsQty(t){return t&&t.type==='return'?Math.max(0,parseInt(t.stockQty)||0):0;}
+function _rtsMade(t){return new Date(t.createdAt||t.updatedAt||0).getTime()||0;}
+// Product numbers are used again after a delete: a return older than the delete belongs to the suit that is gone.
+function _rtsGoneAt(){const m={};getDeletedIds().forEach(id=>{const x=/^prod:(\d+):(\d+)$/.exec(String(id));if(x){const n=parseInt(x[1]);m[n]=Math.max(m[n]||0,parseInt(x[2]));}});return m;}
+function _rtsMap(){
+  const m={},gone=_rtsGoneAt();
+  supplierTxns.forEach(t=>{const n=parseInt(t&&t.prodNo);if(!n||t.type!=='return'||(gone[n]&&_rtsMade(t)<=gone[n]))return;(m[n]=m[n]||[]).push(t);});
+  return m;
+}
+function _rtsFor(prodNo){return _rtsMap()[parseInt(prodNo)]||[];}
+function _rtsProd(t){const n=parseInt(t.prodNo),g=_rtsGoneAt()[n];return g&&_rtsMade(t)<=g?null:_prodByNo(n);}
+function _rtsVars(p){return Array.isArray(p.variants)?p.variants.filter(v=>v&&typeof v==='object'):[];}
+function _rtsMoney(n){return '₹'+(Math.round(n*100)/100).toLocaleString('en-IN');}
+function _rtsOwe(n){return n<-0.01?'they owe you '+_rtsMoney(-n):'you owe '+_rtsMoney(Math.abs(n));}
+function _rtsListHtml(list){
+  if(!list.length)return'';
+  return '<div style="margin-top:8px;"><div style="font-weight:600;">↩️ Returned to supplier</div>'
+    +[...list].sort((a,b)=>toISODate(b.date)>toISODate(a.date)?1:-1).map(t=>{
+      const q=parseInt(t.qty)||1,sup=suppliers.find(x=>String(x.id)===String(t.supplierId));
+      const bits=[q+' piece'+(q!==1?'s':'')+(t.variantLabel?' '+esc(t.variantLabel):''),esc(fmtDate(t.date)),esc(sup?sup.name:t.supplierName||''),_rtsMoney(parseFloat(t.amount)||0),esc(t.reason||''),esc(t.note||'')].filter(Boolean);
+      return '<div style="display:flex;align-items:center;gap:8px;"><span style="flex:1;min-width:0;overflow-wrap:anywhere;">'+bits.join(' · ')+(_rtsQty(t)?'':' <span style="color:#7A5200;">(stock not changed)</span>')+'</span>'
+        +'<button class="btn btn-o btn-sm rts-del" style="flex-shrink:0;width:auto;min-width:44px;min-height:40px!important;" aria-label="Delete this return" title="Delete this return" data-t="'+esc(String(t.id))+'" onclick="event.stopPropagation();deleteStxn(this.dataset.t)">🗑</button></div>';
+    }).join('')+'</div>';
+}
+function closeRts(){_rtsNo=0;document.getElementById('rts-modal').classList.remove('open');}
+function rtsOpen(prodNo){
+  const p=_prodByNo(prodNo);if(!p)return;
+  if(!((parseInt(p.qty)||0)>0)){toast('⚠️ #'+parseInt(p.prodNo)+' has no pieces in stock to return');return;}
+  const $=id=>document.getElementById('rts-'+id);
+  _rtsNo=parseInt(p.prodNo);_rtsValTyped=false;
+  $('sub').textContent='#'+_rtsNo+' '+(p.name||'');
+  const vs=_rtsVars(p),inS=vs.filter(v=>(parseInt(v.qty)||0)>0);
+  $('var-box').style.display=vs.length?'':'none';
+  $('var').innerHTML=(inS.length===1?'':'<option value="">Choose colour</option>')+inS.map(v=>'<option value="'+esc(String(v.id))+'">'+esc(v.label||'No name')+' ('+(parseInt(v.qty)||0)+' in stock)</option>').join('');
+  $('qty').value='1';$('value').value='';$('note').value='';$('newsup').value='';
+  $('date').value=today();$('date').max=today();
+  $('reason').innerHTML='<option value="">Choose reason (optional)</option>'+RTS_REASONS.map(x=>'<option>'+x+'</option>').join('');
+  const last=[..._rtsFor(_rtsNo)].pop(),sup=sbFindSupplier(p.billSupplier,p.billSupplierGstin)||(last&&suppliers.find(x=>String(x.id)===String(last.supplierId)));
+  $('sup').innerHTML='<option value="">Choose supplier</option>'+[...suppliers].sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''))).map(x=>'<option value="'+esc(String(x.id))+'">'+esc(x.name||'No name')+'</option>').join('')+'<option value="__new">➕ New supplier</option>';
+  $('sup').value=sup?String(sup.id):'';
+  rtsCalc();
+  document.getElementById('rts-modal').classList.add('open');
+}
+// Reads the form against the stock as it is now. {err} or everything needed to save.
+function _rtsRead(){
+  const $=id=>document.getElementById('rts-'+id).value;
+  const p=_rtsNo?_prodByNo(_rtsNo):null;if(!p)return{err:'This suit is no longer in Inventory'};
+  const vs=_rtsVars(p),v=vs.length?vs.find(x=>String(x.id)===$('var')):null,o={p,v,have:Math.max(0,parseInt((v||p).qty)||0),qty:Number($('qty')||NaN),value:Math.round(Number($('value')||NaN)*100)/100,date:toISODate($('date')),supId:$('sup'),newSup:$('newsup').replace(/\s+/g,' ').trim().slice(0,80),
+    reason:RTS_REASONS.includes($('reason'))?$('reason'):'',note:$('note').trim().slice(0,300)};
+  o.err=vs.length&&!v?'Choose the colour':!(Number.isInteger(o.qty)&&o.qty>0)?'Enter how many pieces, 1 or more':o.qty>o.have?'Only '+o.have+' in stock'+(v?' in '+(v.label||'this colour'):'')
+    :!(o.value>0&&o.value<1e8)?'Enter the total value of the pieces':!o.supId?'Choose the supplier':o.supId==='__new'?(o.newSup?'':'Enter the new supplier name'):suppliers.some(x=>String(x.id)===o.supId)?'':'Choose the supplier';
+  if(!o.err&&!o.date)o.err='Enter the date';
+  return o;
+}
+function rtsCalc(){
+  const p=_prodByNo(_rtsNo);if(!p)return;
+  const val=document.getElementById('rts-value'),q=Number(document.getElementById('rts-qty').value),cost=parseFloat(p.cost)||0;
+  if(!_rtsValTyped)val.value=cost>0&&Number.isInteger(q)&&q>0?String(Math.round(cost*q*100)/100):'';
+  document.getElementById('rts-newsup-box').style.display=document.getElementById('rts-sup').value==='__new'?'':'none';
+  const o=_rtsRead(),lines=[];
+  if(o.qty>o.have&&(o.v||!_rtsVars(p).length))lines.push('⚠️ Only '+o.have+' in stock'+(o.v?' in '+esc(o.v.label||'this colour'):''));
+  else if(Number.isInteger(o.qty)&&o.qty>0){const s=parseInt(p.qty)||0;lines.push('Stock: '+s+' → <b>'+(s-o.qty)+'</b>');}
+  const sup=suppliers.find(x=>String(x.id)===o.supId);
+  if(sup&&o.value>0){const n=supNetOutstanding(sup.id);lines.push(esc(sup.name)+': '+_rtsOwe(n)+' → <b>'+_rtsOwe(n-o.value)+'</b>');}
+  else if(o.value>0)lines.push('What you owe goes down by <b>'+_rtsMoney(o.value)+'</b>');
+  if(!(cost>0)&&!_rtsValTyped)lines.push('No cost price on this suit, so type the value.');
+  document.getElementById('rts-sum').innerHTML=lines.join('<br/>');
+}
+// takeStock is asked only for a return dated on or before the last stock count (No = the count already left the pieces out)
+function rtsSave(takeStock){
+  if(!_rtsNo)return;
+  const o=_rtsRead();if(o.err){toast('⚠️ '+o.err);return;}
+  const cd=getStockCountDate(),p=o.p,no=_rtsNo;
+  if(cd&&o.date<=cd&&typeof takeStock!=='boolean'){_askStockBack('This return of #'+no,a=>{if(_rtsNo===no)rtsSave(a===true);},false,'out');return;}
+  closeRts();
+  const nowIso=new Date().toISOString(),take=takeStock!==false;
+  let sup=o.supId==='__new'?sbFindSupplier(o.newSup,''):suppliers.find(x=>String(x.id)===o.supId);
+  const jobs=[];
+  if(!sup){sup={id:uid(),name:o.newSup,phone:'',gstin:'',address:'',notes:'',openingOwed:0,openingTheyOwe:0,updatedAt:nowIso};suppliers.push(sup);saveSup();jobs.push([SHEETS.suppliers,sup]);}
+  const label=o.v?String(o.v.label||''):'';
+  if(take){
+    const orig=Math.max(parseInt(p.qtyOriginal)||0,(parseInt(p.qty)||0)+(parseInt(p.qtySold)||0));
+    _takeFrom(p,o.v?o.v.id:null,o.qty);
+    p.qtyOriginal=Math.max(orig-o.qty,(parseInt(p.qty)||0)+(parseInt(p.qtySold)||0)); // received less returned: never counted as sold
+    p.updatedAt=nowIso;saveStk();jobs.push([SHEETS.inventory,flattenProduct(p)]);pushProductToCatalogueSheet(p);
+  }
+  const t={id:uid(),supplierId:String(sup.id),supplierName:sup.name||'',type:'return',date:o.date,amount:o.value,prodNo:no,prodDesc:(p.name||'')+(label?' ('+label+')':''),qty:o.qty,stockQty:take?o.qty:0,
+    variantId:o.v?String(o.v.id):'',variantLabel:label,reason:o.reason,returnStatus:'dispatched',note:o.note,createdAt:nowIso,updatedAt:nowIso};
+  supplierTxns.push(t);saveSupTxns();jobs.push([SHEETS.supplierTxns,t]);
+  Promise.all(jobs.map(j=>gsWriteConfirmed(j[0],j[1]))).then(r=>{if(r.includes(false))toast('⚠️ Return saved on this device. The next sync will send it to the sheet.',5000);});
+  _rtsRender();renderSuppliersPage2();
+  toast('✅ Return saved: '+o.qty+' piece'+(o.qty!==1?'s':'')+', '+_rtsMoney(o.value)+' off '+(sup.name||'supplier'),4000);
+}
+function _rtsRender(){renderInventory();renderAgingGrid();updateInventoryStats();renderPostingQueue();}
+// Puts the pieces of a deleted return back where they came from. Returns the message to show.
+function _rtsUndo(t){
+  const q=_rtsQty(t),p=_rtsProd(t);
+  if(!p)return '🗑 Return deleted. The suit is no longer in Inventory, so no stock was put back.';
+  const orig=Math.max(parseInt(p.qtyOriginal)||0,(parseInt(p.qty)||0)+(parseInt(p.qtySold)||0));
+  const vs=_rtsVars(p);let v=null;
+  if(vs.length&&t.variantId){
+    v=vs.find(x=>String(x.id)===String(t.variantId));
+    if(!v){v={id:String(t.variantId),label:String(t.variantLabel||''),price:null,qty:0,photos:[]};p.variants.push(v);} // that colour was deleted since
+  }
+  _giveTo(p,v?v.id:null,q);
+  p.qtyOriginal=Math.max(orig+q,(parseInt(p.qty)||0)+(parseInt(p.qtySold)||0));
+  p.updatedAt=new Date().toISOString();saveStk();
+  gsWriteConfirmed(SHEETS.inventory,flattenProduct(p)).then(ok=>{if(!ok)toast('⚠️ Stock put back on this device. The next sync will send it to the sheet.',5000);});
+  pushProductToCatalogueSheet(p);_rtsRender();
+  return '✅ Return deleted. '+q+' piece'+(q!==1?'s':'')+' of #'+parseInt(p.prodNo)+' back in stock'+(vs.length&&!v?' under '+(vs[0].label||'the first colour')+'. Check the colours.':'.');
 }
 
 // ── SUPPLIER TAB STATE ──
@@ -18240,7 +18398,8 @@ function _buildSuppliersPageHTML() {
             + '<div>'
               + '<div style="font-size:13px;font-weight:700;">'+typeLabel(t.type)+'</div>'
               + '<div style="font-size:12px;color:#888;">'+fmtDate(t.date)+(t.mode?' · '+esc(t.mode):'')+(t.ref?' · <span style="font-style:italic;">'+esc(t.ref)+'</span>':'')+'</div>'
-              + (isReturn ? '<div style="font-size:12px;color:#555;">'+(t.prodNo?'#'+t.prodNo+' · ':'')+esc(t.prodDesc||'')+' × '+(t.qty||1)+' '+returnStatusBadge(t.returnStatus)+'</div>' : '')
+              + (isReturn ? '<div style="font-size:12px;color:#555;">'+(t.prodNo?'#'+esc(t.prodNo)+' · ':'')+esc(t.prodDesc||'')+' × '+(parseInt(t.qty)||1)+' '+returnStatusBadge(t.returnStatus)+'</div>' : '')
+              + (isReturn&&(t.reason||_rtsQty(t)) ? '<div style="font-size:12px;color:#555;">'+[esc(t.reason||''),_rtsQty(t)?_rtsQty(t)+' taken off stock':''].filter(Boolean).join(' · ')+'</div>' : '') // v15.23.0
               + (t.note ? '<div style="font-size:12px;color:#888;margin-top:2px;">'+esc(t.note)+'</div>' : '')
             + '</div>'
             + '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">'
@@ -18275,7 +18434,7 @@ function _buildSuppliersPageHTML() {
       stxns.forEach(t => {
         const lbl = t.type==='payment'?'Payment':t.type==='credit'?'Credit':'Return';
         const detail = t.type==='return'
-          ? ((t.prodNo?'#'+t.prodNo+' · ':'')+esc(t.prodDesc||'')+' ×'+(t.qty||1))
+          ? ((t.prodNo?'#'+t.prodNo+' · ':'')+esc(t.prodDesc||'')+' ×'+(t.qty||1)+(t.reason?' · '+esc(t.reason):''))
           : (esc(t.mode||'')+(t.ref?' · '+esc(t.ref):''));
         entries.push({ date: t.date||'', type:t.type, label: lbl, detail, debit:0, credit: parseFloat(t.amount)||0, note: esc(t.note||'') });
       });
@@ -21548,6 +21707,7 @@ function _sbRefProdNos(){
 function _sbMovableReason(x,refs){
   if(!isPendingReview(x))return 'already confirmed';
   if((parseInt(x.qtySold)||0)>0||(x.linkedInvoices||[]).length||refs.has(parseInt(x.prodNo)))return 'already on an invoice';
+  if(_rtsFor(x.prodNo).length)return 'has a return to supplier'; // v15.23.0
   if((x.variants||[]).length)return 'has photos / variants';
   if((x.linkedProducts||[]).length)return 'is linked to other products';
   if(x.dateReel||x.dateStory1||x.dateStory2)return 'already posted';
