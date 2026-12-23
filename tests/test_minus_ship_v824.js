@@ -1,4 +1,4 @@
-// v15.23.0: a minus courier cost is refused wherever it is typed (Edit bill, Bulk edit, new bill, one shipping amount for several bills).
+// v15.24.0: a minus courier cost is refused wherever it is typed (Edit bill, Bulk edit, new bill, one shipping amount for several bills).
 const {makeBackend,openApp,waitIdle}=require('./harness');const assert=require('assert');
 const T0=new Date(Date.now()-36e5).toISOString(),d=T0.slice(0,10);
 const inv=(id,o)=>Object.assign({id,invNo:'INV-'+id,invDate:d,grandTotal:1050,suitsTotal:1000,shipping:50,shippingCost:40,discount:0,invoiceStatus:'Active',custName:'Cust '+id,custState:'Punjab',dispatchMethod:'indiapost',tracking:'CP100000001IN',notes:'old',updatedAt:T0,invUpdatedAt:T0,
