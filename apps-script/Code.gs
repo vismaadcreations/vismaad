@@ -1,4 +1,9 @@
 // Vismaad Creations — Google Apps Script Backend (CORS-safe version)
+// v18 - SIGN-IN AND ONE TIDY-UP (for app v15.19.0). (1) A sign-in code belongs to the device that asked for it (rid), so
+//      wrong tries from elsewhere cannot use it up, and nobody can block an email for an hour with wrong codes. (2) tidyOnce:
+//      with the first sync, one time only, the night-printing email is switched off, the empty StitchCache tab goes,
+//      sign-ins last used before 9-Dec-2026 go (they can sign in again with a code) and 11 in-stock suits join the
+//      customer catalogue. SETUP: none. Merging to main deploys it.
 // v17.1 - UNREADABLE TAB = ERROR (for app v15.17.0). readAll and changes answer with an error naming the tab when a tab
 //      cannot be read. It used to come back empty and the quick sync then skipped that tab's changes until the next day.
 //      SETUP: none. Merging to main deploys it.
@@ -49,8 +54,8 @@
 //      app by a signed-in device (actions widgetKey, widgetStatus, widgetOff). Only its fingerprint is kept, in Script
 //      Properties (WIDGET_KEY_FP); a new key switches the old one off. The key cannot read or change any sheet.
 //      SETUP: none. Merging to main deploys it.
-// v9 - UPI REFERENCE STARTING WITH 0 (for app v14.92.0). Google Sheets stored a reference like 081936741918 as the
-//      number 81936741918, so the payment was never matched and no email was sent. (1) Text made only of digits
+// v9 - UPI REFERENCE STARTING WITH 0 (for app v14.92.0). Google Sheets stored a reference like 012345678901 as the
+//      number 12345678901, so the payment was never matched and no email was sent. (1) Text made only of digits
 //      and starting with 0 is now saved as text (the 0 stays). (2) Old rows that already lost the 0 are read back
 //      with the full reference from their id (U + reference) before matching for the email.
 //      SETUP: paste this file, Deploy > Manage deployments > edit the EXISTING deployment > New version (same link).
@@ -126,7 +131,6 @@ const DEVICES_TAB = 'Devices';
 const CODE_LIFE_SECONDS = 600;      // a code expires after 10 minutes
 const CODE_MAX_TRIES = 5;           // wrong tries before a code is destroyed
 const MAILS_PER_HOUR = 5;           // codes sent per email per hour
-const GUESSES_PER_HOUR = 15;        // wrong tries per email per hour, across all its codes
 const AUTH_CACHE_SECONDS = 60;      // a deleted device is cut off within this time
 const AUTH_REQUIRED = { error: 'Sign-in required', authRequired: true };
 
@@ -223,7 +227,14 @@ function bumpCount(cache, key) {
 }
 
 // Same reply whether or not the email is approved, so nobody can test which addresses are.
-function requestCode(rawEmail) {
+// v18: rid = 32 random characters made by the device that asks. The code is kept under it, so only that device can use the
+// code or use up its tries. An app from before v15.19.0 sends none and shares one slot, as before.
+function codeKey(email, rid) {
+  const r = String(rid === undefined || rid === null ? '' : rid);
+  return 'code:' + sha256Hex(email) + (/^[a-f0-9]{32}$/.test(r) ? ':' + r : '');
+}
+
+function requestCode(rawEmail, rid) {
   const email = cleanEmail(rawEmail);
   if (!email) return { error: 'Please enter a valid email address' };
   const ss = SpreadsheetApp.openById(SHEET_ID);
@@ -242,34 +253,30 @@ function requestCode(rawEmail) {
     return { error: 'The email could not be sent. Please try again later.' };
   }
   bumpCount(cache, 'mails:' + id);
-  cache.put('code:' + id, JSON.stringify({ h: sha256Hex(salt + ':' + code), s: salt, tries: 0 }), CODE_LIFE_SECONDS);
+  cache.put(codeKey(email, rid), JSON.stringify({ h: sha256Hex(salt + ':' + code), s: salt, tries: 0 }), CODE_LIFE_SECONDS);
   return { ok: true };
 }
 
-function verifyCode(rawEmail, rawCode, rawDevice) {
+function verifyCode(rawEmail, rawCode, rawDevice, rid) {
   const WRONG = { error: 'That code is wrong or has expired. Please check it or ask for a new one.' };
   const email = cleanEmail(rawEmail);
   if (!email) return WRONG;
   const cache = CacheService.getScriptCache();
-  const id = sha256Hex(email);
-  if ((parseInt(cache.get('guess:' + id), 10) || 0) >= GUESSES_PER_HOUR) {
-    return { error: 'Too many wrong tries. Please wait an hour and ask for a new code.', locked: true };
-  }
+  const key = codeKey(email, rid); // v18: no hour-long block any more. 5 codes an hour with 5 tries each = 25 guesses in a million.
   const code = String(rawCode === undefined || rawCode === null ? '' : rawCode).trim();
   const ss = SpreadsheetApp.openById(SHEET_ID);
   let stored = null;
-  try { stored = JSON.parse(cache.get('code:' + id) || 'null'); } catch (err) { stored = null; }
+  try { stored = JSON.parse(cache.get(key) || 'null'); } catch (err) { stored = null; }
   const good = stored && /^\d{6}$/.test(code) && sha256Hex(stored.s + ':' + code) === stored.h && isApproved(ss, email);
   if (!good) {
-    bumpCount(cache, 'guess:' + id);
     if (stored) {
       stored.tries = (stored.tries || 0) + 1;
-      if (stored.tries >= CODE_MAX_TRIES) cache.remove('code:' + id);
-      else cache.put('code:' + id, JSON.stringify(stored), CODE_LIFE_SECONDS);
+      if (stored.tries >= CODE_MAX_TRIES) cache.remove(key);
+      else cache.put(key, JSON.stringify(stored), CODE_LIFE_SECONDS);
     }
     return WRONG;
   }
-  cache.remove('code:' + id);
+  cache.remove(key);
   const token = sha256Hex(Utilities.getUuid() + Utilities.getUuid() + Utilities.getUuid());
   const device = String(rawDevice === undefined || rawDevice === null ? '' : rawDevice).replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 80) || 'Unnamed device';
   const now = new Date().toISOString();
@@ -324,7 +331,7 @@ function safeCell(v) {
   const c = v.charAt(0);
   if (c === '=' || c === "'") return "'" + v;
   if ((c === '+' || c === '-' || c === '@') && !/^[+-]?[\d\s.,]+$/.test(v)) return "'" + v;
-  if (/^0\d+$/.test(v)) return "'" + v; // v9: digits starting with 0 (a UPI reference like 081936741918) stay text, so the 0 is kept
+  if (/^0\d+$/.test(v)) return "'" + v; // v9: digits starting with 0 (a UPI reference like 012345678901) stay text, so the 0 is kept
   return v;
 }
 
@@ -400,7 +407,7 @@ var PAY_PART_MAX = 199900;
 function _payCents(x) { const n = parseFloat(x); return isFinite(n) ? Math.round(n * 100) : NaN; }
 function _payTime(v) { const n = Date.parse(v || ''); return isFinite(n) ? n : NaN; }
 function payCleanUtr(v) { const s = String(v == null ? '' : v).replace(/[\s-]/g, ''); return /^\d{12}$/.test(s) ? s : ''; }
-// v9: rows saved before v9 lost the first 0 of a reference (081936741918 became 81936741918). The id (U + reference)
+// v9: rows saved before v9 lost the first 0 of a reference (012345678901 became 12345678901). The id (U + reference)
 // kept it, so the full reference is read back from there. Same as payUtrFix in the app.
 function payUtrFix(r) {
   if (!r || typeof r !== 'object') return r;
@@ -693,6 +700,102 @@ function widgetNumbers(d, today) {
 }
 
 // ── v6: the catalogue route ──────────────────────────────────
+// Adds or updates one row of the customer catalogue, matched on id. Call inside withLock.
+function catWriteRow(sheetName, payload) {
+  const catSS = SpreadsheetApp.openById(CATALOGUE_SHEET_ID);
+  let sh = catSS.getSheetByName(sheetName);
+  if (!sh) sh = catSS.insertSheet(sheetName);
+
+  const existing = sh.getDataRange().getValues();
+  let headers = existing.length > 0 ? existing[0].map(String) : [];
+  if (headers.length === 1 && headers[0] === '') headers = []; // an empty tab reads as one blank cell
+
+  // Add any new keys from payload
+  Object.keys(payload).forEach(k => { if (!headers.includes(k)) headers.push(k); });
+
+  // Write headers row
+  sh.getRange(1, 1, 1, headers.length).setValues([headers.map(safeCell)]);
+
+  // Find existing row by id
+  const allData = sh.getDataRange().getValues();
+  const idIdx = headers.indexOf('id');
+  let targetRow = -1;
+  if (idIdx >= 0 && allData.length > 1) {
+    for (let i = 1; i < allData.length; i++) {
+      if (String(allData[i][idIdx]) === String(payload['id'])) {
+        targetRow = i + 1; break;
+      }
+    }
+  }
+
+  const rowData = headers.map(h => safeCell(payload[h] !== undefined ? payload[h] : ''));
+  if (targetRow > 0) {
+    sh.getRange(targetRow, 1, 1, headers.length).setValues([rowData]);
+  } else {
+    sh.appendRow(rowData);
+  }
+  return { ok: true };
+}
+
+// ── v18: ONE TIDY-UP (owner's review list, 23-Dec-2026) ──────
+// Runs with the first sync after the deploy, then never again: finished steps are kept in Script Property TIDY_V18.
+// A step that fails is tried again on later syncs, 5 times at most. It never stops or changes the sync itself.
+const TIDY_PROP = 'TIDY_V18';
+const TIDY_DEVICE_CUTOFF = '2026-12-09T00:00:00+05:30'; // sign-ins last used before this are removed
+const TIDY_CATALOGUE_ADD = ['253', '268', '269', '274', '277', '282', '292', '296', '298', '300', '307'];
+const TIDY_STEPS = {
+  nightEmail: () => {
+    ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === 'nightPrintEmail') ScriptApp.deleteTrigger(t); });
+  },
+  stitchTab: () => {
+    const ss = SpreadsheetApp.openById(SHEET_ID), sh = ss.getSheetByName('StitchCache');
+    if (sh && sh.getLastRow() <= 1) ss.deleteSheet(sh); // only while it holds no rows
+  },
+  oldDevices: token => {
+    const sh = SpreadsheetApp.openById(SHEET_ID).getSheetByName(DEVICES_TAB); if (!sh) return;
+    const rows = sh.getDataRange().getValues(), me = sha256Hex(String(token || '')), cut = new Date(TIDY_DEVICE_CUTOFF).getTime();
+    for (let r = rows.length - 1; r >= 1; r--) {
+      const seen = new Date(rows[r][4]).getTime();
+      if (String(rows[r][0]) === me || !(seen > 0) || seen >= cut) continue;
+      sh.deleteRow(r + 1);
+      CacheService.getScriptCache().remove('ok:' + String(rows[r][0]));
+    }
+  },
+  catalogue: () => {
+    const num = v => String(parseInt(v, 10) || '');
+    const cat = SpreadsheetApp.openById(CATALOGUE_SHEET_ID).getSheetByName('Catalogue');
+    const vals = cat ? cat.getDataRange().getValues() : [[]], idAt = vals[0].map(String).indexOf('id');
+    if (idAt < 0) throw new Error('The catalogue has no id column');
+    const have = {}; vals.slice(1).forEach(r => { have[num(r[idAt])] = true; });
+    const best = {};
+    readSheet('Inventory').rows.forEach(p => {
+      const n = num(p.prodNo); if (TIDY_CATALOGUE_ADD.indexOf(n) < 0) return;
+      if (!best[n] || (Date.parse(p.updatedAt) || 0) > (Date.parse(best[n].updatedAt) || 0)) best[n] = p;
+    });
+    TIDY_CATALOGUE_ADD.forEach(n => {
+      const p = best[n], colours = p && String(p.variants || '').trim();
+      if (!p || have[n] || !(parseInt(p.qty, 10) > 0) || !p.name || (colours && colours !== '[]')) return; // colours: only the app can build that row
+      catWriteRow('Catalogue', { id: n, prodNo: parseInt(n, 10), name: p.name, fabric: p.fabric || '', sellPrice: parseFloat(p.sellPrice) || 0,
+        inStock: '1', reelUrl: p.reelUrl || '', variants: '[]', updatedAt: new Date().toISOString() });
+    });
+  }
+};
+function tidyOnce(token) {
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const read = () => { try { return JSON.parse(props.getProperty(TIDY_PROP) || '{}') || {}; } catch (e) { return {}; } };
+    const left = st => Object.keys(TIDY_STEPS).filter(k => st[k] !== 'done');
+    const now = read(); if (!left(now).length || (now.tries || 0) >= 5) return;
+    withLock(() => {
+      const st = read(); if (!left(st).length || (st.tries || 0) >= 5) return { ok: true };
+      st.tries = (st.tries || 0) + 1;
+      left(st).forEach(k => { try { TIDY_STEPS[k](token); st[k] = 'done'; } catch (e) { st[k] = String(e.message).slice(0, 120); Logger.log('Tidy ' + k + ': ' + e.message); } });
+      props.setProperty(TIDY_PROP, JSON.stringify(st));
+      return { ok: true };
+    });
+  } catch (e) { Logger.log('Tidy: ' + e.message); }
+}
+
 function handleCatalogue(params, action) {
   if (params.sheetId !== CATALOGUE_SHEET_ID) return { error: 'This sheet cannot be opened here' };
   const sheetName = params.sheet || 'Catalogue';
@@ -718,39 +821,7 @@ function handleCatalogue(params, action) {
     if (!deviceAllowed(params.t)) return AUTH_REQUIRED;
     const payload = JSON.parse(params.data || '{}');
     return withLock(function () {
-      const catSS = SpreadsheetApp.openById(CATALOGUE_SHEET_ID);
-      let sh = catSS.getSheetByName(sheetName);
-      if (!sh) sh = catSS.insertSheet(sheetName);
-
-      const existing = sh.getDataRange().getValues();
-      let headers = existing.length > 0 ? existing[0].map(String) : [];
-      if (headers.length === 1 && headers[0] === '') headers = []; // an empty tab reads as one blank cell
-
-      // Add any new keys from payload
-      Object.keys(payload).forEach(k => { if (!headers.includes(k)) headers.push(k); });
-
-      // Write headers row
-      sh.getRange(1, 1, 1, headers.length).setValues([headers.map(safeCell)]);
-
-      // Find existing row by id
-      const allData = sh.getDataRange().getValues();
-      const idIdx = headers.indexOf('id');
-      let targetRow = -1;
-      if (idIdx >= 0 && allData.length > 1) {
-        for (let i = 1; i < allData.length; i++) {
-          if (String(allData[i][idIdx]) === String(payload['id'])) {
-            targetRow = i + 1; break;
-          }
-        }
-      }
-
-      const rowData = headers.map(h => safeCell(payload[h] !== undefined ? payload[h] : ''));
-      if (targetRow > 0) {
-        sh.getRange(targetRow, 1, 1, headers.length).setValues([rowData]);
-      } else {
-        sh.appendRow(rowData);
-      }
-      return { ok: true };
+      return catWriteRow(sheetName, payload);
     });
   }
 
@@ -925,8 +996,8 @@ function doGet(e) {
     // Public: only these need no sign-in
     if (action === 'ping')              result = { ok: true, ts: Date.now() };
     else if (action === 'widget')       result = widgetSummary(params.k); // v10: own key, numbers only
-    else if (action === 'requestCode')  result = withLock(() => requestCode(params.email));
-    else if (action === 'verifyCode')   result = withLock(() => verifyCode(params.email, params.code, params.device));
+    else if (action === 'requestCode')  result = withLock(() => requestCode(params.email, params.rid));
+    else if (action === 'verifyCode')   result = withLock(() => verifyCode(params.email, params.code, params.device, params.rid));
     else if (action === 'catHit')       result = catHit(params.k, params.p); // v12: public counter, numbers only · v17 suit number
     else if (action === 'track')        result = linkAnswer('t', params.k); // v13: signed link, one bill's parcels
     else if (action === 'gift')         result = linkAnswer('g', params.k); // v13: signed link, one coupon
@@ -947,7 +1018,7 @@ function doGet(e) {
 // Everything below needs a signed-in device
 function mainAction(action, sheet, params) {
   if (action === 'signOut')       return signOut(params.t);
-  if (action === 'readAll')       return readAllSheets(validSince(params.since));                // v3 · v16 since
+  if (action === 'readAll')       { tidyOnce(params.t); return readAllSheets(validSince(params.since)); } // v3 · v16 since · v18 tidy
   if (action === 'changes')       return readChanges(params.tabs, validSince(params.since));      // v16
   if (action === 'archivePreGst') return withLock(() => archivePreGst(params.cutoff));           // v3 · v4 locked
   if (action === 'widgetKey')     return withLock(() => widgetNewKey());                       // v10
