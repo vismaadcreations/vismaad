@@ -3,10 +3,14 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.27.0
+APP: Vismaad Creations v15.28.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.27.0: DROPSHIP REPORT: OWED = STILL UNPAID, SHIPPING INCLUDED; ONE-TIME RS 50 SHIPPING ON OLD BILLS. Nothing to set up. Code.gs unchanged.
+LAST_CHANGE: 23-Dec-2026 - v15.28.0: DROPSHIP REPORT: TOTAL PROFIT. Nothing to set up. Code.gs unchanged.
+(BX1) Total profit (before GST) on each supplier card and under the table: sale + shipping the customer paid - cost price - courier cost (row.profit, _dsTotals). It follows the filters; a loss is red.
+(BX2) Suits with a cost or shipping amount missing are left out, with "n suits not counted". Suits given by hand have no courier cost and now show a profit. Courier money spent on a cancelled or returned suit is taken off, also in the Excel file.
+TESTS: test_ds_profit_v828.js.
+PREV_CHANGE: 23-Dec-2026 - v15.27.0: DROPSHIP REPORT: OWED = STILL UNPAID, SHIPPING INCLUDED; ONE-TIME RS 50 SHIPPING ON OLD BILLS. Nothing to set up. Code.gs unchanged.
 (BW1) On each device's first sync, dropship bills dated up to 23-Dec-2026 that the Dropship Report asks shipping for get an actual shipping cost of Rs 50 x pieces (_dsFillShip50, flag vc_ds_ship50; never after 31-Dec-2026). Not touched: bills with an amount, hand-delivered, cancelled before posting, new bills. Old and new values are in the InvoiceLog tab. An India Post tariff read later replaces the Rs 50.
 (BW2) The "Include shipping in owed & profit" tick is gone. Owed is the suit and shipping still to be paid (row.owed) and adds up to Total due on the supplier cards; "Total owed" under the table and under the cancelled / returned list. Before, it showed the full cost even after it was paid.
 (BW3) Profit always counts shipping, what the customer paid and what the courier cost. The Excel file has one Owed and one Profit column.
@@ -17850,10 +17854,13 @@ function _dsRows(allFilters){
       const missCost=!costPrice&&(!released||refund==='due'),missShip=shipState==='waiting'||shipState==='unposted';
       // v15.27.0: owed = what is still to be paid, suit and shipping, as in Total due (_dsTotals). null = an amount is missing and nothing else is due.
       const suitDue=released||suitPaid?0:costPrice*qty,shipDue=it.dsShipPaid||!(paid>0)?0:cost[idx],unknown=missCost&&!released&&!suitPaid||missShip&&!it.dsShipPaid;
-      rows.push({inv,idx,owed:unknown&&!(suitDue+shipDue)?null:suitDue+shipDue,missCost,missShip,isVoid,unsent,released,refund,backDate:it.dsBackDate,refundDate:it.dsRefundDate,desc:it.desc,prodNo:it.prodNo,dsSupId:String(it.dsSupId),dsSupName:String(it.dsSupName||''),dsDate,
+      // v15.28.0: profit before GST. null = cost or shipping missing. Cancelled / returned: no sale, only the courier money lost.
+      const saleAmt=(parseFloat(it.unitPrice)||0)*qty,courier=paid>0?cost[idx]:0,noProfit=missShip||!isVoid&&!costPrice;
+      const profit=noProfit?null:isVoid?0-courier:saleAmt+coll[idx]-costPrice*qty-courier;
+      rows.push({inv,idx,profit,owed:unknown&&!(suitDue+shipDue)?null:suitDue+shipDue,missCost,missShip,isVoid,unsent,released,refund,backDate:it.dsBackDate,refundDate:it.dsRefundDate,desc:it.desc,prodNo:it.prodNo,dsSupId:String(it.dsSupId),dsSupName:String(it.dsSupName||''),dsDate,
         dsPaid:it.dsPaid||false,dsPaidDate:it.dsPaidDate||'',dsUpfront:it.dsUpfront||false,
         shipPaid:it.dsShipPaid,shipPaidDate:it.dsShipPaidDate,
-        qty,hasCost:!!costPrice,suitCost:costPrice*qty,saleAmt:(parseFloat(it.unitPrice)||0)*qty,
+        qty,hasCost:!!costPrice,suitCost:costPrice*qty,saleAmt,
         shipCollected:coll[idx],shipOwed:paid>0?cost[idx]:null,shipState,mixed,status});
     });
   });
@@ -17863,7 +17870,8 @@ function _dsRows(allFilters){
 function _dsTotals(rows){
   const by=Object.create(null),waiting=Object.create(null),noAmt=Object.create(null);
   rows.forEach(r=>{
-    const b=by[r.dsSupId]=by[r.dsSupId]||{name:r.dsSupName,articles:0,saleTotal:0,shipCollected:0,suitDue:0,suitPaid:0,shipDue:0,shipPaid:0,missingCost:0,shortfall:0,waiting:0,paidNoAmt:0,voidCount:0,refundDue:0};
+    const b=by[r.dsSupId]=by[r.dsSupId]||{name:r.dsSupName,articles:0,saleTotal:0,shipCollected:0,suitDue:0,suitPaid:0,shipDue:0,shipPaid:0,missingCost:0,shortfall:0,waiting:0,paidNoAmt:0,voidCount:0,refundDue:0,profit:0,counted:0,notCounted:0};
+    if(r.profit===null)b.notCounted+=r.qty;else{b.profit+=r.profit;if(!r.isVoid||r.profit)b.counted+=r.qty;}
     if(r.isVoid)b.voidCount+=r.qty; // v15.21.0: no sale took place
     else{b.articles+=r.qty;b.saleTotal+=r.saleAmt;b.shipCollected+=r.shipCollected;}
     if(r.released){if(r.refund==='due')b.refundDue+=r.suitCost;if(r.missCost)b.missingCost+=r.qty;}
@@ -18070,6 +18078,9 @@ function renderDSReport(){
 
   // Summary cards: suits and shipping apart, then together
   const bySup=_dsTotals(filtered);
+  // v15.28.0: total profit, on each card and under the table
+  const profitTxt=b=>{const n=Math.round(b.profit*100)/100;return b.counted?`<strong style="color:${n<0?'#c0392b':'#1e7e45'};">${n<0?'-':''}${f(Math.abs(n))}</strong>`:'—';};
+  const notCounted=b=>b.notCounted?`<div style="color:#92400e;font-size:12px;font-weight:400;">${b.notCounted} suit${b.notCounted===1?'':'s'} not counted (cost or shipping missing)</div>`:'';
   let summaryHtml='';
   Object.keys(bySup).forEach(sid=>{
     const b=bySup[sid];
@@ -18084,6 +18095,7 @@ function renderDSReport(){
         <div>Total Sale: <strong>${f(b.saleTotal)}</strong></div>
         <div>Ship Collected: <strong>${f(b.shipCollected)}</strong></div>
         <div>Courier Cost: <strong>${b.shipDue+b.shipPaid>0?f(b.shipDue+b.shipPaid):'<span style="color:#777;">not entered</span>'}</strong></div>`}
+        ${_dsTab==='dues'?'':`<div style="grid-column:1/-1;border-top:1px solid #ffe0b2;padding-top:6px;">Total profit (before GST): <span data-ds-profit="${esc(sid)}">${profitTxt(b)}</span>${notCounted(b)}</div>`}
         ${b.waiting?`<div style="grid-column:1/-1;background:#fef3c7;border-radius:6px;padding:6px 8px;color:#92400e;font-weight:600;">${b.waiting} bill${b.waiting===1?'':'s'} waiting for tariff, not in Shipping due yet</div>`:''}
         ${b.shortfall>0.004&&_dsTab!=='dues'?`<div style="grid-column:1/-1;background:#fde8e8;border-radius:6px;padding:6px 8px;color:#c0392b;font-weight:600;">⚠️ Shipping shortfall: ${f(b.shortfall)} (courier cost > collected)</div>`:''}
         ${b.paidNoAmt?`<div style="grid-column:1/-1;background:#fde8e8;border-radius:6px;padding:6px 8px;color:#991b1b;font-weight:600;">⚠️ ${b.paidNoAmt} bill${b.paidNoAmt===1?'':'s'} marked shipping paid with no amount</div>`:''}
@@ -18127,10 +18139,14 @@ function renderDSReport(){
   const suitBtn=(r,key,jid)=>`<button type="button" data-ds-suit="${esc(key)}" onclick="cycleDSPaid('${jid}',${r.idx})" style="${btn}${r.isVoid?'min-height:36px;min-width:40px;':''}" title="Change suit status" aria-label="Change suit status">${r.dsUpfront?'↩':'✓'}</button>`;
   const shipBtn=(r,key,jid)=>r.shipState==='none'&&!r.shipPaid?'':`<button type="button" data-ds-ship="${esc(key)}" onclick="cycleDSShip('${jid}',${r.idx})" style="${btn}${r.isVoid?'min-height:36px;min-width:40px;':''}" title="Change shipping status" aria-label="Change shipping status">${r.shipPaid?'↩':'✓'}</button>`;
   const owedSum=(id,l)=>`<div style="display:flex;justify-content:space-between;gap:10px;border-top:1px solid #f0e8da;padding:10px 8px 0;font-size:13px;font-weight:600;"><span>Total owed</span><span id="${id}">${f(l.reduce((s,r)=>s+(r.owed||0),0))}</span></div>`;
+  const profitSum=()=>{
+    const b={profit:0,counted:0,notCounted:0};Object.values(bySup).forEach(x=>{b.profit+=x.profit;b.counted+=x.counted;b.notCounted+=x.notCounted;});
+    const lost=voids.reduce((s,r)=>s-(r.profit||0),0);
+    return `<div id="ds-profit-line" style="padding:8px 8px 0;font-size:13px;font-weight:600;"><div style="display:flex;justify-content:space-between;gap:10px;"><span>Total profit (before GST)</span><span id="ds-profit-total">${profitTxt(b)}</span></div>${notCounted(b)}${lost>0.004?`<div style="color:#666;font-size:12px;font-weight:400;">${f(lost)} courier cost of cancelled or returned suits taken off</div>`:''}</div>`;
+  };
   const detailRows=listed.map(r=>{
     const key=r.inv.id+'_'+r.idx,isSelected=_dsSelected.has(key),jid=_jsq(r.inv.id);
-    const c=r.shipOwed,known=r.hasCost&&c!==null;
-    const owedShow=r.owed,profitShow=!known?null:r.saleAmt+r.shipCollected-r.suitCost-c; // v15.27.0
+    const c=r.shipOwed,owedShow=r.owed,profitShow=r.profit;
     const shortfall=c!==null?Math.max(0,c-r.shipCollected):0;
     const miss=r.missCost||r.missShip;
     return `<tr ${miss?`data-ds-miss="${esc(key)}" onclick="if(!event.target.closest('button,input'))_dsFill('${jid}','${r.missCost?'cost':'ship'}',${r.idx})" `:''}style="border-bottom:1px solid #f0e8da;${miss?'cursor:pointer;background:'+_DS_MISS_BG+';':isSelected?'background:#fff8ee;':''}">
@@ -18208,7 +18224,7 @@ function renderDSReport(){
       ${listed.length?`<div class="ds-scroll" style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;min-width:900px;">
         <thead><tr style="background:var(--goldp);text-align:left;">${_dsSelectMode?'<th style="padding:8px 6px;"></th>':''}${heads}</tr></thead>
         <tbody>${detailRows}</tbody>
-      </table></div>${owedSum('ds-owed-total',listed)}`:'<div style="text-align:center;color:#666;padding:20px;">'+(voids.length?'Only cancelled or returned suits here, listed below':_dsMissOnly?'✅ Nothing missing: every suit here has its cost and shipping':'No DS articles found for selected filters')+'</div>'}
+      </table></div>${owedSum('ds-owed-total',listed)}${_dsMissOnly?'':profitSum()}`:'<div style="text-align:center;color:#666;padding:20px;">'+(voids.length?'Only cancelled or returned suits here, listed below':_dsMissOnly?'✅ Nothing missing: every suit here has its cost and shipping':'No DS articles found for selected filters')+'</div>'}
     </div>
 
     ${voids.length?`<div class="card" id="ds-void-card" style="margin-bottom:12px;">
@@ -18301,7 +18317,7 @@ function _dsCsvCell(v){
 function exportDSExcel(){
   const r2=v=>Math.round(v*100)/100;
   const rows=_dsRows().filter(r=>!_dsMissOnly||r.missCost||r.missShip).sort((a,b)=>a.isVoid-b.isVoid).map(r=>{
-    const c=r.shipOwed,known=r.hasCost&&c!==null&&!r.isVoid; // v15.21.0
+    const c=r.shipOwed;
     const short=c!==null&&!r.isVoid?Math.max(0,c-r.shipCollected):0;
     return{
       'Invoice':r.inv.invNo||r.inv.id,
@@ -18317,7 +18333,7 @@ function exportDSExcel(){
       'Shortfall':short?r2(short):'',
       'Owed':r.owed!==null?r2(r.owed):'',
       'Refund Due':r.refund==='due'&&r.hasCost?r2(r.suitCost):'',
-      'Profit':known?r2(r.saleAmt+r.shipCollected-r.suitCost-c):'',
+      'Profit':r.profit===null||r.isVoid&&!r.profit?'':r2(r.profit),
       'Suit Status':r.refund==='due'?'Refund due':r.refund==='got'?'Refund received':r.released?(r.unsent?'Nothing due':'Supplier took it back'):r.dsUpfront?'Upfront Paid':r.dsPaid?'Paid':'Unpaid',
       'Suit Paid Date':r.dsPaidDate,
       'Shipping Status':r.unsent?'Nothing due':r.shipPaid?(r.missShip?'Paid, no amount':'Paid'):({waiting:'Waiting for tariff',unposted:'Not posted yet',none:'No courier'})[r.shipState]||'Due',

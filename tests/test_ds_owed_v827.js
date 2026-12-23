@@ -71,7 +71,7 @@ run('Excel: one Owed and one Profit, the same as on the screen',async p=>{
   const c=await p.evaluate(async()=>{let b;window.vcSaveFile=x=>{b=x;};exportDSExcel();return(await b.text()).split('\n').map(l=>l.split(','));});
   assert.deepEqual(c[0].filter(h=>/Owed|Profit/.test(h)),['Owed','Profit']);const g=(id,h)=>c.find(x=>x[0]==='INV-'+id)[c[0].indexOf(h)];
   assert.deepEqual(['A','B','C','D','E','F','G','H','J','K','L'].map(k=>g(k,'Owed')),['680','70','600','0','45.5','40','600','','633','31','29']);
-  assert.equal(g('M','Owed'),'0');assert.equal(g('A','Profit'),'370');assert.equal(g('G','Profit'),'');assert.equal(g('J','Profit'),'');
+  assert.equal(g('M','Owed'),'0');assert.equal(g('A','Profit'),'370');assert.equal(g('G','Profit'),'');assert.equal(g('J','Profit'),'-33');
   near(c.slice(1).reduce((s,x)=>s+(+x[c[0].indexOf('Owed')]||0),0),await totalDue(p,'S1')+1250);
 });
 for(const [n,vp] of [['phone',{width:390,height:844}],['small phone',{width:320,height:640}],['computer',{width:1366,height:768}]])run('Layout on '+n,async p=>{
