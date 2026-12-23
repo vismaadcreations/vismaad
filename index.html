@@ -3,10 +3,14 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.30.0
+APP: Vismaad Creations v15.31.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.30.0: EIGHT GAPS BETWEEN THE DAY'S UPDATES CLOSED. Nothing to set up. Code.gs unchanged.
+LAST_CHANGE: 23-Dec-2026 - v15.31.0: TWO OLDER ISSUES CLOSED. Nothing to set up. Code.gs unchanged.
+(CA1) Security: a supplier's id and name are plain text on Suppliers & Bills, in the supplier lists and on the dropship button of a bill. Before, code typed into the Suppliers tab of the Sheet could run in the app. The page's own weaker esc() is gone; the supplier ledger now shows & and ' as typed.
+(CA2) A purchase date from another device is put right in each sync, so P&L and Courier Spend count it.
+TESTS: test_supid_purdate_v831.js.
+PREV_CHANGE: 23-Dec-2026 - v15.30.0: EIGHT GAPS BETWEEN THE DAY'S UPDATES CLOSED. Nothing to set up. Code.gs unchanged.
 (BZ1) What to buy: on a bill with own and dropship suits, the bill total is shared over all its suits (vcWtbData). It was given to the own suits only, so their profit was too high.
 (BZ2) A new bill from another device gets a proper date as it arrives (parseInvoiceRow), so P&L and Home profit count it at once, not after a restart.
 (BZ3) Partner Report: sold prices, sale and profit are after discount (_dsDiscSplit), with a "Discount given" line.
@@ -5895,7 +5899,8 @@ async function syncAll(manual){
         if(remTime>locTime)pm[key]=r;
       }
     });
-    purchases=Object.values(pm).sort((a,b)=>(a.date||'')>(b.date||'')?1:-1);
+    purchases=Object.values(pm).map(x=>{const d=toISODate(x.date);if(d)x.date=d;return x;}).sort( // v15.31.0: the sheet hands dates back as long text, which P&L and Courier Spend cannot read
+      (a,b)=>(a.date||'')>(b.date||'')?1:-1);
 
     // SUPPLIERS — newer updatedAt wins; remote-only items added
     let remSup=[];
@@ -7095,12 +7100,12 @@ function renderItems(){
       </div>
       <div class="vc-ow" style="margin-top:10px;">
         <button type="button" onclick="toggleDSItem(${it.id})" style="background:${it.dsSupId?'#fff3e0':'#f5f5f5'};border:1.5px solid ${it.dsSupId?'#e67e22':'#ddd'};border-radius:${it.dsSupId?'8px 8px 0 0':'8px'};padding:7px 12px;font-size:12px;font-weight:600;color:${it.dsSupId?'#e67e22':'#999'};cursor:pointer;width:100%;text-align:left;">
-          📦 ${it.dsSupId?'Dropship: '+(it.dsSupName||'Supplier'):'Mark as Dropship (DS)'}
+          📦 ${it.dsSupId?'Dropship: '+esc(it.dsSupName||'Supplier'):'Mark as Dropship (DS)'}
         </button>
         ${it.dsSupId?`<div style="background:#fff8ee;border:1px solid #ffe0b2;border-radius:0 0 8px 8px;padding:8px 10px;margin-top:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
           <select onchange="updateItemDS(${it.id},'dsSupId',this.value,this.options[this.selectedIndex]?.text)" style="flex:1;min-width:120px;padding:7px 8px;border-radius:6px;border:1px solid #ddd;font-size:12px;">
             <option value="">— Select Supplier —</option>
-            ${suppliers.map(s=>`<option value="${s.id}" ${s.id===it.dsSupId?'selected':''}>${esc(s.name)}</option>`).join('')}
+            ${suppliers.map(s=>`<option value="${esc(s.id)}" ${s.id===it.dsSupId?'selected':''}>${esc(s.name)}</option>`).join('')}
           </select>
           <input type="date" value="${it.dsDate||''}" onchange="updateItemDS(${it.id},'dsDate',this.value)" style="padding:7px 8px;border-radius:6px;border:1px solid #ddd;font-size:12px;flex:1;min-width:110px;"/>
         </div>`:''}
@@ -9168,7 +9173,7 @@ function renderEditDSItems(inv){
       ${_editVarSelect(inv,it,idx)}
       ${isDS?`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
         <select onchange="updateEditDSItem('${inv.id}',${idx},'dsSupId',this.value,this.options[this.selectedIndex]?.text)" style="flex:1;min-width:120px;padding:7px 8px;border-radius:6px;border:1px solid #ddd;font-size:12px;">
-          ${suppliers.some(s=>s.id===it.dsSupId)?'':'<option value="">— Select Supplier —</option>'}${suppliers.map(s=>`<option value="${s.id}" ${s.id===it.dsSupId?'selected':''}>${esc(s.name)}</option>`).join('')}
+          ${suppliers.some(s=>s.id===it.dsSupId)?'':'<option value="">— Select Supplier —</option>'}${suppliers.map(s=>`<option value="${esc(s.id)}" ${s.id===it.dsSupId?'selected':''}>${esc(s.name)}</option>`).join('')}
         </select>
         <input type="date" value="${dsDate}" onchange="updateEditDSItem('${inv.id}',${idx},'dsDate',this.value)" style="padding:7px 8px;border-radius:6px;border:1px solid #ddd;font-size:12px;flex:1;min-width:110px;"/>
         <label style="display:flex;align-items:center;gap:5px;font-size:12px;color:#888;white-space:nowrap;">
@@ -17324,7 +17329,7 @@ function openAddBill(supId) {
   document.getElementById('bill-modal-id').value = '';
   const supSel = document.getElementById('bill-sup-sel');
   supSel.innerHTML = '<option value="">— select supplier —</option>'
-    + suppliers.map(s => '<option value="' + s.id + '" ' + (supId && String(s.id) === String(supId) ? 'selected' : '') + '>'+esc(s.name)+'</option>').join('');
+    + suppliers.map(s => '<option value="' + esc(s.id) + '" ' + (supId && String(s.id) === String(supId) ? 'selected' : '') + '>'+esc(s.name)+'</option>').join('');
   document.getElementById('bill-date').value = today();
   document.getElementById('bill-due').value = '';
   document.getElementById('bill-no').value = '';
@@ -17343,7 +17348,7 @@ function openEditBill(id) {
   document.getElementById('bill-modal-id').value = b.id;
   const supSel = document.getElementById('bill-sup-sel');
   supSel.innerHTML = '<option value="">— select supplier —</option>'
-    + suppliers.map(s => '<option value="' + s.id + '" ' + (String(s.id) === String(b.supId) ? 'selected' : '') + '>'+esc(s.name)+'</option>').join('');
+    + suppliers.map(s => '<option value="' + esc(s.id) + '" ' + (String(s.id) === String(b.supId) ? 'selected' : '') + '>'+esc(s.name)+'</option>').join('');
   document.getElementById('bill-date').value = b.date || '';
   document.getElementById('bill-due').value = b.dueDate || '';
   document.getElementById('bill-no').value = b.billNo || '';
@@ -18405,7 +18410,6 @@ function renderSuppliersPage2() {
 
 function _buildSuppliersPageHTML() {
   const f  = n => '₹' + parseFloat(n||0).toLocaleString('en-IN', {minimumFractionDigits:2});
-  const esc = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   const typeLabel = t => t==='payment'?'💸 Payment':t==='credit'?'🏷️ Credit':'↩️ Return';
   const returnStatusBadge = s => {
     if(s==='acknowledged') return '<span style="font-size:10px;font-weight:700;color:#fff;background:#27ae60;padding:1px 6px;border-radius:6px;">Acknowledged</span>';
@@ -18445,7 +18449,7 @@ function _buildSuppliersPageHTML() {
   }
 
   suppliers.forEach(s => {
-    const sid = String(s.id);
+    const sid = String(s.id), sidJs = _jsq(sid); // v15.31.0: sidJs is the id as plain text inside an onclick
     const net = supNetOutstanding(sid);
     const tab = _supTab[sid] || 'bills';
     const supBills = bills.filter(b => String(b.supId) === sid);
@@ -18471,25 +18475,25 @@ function _buildSuppliersPageHTML() {
           + '<div style="font-size:16px;font-weight:700;color:' + netColor + ';">' + f(Math.abs(net)) + '</div>'
         + '</div>'
         + '<div style="display:flex;gap:6px;">'
-          + '<button class="btn btn-o btn-sm" onclick="openEditSupplier(\'' + sid + '\')">✏️</button>'
-          + '<button class="btn btn-o btn-sm" style="color:#c0392b;" onclick="deleteSupplier(\'' + sid + '\')">🗑</button>'
+          + '<button class="btn btn-o btn-sm" onclick="openEditSupplier(\'' + sidJs + '\')">✏️</button>'
+          + '<button class="btn btn-o btn-sm" style="color:#c0392b;" onclick="deleteSupplier(\'' + sidJs + '\')">🗑</button>'
         + '</div>'
       + '</div>'
     + '</div>';
 
-    if (dsDue(sid) > 0.004) html += '<div data-sup-ds="' + esc(sid).replace(/"/g, '&quot;') + '" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:#fff8ee;border:1px solid #ffe0b2;border-radius:8px;padding:8px 10px;margin-bottom:12px;font-size:13px;color:#7a4a00;"><span>📦 Dropship dues, separate: <strong>' + f(dsDue(sid)) + '</strong></span><button type="button" class="btn btn-o btn-sm" onclick="showSubPage(\'dsreport\')">Open report</button></div>';
+    if (dsDue(sid) > 0.004) html += '<div data-sup-ds="' + esc(sid) + '" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:#fff8ee;border:1px solid #ffe0b2;border-radius:8px;padding:8px 10px;margin-bottom:12px;font-size:13px;color:#7a4a00;"><span>📦 Dropship dues, separate: <strong>' + f(dsDue(sid)) + '</strong></span><button type="button" class="btn btn-o btn-sm" onclick="showSubPage(\'dsreport\')">Open report</button></div>';
 
     // ── Action buttons ──
     html += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">'
-      + '<button class="btn btn-o btn-sm" onclick="openAddBill(\'' + sid + '\')">🧾 + Bill</button>'
-      + '<button class="btn btn-g btn-sm" onclick="openStxnPayModal(\'' + sid + '\')">💸 + Payment</button>'
-      + '<button class="btn btn-o btn-sm" onclick="openStxnCreditModal(\'' + sid + '\')">🏷️ + Credit</button>'
-      + '<button class="btn btn-o btn-sm" onclick="openStxnReturnModal(\'' + sid + '\')">↩️ + Return</button>'
+      + '<button class="btn btn-o btn-sm" onclick="openAddBill(\'' + sidJs + '\')">🧾 + Bill</button>'
+      + '<button class="btn btn-g btn-sm" onclick="openStxnPayModal(\'' + sidJs + '\')">💸 + Payment</button>'
+      + '<button class="btn btn-o btn-sm" onclick="openStxnCreditModal(\'' + sidJs + '\')">🏷️ + Credit</button>'
+      + '<button class="btn btn-o btn-sm" onclick="openStxnReturnModal(\'' + sidJs + '\')">↩️ + Return</button>'
     + '</div>';
 
     // ── Tabs ──
     const tabBtn = (id, label) =>
-      '<button onclick="setSupTab(\'' + sid + '\',\'' + id + '\')" style="padding:7px 14px;border-radius:20px;border:none;font-size:12px;font-weight:600;cursor:pointer;'
+      '<button onclick="setSupTab(\'' + sidJs + '\',\'' + id + '\')" style="padding:7px 14px;border-radius:20px;border:none;font-size:12px;font-weight:600;cursor:pointer;'
       + (tab===id ? 'background:var(--brown);color:#fff;' : 'background:var(--cream);color:var(--ink);')
       + '">' + label + '</button>';
     html += '<div style="display:flex;gap:6px;margin-bottom:12px;">'
@@ -18584,14 +18588,14 @@ function _buildSuppliersPageHTML() {
       const openingTheyOwe = parseFloat(s.openingTheyOwe) || 0;
       const netOpening     = openingOwed - openingTheyOwe;
 
-      const entries = [];
+      const entries = []; // plain text; made safe once, in the rows below
 
       // Bills → debit
       supBills.forEach(b => {
-        entries.push({ date: b.date||'', type:'bill', label: esc(b.billNo||'Bill #'+b.id), detail: esc(b.desc||''), debit: parseFloat(b.amount)||0, credit:0 });
+        entries.push({ date: b.date||'', type:'bill', label: String(b.billNo||'Bill #'+b.id), detail: String(b.desc||''), debit: parseFloat(b.amount)||0, credit:0 });
         // Bill payments → credit
         (b.payments||[]).forEach(p => {
-          entries.push({ date: p.date||'', type:'billpay', label:'Bill Payment', detail: esc(p.mode||'')+(p.ref?' · '+esc(p.ref):''), debit:0, credit: parseFloat(p.amount)||0 });
+          entries.push({ date: p.date||'', type:'billpay', label:'Bill Payment', detail: String(p.mode||'')+(p.ref?' · '+p.ref:''), debit:0, credit: parseFloat(p.amount)||0 });
         });
       });
 
@@ -18599,9 +18603,9 @@ function _buildSuppliersPageHTML() {
       stxns.forEach(t => {
         const lbl = t.type==='payment'?'Payment':t.type==='credit'?'Credit':'Return';
         const detail = t.type==='return'
-          ? ((t.prodNo?'#'+t.prodNo+' · ':'')+esc(t.prodDesc||'')+' ×'+(t.qty||1)+(t.reason?' · '+esc(t.reason):''))
-          : (esc(t.mode||'')+(t.ref?' · '+esc(t.ref):''));
-        entries.push({ date: t.date||'', type:t.type, label: lbl, detail, debit:0, credit: parseFloat(t.amount)||0, note: esc(t.note||'') });
+          ? ((t.prodNo?'#'+t.prodNo+' · ':'')+(t.prodDesc||'')+' ×'+(t.qty||1)+(t.reason?' · '+t.reason:''))
+          : (String(t.mode||'')+(t.ref?' · '+t.ref:''));
+        entries.push({ date: t.date||'', type:t.type, label: lbl, detail, debit:0, credit: parseFloat(t.amount)||0, note: String(t.note||'') });
       });
 
       entries.sort((a,b) => (a.date||'') > (b.date||'') ? 1 : -1);
