@@ -3,10 +3,20 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.29.0
+APP: Vismaad Creations v15.30.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.29.0: DROPSHIP REPORT: DISCOUNTS COME OFF SALE AND PROFIT. Nothing to set up. Code.gs unchanged.
+LAST_CHANGE: 23-Dec-2026 - v15.30.0: EIGHT GAPS BETWEEN THE DAY'S UPDATES CLOSED. Nothing to set up. Code.gs unchanged.
+(BZ1) What to buy: on a bill with own and dropship suits, the bill total is shared over all its suits (vcWtbData). It was given to the own suits only, so their profit was too high.
+(BZ2) A new bill from another device gets a proper date as it arrives (parseInvoiceRow), so P&L and Home profit count it at once, not after a restart.
+(BZ3) Partner Report: sold prices, sale and profit are after discount (_dsDiscSplit), with a "Discount given" line.
+(BZ4) Credit notes with a long text date are read in P&L and the GST summary, and their date is put right in each sync.
+(BZ5) P&L and Courier Spend count shipping on a cancelled bill only if it was posted (vcWasPosted, vcVoidPosted); a planned dispatch date is not proof.
+(BZ6) The one-time Rs 50 entries stay out of the average postage used for coupons and customer profit (_cpnShip50).
+(BZ7) "Sold to" on a suit leaves out bills where that suit was dropship only.
+(BZ8) Suppliers & Bills shows dropship dues on their own line, with a button to the report. "You owe" is unchanged.
+TESTS: test_gaps_v830.js.
+PREV_CHANGE: 23-Dec-2026 - v15.29.0: DROPSHIP REPORT: DISCOUNTS COME OFF SALE AND PROFIT. Nothing to set up. Code.gs unchanged.
 (BY1) Sale, Total Sale and Profit in the Dropship Report and its Excel file are after discount (_dsDiscSplit): a suit's own discount from that suit; bill discount, coupon and UPI adjustment shared over all suits of the bill by price. What is owed to the supplier does not change.
 TESTS: test_ds_disc_v829.js.
 PREV_CHANGE: 23-Dec-2026 - v15.28.0: DROPSHIP REPORT: TOTAL PROFIT. Nothing to set up. Code.gs unchanged.
@@ -3632,10 +3642,15 @@ function cpnPhonesOf(inv){
 }
 function _cpnPhoneList(c){return String(c&&c.phones!==undefined&&c.phones!==null?c.phones:'').split(',').map(cpnDigits).filter(Boolean);}
 function _cpnShipped(inv){const dm=typeof inv.dispatchMethod==='string'?inv.dispatchMethod:'';return dm!=='walkin'&&dm!=='hand';}
+// v15.30.0: a one-time Rs 50 a suit entry (_dsFillShip50) is not real postage, so it stays out of the average.
+function _cpnShip50(inv){
+  const arr=_vcItems(inv.itemsArr).filter(_cpnObj),day=toISODate(inv.invDate);
+  return !!day&&day<=DS_SHIP50.upTo&&arr.some(it=>it.dsSupId)&&_cpnN(inv.shippingCost)===DS_SHIP50.each*arr.reduce((a,it)=>a+Math.max(1,parseInt(it.qty)||1),0);
+}
 // Average postage paid (with GST) on parcels that have it entered; CPN_DEFAULT_POST when none.
 function cpnAvgPostage(invs){
   let s=0,n=0;
-  (Array.isArray(invs)?invs:[]).forEach(i=>{if(!_cpnObj(i)||_cpnVoid(i)||!_cpnShipped(i))return;const p=_cpnN(i.shippingCost);if(p>0&&p<100000){s+=p;n++;}});
+  (Array.isArray(invs)?invs:[]).forEach(i=>{if(!_cpnObj(i)||_cpnVoid(i)||!_cpnShipped(i)||_cpnShip50(i))return;const p=_cpnN(i.shippingCost);if(p>0&&p<100000){s+=p;n++;}});
   return n?s/n:CPN_DEFAULT_POST;
 }
 // One GST bill's sale and profit, both without GST. ok=false when it cannot count towards the margin.
@@ -5656,6 +5671,7 @@ function parseInvoiceRow(r){
   out.courierOverride=expandCourierOverride(r.courierOverride);
   // v14.60.1: the sheet hands dispatchDate back as long text; keep it YYYY-MM-DD like every stored date
   if(r.dispatchDate)out.dispatchDate=toISODate(r.dispatchDate)||r.dispatchDate;
+  if(r.invDate)out.invDate=toISODate(r.invDate)||r.invDate; // v15.30.0: was put right only at the next start, so P&L and Home left the bill out
   return out;
 }
 
@@ -5950,7 +5966,8 @@ async function syncAll(manual){
           if(remTime>locTime)cnm[key]=r;
         }
       });
-      creditNotes=Object.values(cnm).sort((a,b)=>(a.cnDate||'')>(b.cnDate||'')?1:-1);
+      creditNotes=Object.values(cnm).map(c=>{const d=toISODate(c.cnDate);if(d)c.cnDate=d;return c;}).sort( // v15.30.0: the sheet hands dates back as long text
+        (a,b)=>(a.cnDate||'')>(b.cnDate||'')?1:-1);
       saveCNs();
     }catch(e){console.warn('CreditNotes sync failed:',e.message);}
 
@@ -7483,6 +7500,12 @@ function vcExportDeliveryStatus(inv){
   if(!inv||typeof inv!=='object')return '';
   try{return getInvoiceBucket(inv).label;}catch(e){return '';}
 }
+// v15.30.0: proof that a bill was posted. The dispatch date is only a plan, filled in when the bill is made.
+function vcWasPosted(inv){
+  return !!String(inv.tracking||'').trim()||(parseFloat(inv.shippingCost)||0)>0||_pBool(inv.isShipped)||inv.status==='Shipped'||_pBool(inv.deliveredManual);
+}
+// Cancelled or returned, but the parcel did travel: its shipping stays in P&L and Courier Spend.
+function vcVoidPosted(inv){return isVoidInvoice(inv)&&(invStatusOf(inv)==='Returned'||vcWasPosted(inv));}
 function isVoidInvoice(inv){const st=invStatusOf(inv);return st==='Cancelled'||st==='Returned';}
 
 // v14.61.0: per-suit discount. it.discType 'rs'|'pct', it.discVal as typed, it.disc = frozen ₹ amount on a saved bill.
@@ -11564,7 +11587,7 @@ function renderCourierSpend(){
     const d=String(i.invDate||'').slice(0,10);
     if(!d||d<from||d>to)return false;
     // Void-but-never-shipped orders cost nothing and are excluded; void-but-shipped stay.
-    if(isVoidInvoice(i)&&!shipped(i))return false;
+    if(isVoidInvoice(i)&&!vcVoidPosted(i))return false;
     return true;
   });
 
@@ -11651,11 +11674,10 @@ function exportCourierSpend(){
   const el=document.getElementById('cs-content');if(!el)return;
   const rows=[['Courier Spend',_csFrom+' to '+_csTo],[],['Delivery Partner','Parcels','Paid to Courier','Charged to Customers','Difference']];
   const buckets={};
-  const shipped=i=>!!(String(i.tracking||'').trim()||String(i.dispatchDate||'').trim());
   invoices.forEach(inv=>{
     const d=String(inv.invDate||'').slice(0,10);
     if(!d||d<_csFrom||d>_csTo)return;
-    if(isVoidInvoice(inv)&&!shipped(inv))return;
+    if(isVoidInvoice(inv)&&!vcVoidPosted(inv))return;
     _csAllocate(inv).forEach(a=>{
       if(!buckets[a.key])buckets[a.key]={name:a.name,paid:0,charged:0,parcels:0};
       buckets[a.key].paid+=a.paid;buckets[a.key].charged+=a.charged;buckets[a.key].parcels+=a.parcels;
@@ -12171,11 +12193,9 @@ function renderPLContent(filtInv,filtPur,plOpts){
   // Because the drop happened BEFORE shipCharged and shipActual were summed, both the
   // retained shipping revenue and the shipping we actually spent vanished from the P&L, so
   // the shipping line understated cost AND revenue on every returned order.
-  // A void invoice only counts here if it actually DISPATCHED (tracking number or dispatch
-  // date). One cancelled before it ever shipped cost nothing and its shipping would have
+  // A void invoice only counts here if it was actually POSTED (vcVoidPosted). One cancelled before it ever shipped cost nothing and its shipping would have
   // been refunded, so it stays fully excluded exactly as before.
-  const _shipDispatched=i=>!!(String(i.tracking||'').trim()||String(i.dispatchDate||'').trim());
-  const _voidShipped=_plAllInv.filter(i=>isVoidInvoice(i)&&_shipDispatched(i));
+  const _voidShipped=_plAllInv.filter(vcVoidPosted); // v15.30.0: a planned dispatch date is not proof of posting
   const _shipInv=filtInv.concat(_voidShipped);
   const _voidShipCharged=parseFloat(_voidShipped.reduce((s,i)=>s+(parseFloat(i.shipping)||0),0).toFixed(2));
   const _voidShipCost=parseFloat(_voidShipped.reduce((s,i)=>s+(parseFloat(i.shippingCost)||0),0).toFixed(2));
@@ -12199,7 +12219,8 @@ function renderPLContent(filtInv,filtPur,plOpts){
     if(_voidIds.has(String(cn.refInvId)))return false;
     // v14.47.0: in a Pre-GST or GST era view, a credit note follows the bill it reverses
     if(plOpts.era!=='all'&&_cnEra(cn)!==plOpts.era)return false;
-    const d=String(cn.cnDate).slice(0,10);
+    const d=toISODate(cn.cnDate)||'';
+    if(!d)return false;
     return _cnFrom?d>=_cnFrom&&d<=_cnTo:true;
   });
   const totalCreditAmt=parseFloat(filtCNs.reduce((s,cn)=>s+(parseFloat(cn.creditAmount)||0),0).toFixed(2));
@@ -12759,7 +12780,7 @@ function _doExport(type,from,to,label){
       // v14.47.0 BUG FIX: a credit note against a Bill of Supply was subtracted in full from the
       // month's taxable value and revenue. Only credit notes against Tax Invoices belong here.
       if(!(cn.isGST===true||cn.isGST==='true'))return;
-      const isoMon=cn.cnDate?String(cn.cnDate).slice(0,7):'Unknown';
+      const isoMon=(toISODate(cn.cnDate)||'Unknown').slice(0,7);
       if(!byMonth[isoMon]){
         // v14.31.0: a CN issued outside the exported range used to vanish silently.
         // Only flag it when the invoice it reverses IS inside the range.
@@ -15024,10 +15045,11 @@ async function showPartnerReport(){
       L.push((n+1)+') *'+(inv.custName||'—')+'*'+(city?' — '+city:''));
 
       const arr=expandItems(inv.itemsArr)||[];
-      arr.forEach(it=>{
+      const offs=_dsDiscSplit(inv,arr,arr.map(it=>parseInt(it.qty)||1)),off=offs.reduce((a,b)=>a+b,0); // v15.30.0: sold = after discount
+      arr.forEach((it,ix)=>{
         const qty=parseInt(it.qty)||1;
         const cost=(parseFloat(it.costPrice)||0)*qty;
-        const sale=(parseFloat(it.unitPrice)||0)*qty;
+        const sale=(parseFloat(it.unitPrice)||0)*qty-offs[ix];
         dCost+=cost;dSale+=sale;
         const label=it.prodNo?('#'+it.prodNo):(it.desc||'Suit');
         L.push('   '+label+(qty>1?' x'+qty:'')+': cost '+_prMoney(cost)+' → sold '+_prMoney(sale));
@@ -15036,6 +15058,7 @@ async function showPartnerReport(){
       const shipIn=parseFloat(inv.shipping)||0;
       const shipOut=parseFloat(inv.shippingCost)||0;
       dShipIn+=shipIn;dShipOut+=shipOut;
+      if(off>0)L.push('   Discount given: '+_prMoney(off)+' (already taken off)');
       if(shipIn)L.push('   Shipping charged: '+_prMoney(shipIn));
       if(shipOut)L.push('   Shipping cost: '+_prMoney(shipOut));
       L.push('');
@@ -16503,7 +16526,7 @@ function closeInvEditModal() {
 }
 
 // Rebuild linkedInvoices for a product by scanning all invoices.
-// Safe to call any time — only adds missing IDs, never removes valid ones.
+// Safe to call any time. Adds missing IDs; v15.30.0: takes out only bills where every piece of this suit is dropship.
 // Returns true if anything changed (caller should saveStk).
 function backfillLinkedInvoices(prod) {
   if (!Array.isArray(prod.linkedInvoices)) prod.linkedInvoices = [];
@@ -16512,9 +16535,14 @@ function backfillLinkedInvoices(prod) {
   let changed = false;
   invoices.forEach(inv => {
     const items = Array.isArray(inv.itemsArr) ? inv.itemsArr : [];
-    const hasProduct = items.some(it => parseInt(it.prodNo) === pn);
-    if (!hasProduct) return;
+    const mine = items.filter(it => it && parseInt(it.prodNo) === pn);
+    if (!mine.length) return;
     const idStr = String(inv.id);
+    if (mine.every(isDS)) {
+      const viaSpill = items.some(it => it && !isDS(it) && Array.isArray(it.spill) && it.spill.some(x => x && parseInt(x.prodNo) === pn));
+      if (!viaSpill && prod.linkedInvoices.some(x => String(x) === idStr)) { prod.linkedInvoices = prod.linkedInvoices.filter(x => String(x) !== idStr); changed = true; }
+      return;
+    }
     if (!prod.linkedInvoices.includes(idStr)) {
       prod.linkedInvoices.push(idStr);
       changed = true;
@@ -16547,7 +16575,7 @@ function renderSoldToSection(p) {
     const inv = invoices.find(i => String(i.id) === String(invId));
     if (!inv || !Array.isArray(inv.itemsArr)) return;
     inv.itemsArr.forEach(it => {
-      if (parseInt(it.prodNo) === parseInt(p.prodNo)) invoiceUnitsSold += (parseInt(it.qty) || 1);
+      if (!isDS(it) && parseInt(it.prodNo) === parseInt(p.prodNo)) invoiceUnitsSold += (parseInt(it.qty) || 1);
     });
   });
   // standaloneSold = units deducted from stock that have no matching invoice row
@@ -16566,7 +16594,7 @@ function renderSoldToSection(p) {
     // Count units of this product on this invoice
     let unitsOnInv = 0;
     if (Array.isArray(inv.itemsArr)) {
-      inv.itemsArr.forEach(it => { if (parseInt(it.prodNo) === parseInt(p.prodNo)) unitsOnInv += (parseInt(it.qty) || 1); });
+      inv.itemsArr.forEach(it => { if (!isDS(it) && parseInt(it.prodNo) === parseInt(p.prodNo)) unitsOnInv += (parseInt(it.qty) || 1); });
     }
     if (!unitsOnInv) unitsOnInv = 1;
     const amt = inv.grandTotal || inv.total || 0;
@@ -17849,8 +17877,8 @@ function _dsRows(allFilters){
     const track=String(inv.tracking||'').trim();
     const byHand=['walkin','hand'].includes(String(inv.dispatchMethod||''))||inv.channel==='walkin';
     // v15.21.0: a bill cancelled before it was posted owes the supplier nothing. The dispatch date is only a plan, so it is not proof of posting.
-    const status=invStatusOf(inv),isVoid=isVoidInvoice(inv),yes=v=>v===true||v==='true';
-    const unsent=status==='Cancelled'&&!track&&!(paid>0)&&!yes(inv.isShipped)&&inv.status!=='Shipped'&&!yes(inv.deliveredManual);
+    const status=invStatusOf(inv),isVoid=isVoidInvoice(inv);
+    const unsent=status==='Cancelled'&&!vcWasPosted(inv);
     const shipState=paid>0?'known':byHand||unsent?'none':track||isVoid?'waiting':'unposted';
     const mixed=arr.some(it=>!_dsLineOk(it)||it.dsSupId!==arr.find(_dsLineOk).dsSupId);
     arr.forEach((it,idx)=>{
@@ -18404,6 +18432,11 @@ function _buildSuppliersPageHTML() {
     + '<div class="stat-card"><div class="stat-val" style="color:#27ae60;">' + f(totalBillPaid) + '</div><div class="stat-lbl">Total Paid</div></div>'
     + '</div>';
 
+  // v15.30.0: dropship dues are kept in the Dropship Report; shown here on their own line, not added to the figures above
+  const dsBy = _dsTotals(_dsRows(false)), dsDue = id => { const b = dsBy[id]; return b ? Math.round((b.suitDue + b.shipDue) * 100) / 100 : 0; };
+  const dsAll = Object.keys(dsBy).reduce((a, k) => a + dsDue(k), 0);
+  if (dsAll > 0.004) html += '<div id="sup-ds-total" style="background:#fff8ee;border:1px solid #ffe0b2;border-radius:10px;padding:10px 12px;margin-bottom:14px;font-size:13px;color:#7a4a00;">📦 Dropship dues: <strong>' + f(dsAll) + '</strong>, not included in the amount above</div>';
+
   html += '<button class="btn btn-p" style="margin-bottom:14px;" onclick="openAddSupplier()">➕ Add Supplier</button>';
 
   if (!suppliers.length) {
@@ -18443,6 +18476,8 @@ function _buildSuppliersPageHTML() {
         + '</div>'
       + '</div>'
     + '</div>';
+
+    if (dsDue(sid) > 0.004) html += '<div data-sup-ds="' + esc(sid).replace(/"/g, '&quot;') + '" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:#fff8ee;border:1px solid #ffe0b2;border-radius:8px;padding:8px 10px;margin-bottom:12px;font-size:13px;color:#7a4a00;"><span>📦 Dropship dues, separate: <strong>' + f(dsDue(sid)) + '</strong></span><button type="button" class="btn btn-o btn-sm" onclick="showSubPage(\'dsreport\')">Open report</button></div>';
 
     // ── Action buttons ──
     html += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">'
@@ -19964,11 +19999,11 @@ function vcWtbData(invs,stock,o){
   });
   (Array.isArray(invs)?invs:[]).forEach(inv=>{
     if(!inv||typeof inv!=='object')return;try{if(isVoidInvoice(inv))return;}catch(e){return;}
-    const items=Array.isArray(inv.itemsArr)?inv.itemsArr.filter(it=>it&&typeof it==='object'&&!it.dsSupId&&_wtbN(it.unitPrice)>0&&(parseInt(it.qty)||0)>0):[];
+    const all=Array.isArray(inv.itemsArr)?inv.itemsArr.filter(it=>it&&typeof it==='object'&&_wtbN(it.unitPrice)>0&&(parseInt(it.qty)||0)>0):[],items=all.filter(it=>!it.dsSupId);
     if(!items.length)return;
     const gst=isTaxInv(inv),ms=_wtbDayMs(inv.invDate);
     const val=it=>{let d=0;try{d=_wtbN(itemDisc(it));}catch(e){}return Math.max(0,(parseInt(it.qty)||0)*_wtbN(it.unitPrice)-d);};
-    const V=items.reduce((s,it)=>s+val(it),0);
+    const V=all.reduce((s,it)=>s+val(it),0); // v15.30.0: dropship suits too, as the bill total covers every suit
     const grand=_wtbN(inv.grandTotal),net=Math.max(0,grand-Math.max(0,_wtbN(inv.shipping)));
     const scale=V>0&&grand>0?Math.min(1.5,net/V):1;
     items.forEach(it=>{
