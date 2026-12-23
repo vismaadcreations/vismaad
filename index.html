@@ -3,10 +3,15 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.19.0
+APP: Vismaad Creations v15.20.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.19.0: REVIEW LIST FIXES (owner's list 1 to 6, 8, 16, 17, 22). Code.gs v18 (deploys itself). Nothing to set up.
+LAST_CHANGE: 23-Dec-2026 - v15.20.0: DS BUTTON ON SALES. Nothing to set up. Code.gs unchanged.
+(BP1) "DS n" (#sales-ds-btn) beside Filters: one tap shows only bills with a dropship suit, a second tap shows all. n follows the search, status and filters chosen. Works together with them.
+(BP2) "Only dropshipped" is gone from Filters (the DS button does it). "Hide dropshipped" stays there as one on/off button; only that one counts in "Filters · n". Reset clears both.
+(BP3) Opening a bill from Home or from a product's sales list clears the DS filter first, so the bill is always found.
+TESTS: test_ds_button_v820.js.
+PREV_CHANGE: 23-Dec-2026 - v15.19.0: REVIEW LIST FIXES (owner's list 1 to 6, 8, 16, 17, 22). Code.gs v18 (deploys itself). Nothing to set up.
 (BO1) Sync takes the whole newer bill (_mergeNewerInvoice): a cleared note, tracking number, phone or address clears on every device, and totals follow a changed discount. A blank never replaces a bill number, date, name, state, total or suit lines.
 (BO2) Profit & Loss counts credit and debit notes over the whole period picked, not up to the last bill date.
 (BO3) Suppliers, supplier bills, supplier records and purchases deleted on one device are deleted on all (DeletedIds: sup:, bil:, stx:, pur:).
@@ -1389,7 +1394,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 .sc-nm .n{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:14px;font-weight:500;color:var(--label);margin-bottom:2px;}
 #sales-list.many>.card{content-visibility:auto;contain-intrinsic-size:auto 230px;} /* bills off the screen are not drawn until scrolled to */
 .vsh{display:block;width:100%;min-height:44px;box-sizing:border-box;text-align:left;font:400 12px/1.45 var(--font);border:0;border-radius:10px;background:#f3f5f9;padding:8px 10px;margin-top:8px;color:#3a3a3c;cursor:pointer;overflow-wrap:anywhere;}
-.vsh:focus-visible,#sales-chips button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+.vsh:focus-visible,#sales-ds-btn:focus-visible,#sales-chips button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
 .vsh b,.vjr b{font-weight:600;color:var(--label);}
 .vsh .r{display:flex;justify-content:space-between;gap:8px;align-items:baseline;}
 .vsh .r>:first-child{min-width:0;}.vsh .r>:last-child:not(:first-child){flex:none;color:#636366;}
@@ -1411,6 +1416,8 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 .vsh-msg{flex:1 0 100%;font-size:12px;font-weight:600;color:#b3261e;}.vsh-msg:empty{display:none;}
 #sales-chips{display:flex;gap:6px;margin-bottom:8px;}
 #sales-chips button{min-height:36px;border-radius:18px;padding:0 13px;font:600 13px var(--font);background:#fff;color:#3a3a3c;border:1px solid #d9dde5;cursor:pointer;white-space:nowrap;}
+#sales-ds-btn{min-height:36px;min-width:44px;margin-left:auto;border-radius:18px;padding:0 13px;font:600 13px var(--font);background:#fff;color:#3a3a3c;border:1px solid #d9dde5;cursor:pointer;white-space:nowrap;}
+#sales-ds-btn[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff;}
 #sales-chips button.late{color:#b3261e;}
 #sales-chips button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff;}
 @media(min-width:1100px){
@@ -2149,7 +2156,8 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
   <!-- v15.5.0: selection and the Filters button on one line; every filter row sits in #sales-filt -->
   <div class="ui-selrow" style="gap:10px;">
     <label class="ui-selall"><input type="checkbox" id="sel-all-cb" onchange="toggleSelectAll(this)"/><span id="sel-count">Select all</span></label>
-    <button type="button" class="btn btn-o btn-sm" id="sales-filt-btn" style="width:auto;margin-left:auto;" aria-expanded="false" aria-controls="sales-filt" onclick="vcSalesFiltToggle()">Filters ▾</button>
+    <button type="button" id="sales-ds-btn" aria-pressed="false" aria-label="Only dropship bills" onclick="setSalesDsFilter(_salesDs==='only'?'all':'only')">DS</button>
+    <button type="button" class="btn btn-o btn-sm" id="sales-filt-btn" style="width:auto;" aria-expanded="false" aria-controls="sales-filt" onclick="vcSalesFiltToggle()">Filters ▾</button>
   </div>
   <div id="sales-filt" hidden>
   <!-- Religion filter -->
@@ -2165,9 +2173,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
   <!-- v14.66.1 Dropship filter -->
   <div class="ui-scrollrow" style="display:flex;gap:6px;margin-bottom:8px;align-items:center;" id="sales-ds-row">
     <span style="font-size:11px;color:#888;">Dropship:</span>
-    <button type="button" class="sr-chip on" id="sdsbtn-all" onclick="setSalesDsFilter('all')">All</button>
-    <button type="button" class="sr-chip" id="sdsbtn-only" onclick="setSalesDsFilter('only')">📦 Only dropshipped</button>
-    <button type="button" class="sr-chip" id="sdsbtn-hide" onclick="setSalesDsFilter('hide')">Hide dropshipped</button>
+    <button type="button" class="sr-chip" id="sdsbtn-hide" aria-pressed="false" onclick="setSalesDsFilter(_salesDs==='hide'?'all':'hide')">Hide dropshipped</button>
   </div>
   <!-- v14.66.1 Date range -->
   <div id="sales-range-row" style="margin-bottom:8px;">
@@ -7942,13 +7948,13 @@ function _salesFilterUI(){
   const l=document.getElementById('sales-range-lbl');
   if(l){const a=_salesRange.from,b=_salesRange.to;
     l.textContent=a&&b?'Showing '+fmtDate(a)+' to '+fmtDate(b):a?'Showing from '+fmtDate(a):b?'Showing up to '+fmtDate(b):'All dates';}
-  ['all','only','hide'].forEach(k=>{const e=document.getElementById('sdsbtn-'+k);if(e)e.classList.toggle('on',_salesDs===k);});
+  const h=document.getElementById('sdsbtn-hide');if(h){h.classList.toggle('on',_salesDs==='hide');h.setAttribute('aria-pressed',String(_salesDs==='hide'));}
   vcSalesFiltBtn();
 }
 // v15.5.0: the filter rows are closed until the Filters button is tapped; the button says how many are on.
 function vcSalesFiltBtn(){
   const b=document.getElementById('sales-filt-btn'),box=document.getElementById('sales-filt');if(!b||!box)return;
-  const n=(_salesReligionFilter!=='All'?1:0)+(_salesDs!=='all'?1:0)+(_salesRange.from||_salesRange.to?1:0)+(currentSort==='date-desc'||currentSort==='invno-desc'?0:1); // both are newest first
+  const n=(_salesReligionFilter!=='All'?1:0)+(_salesDs==='hide'?1:0)+(_salesRange.from||_salesRange.to?1:0)+(currentSort==='date-desc'||currentSort==='invno-desc'?0:1); // both are newest first
   b.textContent='Filters'+(n?' · '+n:'')+(box.hidden?' ▾':' ▴');b.setAttribute('aria-expanded',box.hidden?'false':'true');
 }
 function vcSalesFiltToggle(){const box=document.getElementById('sales-filt');if(!box)return;box.hidden=!box.hidden;vcSalesFiltBtn();}
@@ -8110,6 +8116,7 @@ function renderSales(){
   const seen={};const dupNos=new Set();
   const _salesBad=[]; // v14.49.0: damaged rows are skipped and named here, the page still opens
   const _salesNoDate=[]; // v14.66.1
+  let _dsN=0; // v15.20.0: dropship bills inside every other filter, for the DS button
   try{_salesFilterUI();}catch(e){}
   invoices.forEach(inv=>{
     if(!inv||typeof inv!=='object'||(!inv.invNo&&(inv.id===undefined||inv.id===null||inv.id===''))){_salesBad.push('(no number)');return;}
@@ -8133,17 +8140,21 @@ function renderSales(){
       if(rel!==_salesReligionFilter)return false;
     }
     // v14.66.1: status, then dropship, then date range, so an unreadable date is noted only for bills that pass the rest (v15.7.0: status is applied below, after counting)
-    if(_salesDs!=='all'){const ds=expandItems(inv.itemsArr||[]).some(isDS);if(_salesDs==='only'?!ds:ds)return false;}
+    let ds=false;try{ds=expandItems(inv.itemsArr||[]).some(isDS);}catch(e){if(_salesDs!=='all')throw e;} // a damaged suit list only matters while filtering
+    if(_salesDs==='only'&&!ds)return false;
+    const dsOut=_salesDs==='hide'&&ds; // left out, but still counted on the DS button
     if(_salesRange.from||_salesRange.to){
       const d=_salesIso(inv.invDate);
-      if(!d){if(!sf||vcShKey(inv)===sf)_salesNoDate.push(String(inv.invNo||inv.id));return false;}
+      if(!d){if(!dsOut&&(!sf||vcShKey(inv)===sf))_salesNoDate.push(String(inv.invNo||inv.id));return false;}
       if(_salesRange.from&&d<_salesRange.from)return false;
       if(_salesRange.to&&d>_salesRange.to)return false;
     }
-    return true;
+    if(ds&&(!sf||vcShKey(inv)===sf))_dsN++;
+    return!dsOut;
   }catch(e){_salesBad.push(String(inv.invNo||inv.id));return false;}}));
   const _keys=salesFiltered.map(vcShKey); // v15.7.0: count every status, then keep the chosen one
   vcShChips(_keys,sf);
+  const _dsB=document.getElementById('sales-ds-btn');if(_dsB){_dsB.textContent='DS '+_dsN;_dsB.setAttribute('aria-label','Only dropship bills, '+_dsN);_dsB.setAttribute('aria-pressed',String(_salesDs==='only'));}
   if(sf)salesFiltered=salesFiltered.filter((x,i)=>_keys[i]===sf);
   const el=document.getElementById('sales-list');if(!el)return;
   const _badNote=()=>_salesBad.length?'<div style="background:#fde8e8;border:1px solid #e6b0aa;border-radius:10px;padding:10px 12px;font-size:13px;color:#c0392b;margin-bottom:10px;line-height:1.5;">⚠️ '+_salesBad.length+' damaged invoice row'+(_salesBad.length>1?'s':'')+' skipped: '+esc([...new Set(_salesBad)].slice(0,10).join(', '))+'. Please check '+(_salesBad.length>1?'them':'it')+' in the Invoices tab of your Google Sheet.</div>':'';
@@ -10584,6 +10595,7 @@ function openInvoiceFromDash(id){
     const filterEl=document.getElementById('sales-filter');
     if(searchEl&&searchEl.value){searchEl.value='';renderSales();}
     if(filterEl&&filterEl.value){filterEl.value='';renderSales();}
+    if(_salesDs!=='all')setSalesDsFilter('all'); // v15.20.0
     const idx=salesFiltered.findIndex(i=>String(i.id)===String(id));
     if(idx>=0){editInvoiceByIdx(idx);}
     else{toast('⚠️ Invoice not found — tap Sync to reload');}
@@ -16427,6 +16439,7 @@ function viewInvoiceFromInventory(invId) {
   showPage('sales', document.getElementById('bnav-sales'));
   // Filter salesFiltered to all invoices, find index
   salesFiltered = [...invoices].sort((a,b)=>(b.invDate||'').localeCompare(a.invDate||''));
+  _salesDs='all'; // v15.20.0: the bill may not be a dropship one
   renderSales();
   const idx = salesFiltered.findIndex(i => String(i.id) === String(invId));
   if (idx >= 0) {
