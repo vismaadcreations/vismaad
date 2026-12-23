@@ -61,10 +61,10 @@ run('Missing details button: count, only those suits, supplier filter, off again
   const b=p.locator('#ds-miss');assert.match(await b.innerText(),/Missing details \(7\)/);
   const all=await p.evaluate(()=>JSON.stringify(_dsTotals(_dsRows())));
   await b.click();assert.equal(await p.locator('.ds-scroll tbody tr').count(),7);assert.equal(await b.getAttribute('aria-pressed'),'true');
-  assert.match(await p.locator('[data-ds-sup="S1"]').innerText(),/Articles: 10/,'supplier totals stay whole');
+  assert.match(await p.locator('[data-ds-sup="S1"]').innerText(),/Articles: 9/,'supplier totals stay whole (the cancelled one is apart since v15.21.0)');
   assert.equal(await p.evaluate(()=>JSON.stringify(_dsTotals(_dsRows()))),all);
   await p.selectOption('#ds-sup','S2');assert.match(await b.innerText(),/\(1\)/);assert.equal(await p.locator('.ds-scroll tbody tr').count(),1);
-  await p.selectOption('#ds-sup','all');await b.click();assert.equal(await p.locator('.ds-scroll tbody tr').count(),11);
+  await p.selectOption('#ds-sup','all');await b.click();assert.equal(await p.locator('.ds-scroll tbody tr').count(),10);
   await p.click('#dsd-tab-dues');await p.click('#ds-miss');
   assert.equal(await p.getAttribute('#dsd-tab-art','aria-pressed'),'true');assert.equal(await p.locator('.ds-scroll tbody tr').count(),7);
   await p.click('#dsd-tab-dues');assert.equal(await p.getAttribute('#ds-miss','aria-pressed'),'false');
