@@ -3,10 +3,16 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.17.0
+APP: Vismaad Creations v15.18.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.17.0: PROJECT CHECK, CERTAIN FIXES ONLY. Code.gs v17.1 and catalogue v2.1.1 (both deploy themselves). Nothing to set up.
+LAST_CHANGE: 23-Dec-2026 - v15.18.0: DROPSHIP REPORT: MISSING COST AND SHIPPING STAND OUT. Nothing to set up. Code.gs unchanged.
+(BN1) A suit with no cost price or no shipping amount has its whole row in amber, on Articles and on Shipping dues, with "Add cost" / "Add shipping" in the empty box (_dsFillBtn). Hand-delivered and walk-in bills, and bills cancelled before posting, are not asked for shipping (missCost, missShip in _dsRows).
+(BN2) Tapping it, or anywhere on the amber row, opens the bill's Edit window at that box (_dsFill, _openEditInv). After Save or Cancel the report behind it is drawn again and the table keeps its sideways position.
+(BN3) "Missing details (n)" button at the top (#ds-miss): only those suits, inside the date and supplier filters. Supplier totals stay whole. Export Excel follows the list shown.
+(BN4) The missing cost price warning is on both tabs. Shipping marked paid with no amount: red "Paid, no amount" on the row, the dues list and Excel, and counted on the supplier card.
+TESTS: test_ds_missing_v818.js.
+PREV_CHANGE: 23-Dec-2026 - v15.17.0: PROJECT CHECK, CERTAIN FIXES ONLY. Code.gs v17.1 and catalogue v2.1.1 (both deploy themselves). Nothing to set up.
 (BM1) Supplier bill > Pay Bill: the payment mode (UPI, Cash, Cheque...) was read from the invoice form's Payment box because both had the id pay-mode, so the mode was saved wrong or blank and a Cash on delivery choice on an open invoice was lost. The supplier box is now pay-bill-mode.
 (BM2) Bulk dropship with a new supplier saved the supplier list as text; closing the app before the next sync could break the Suppliers page and sync. Saved properly now, and a list already saved as text is read back (_supList).
 (BM3) Security: bill and credit note numbers, and names and notes in Bulk edit, are escaped everywhere they are shown.
@@ -8900,8 +8906,9 @@ function _doDeleteInvoice(inv,opts){
 
 // ── EDIT INVOICE ──
 let editingInvId=null;
-function editInvoiceByIdx(idx){
-  const inv=salesFiltered[idx];if(!inv)return;
+function editInvoiceByIdx(idx){_openEditInv(salesFiltered[idx]);}
+function _openEditInv(inv){ // v15.18.0: also opened from the Dropship Report
+  if(!inv)return;
   editingInvId=String(inv.id);
   const gst=inv.isGST===true||inv.isGST==='true';
   document.getElementById('edit-modal-subtitle').textContent=
@@ -9125,7 +9132,10 @@ function updateEditDSItem(invId,itemIdx,field,val,optText){
   }
   inv.itemsArr=arr;
 }
-function closeEditModal(){document.getElementById('edit-modal').classList.remove('open');editingInvId=null;}
+function closeEditModal(){
+  document.getElementById('edit-modal').classList.remove('open');editingInvId=null;
+  const ds=document.getElementById('ds-report-content');if(ds&&ds.offsetParent)renderDSReport(); // v15.18.0: the report behind it shows the change
+}
 
 // ═══════════════════════════════════════════
 // SHARE / WHATSAPP
@@ -17458,6 +17468,7 @@ function setSupTab(supId, tab) {
 // ═══════════════════════════════════════════
 
 let _dsDateFrom='',_dsDateTo='',_dsSupFilter='all',_dsShipToggle=false,_dsSelectMode=false,_dsSelected=new Set();
+let _dsMissOnly=false; // v15.18.0: Missing details list
 let _dsTab='art',_dsdShow='due',_dsdSel=new Set(),_dsdDate=''; // v15.1.0: Shipping dues list
 
 function buildDSReportPage(){
@@ -17495,27 +17506,31 @@ function _dsRows(allFilters){
         if(_dsDateTo&&day>_dsDateTo)return;
         if(_dsSupFilter!=='all'&&String(it.dsSupId)!==_dsSupFilter)return;
       }
-      const qty=qtys[idx],costPrice=parseFloat(it.costPrice)||0;
-      rows.push({inv,idx,desc:it.desc,prodNo:it.prodNo,dsSupId:String(it.dsSupId),dsSupName:String(it.dsSupName||''),dsDate,
+      const qty=qtys[idx],costPrice=parseFloat(it.costPrice)||0,status=invStatusOf(inv);
+      // v15.18.0: hand-delivered bills, and bills cancelled before posting, have no shipping to enter
+      const missCost=!costPrice,missShip=shipState==='waiting'||(shipState==='unposted'&&status!=='Cancelled');
+      rows.push({inv,idx,missCost,missShip,desc:it.desc,prodNo:it.prodNo,dsSupId:String(it.dsSupId),dsSupName:String(it.dsSupName||''),dsDate,
         dsPaid:it.dsPaid||false,dsPaidDate:it.dsPaidDate||'',dsUpfront:it.dsUpfront||false,
         shipPaid:it.dsShipPaid,shipPaidDate:it.dsShipPaidDate,
         qty,hasCost:!!costPrice,suitCost:costPrice*qty,saleAmt:(parseFloat(it.unitPrice)||0)*qty,
-        shipCollected:coll[idx],shipOwed:paid>0?cost[idx]:null,shipState,mixed,status:invStatusOf(inv)});
+        shipCollected:coll[idx],shipOwed:paid>0?cost[idx]:null,shipState,mixed,status});
     });
   });
   return rows;
 }
 // Per supplier. Suits and shipping are counted apart: a line without a cost price still has its shipping counted.
 function _dsTotals(rows){
-  const by=Object.create(null),waiting=Object.create(null);
+  const by=Object.create(null),waiting=Object.create(null),noAmt=Object.create(null);
   rows.forEach(r=>{
-    const b=by[r.dsSupId]=by[r.dsSupId]||{name:r.dsSupName,articles:0,saleTotal:0,shipCollected:0,suitDue:0,suitPaid:0,shipDue:0,shipPaid:0,missingCost:0,shortfall:0,waiting:0};
+    const b=by[r.dsSupId]=by[r.dsSupId]||{name:r.dsSupName,articles:0,saleTotal:0,shipCollected:0,suitDue:0,suitPaid:0,shipDue:0,shipPaid:0,missingCost:0,shortfall:0,waiting:0,paidNoAmt:0};
     b.articles+=r.qty;b.saleTotal+=r.saleAmt;b.shipCollected+=r.shipCollected;
     if(r.hasCost){if(r.dsPaid||r.dsUpfront)b.suitPaid+=r.suitCost;else b.suitDue+=r.suitCost;}
     else b.missingCost+=r.qty;
     if(r.shipOwed!==null){
       if(r.shipPaid)b.shipPaid+=r.shipOwed;else b.shipDue+=r.shipOwed;
       b.shortfall+=Math.max(0,r.shipOwed-r.shipCollected);
+    }else if(r.missShip&&r.shipPaid){
+      const k=r.dsSupId+'|'+r.inv.id;if(!noAmt[k]){noAmt[k]=1;b.paidNoAmt++;}
     }else if(r.shipState==='waiting'&&!r.shipPaid){
       const k=r.dsSupId+'|'+r.inv.id;if(!waiting[k]){waiting[k]=1;b.waiting++;}
     }
@@ -17528,7 +17543,8 @@ function _dsDueGroups(rows){
   rows.forEach(r=>{
     const key=r.inv.id+'|'+r.dsSupId;
     let g=m.get(key);
-    if(!g){g={key,inv:r.inv,supId:r.dsSupId,sup:r.dsSupName||r.dsSupId,date:r.dsDate,state:r.shipState,mixed:r.mixed,status:r.status,idxs:[],total:0,due:0,anyPaid:false,anyDue:false,paidDate:''};m.set(key,g);}
+    if(!g){g={key,inv:r.inv,supId:r.dsSupId,sup:r.dsSupName||r.dsSupId,date:r.dsDate,state:r.shipState,mixed:r.mixed,status:r.status,missShip:r.missShip,missCostIdx:-1,idxs:[],total:0,due:0,anyPaid:false,anyDue:false,paidDate:''};m.set(key,g);}
+    if(r.missCost&&g.missCostIdx<0)g.missCostIdx=r.idx;
     g.idxs.push(r.idx);g.total+=r.shipOwed||0;
     if(r.shipPaid){g.anyPaid=true;if(r.shipPaidDate>g.paidDate)g.paidDate=r.shipPaidDate;}
     else{g.anyDue=true;g.due+=r.shipOwed||0;}
@@ -17538,7 +17554,7 @@ function _dsDueGroups(rows){
   return out.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
 }
 function _dsStatusText(g){
-  if(!g.anyDue)return'Paid';
+  if(!g.anyDue)return g.missShip?'Paid, no amount':'Paid';
   if(g.state==='waiting')return'Waiting for tariff';
   if(g.state==='unposted')return'Not posted yet';
   return g.anyPaid?'Part paid':'Due';
@@ -17591,7 +17607,22 @@ function _dsdMarkPaid(){
 }
 function _dsMoney(v){return'₹'+(parseFloat(v)||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function _dsFilter(){_dsdSel.clear();_dsSelected.clear();renderDSReport();}
-function _dsSetTab(t){_dsTab=t;_dsdSel.clear();_dsSelectMode=false;_dsSelected.clear();renderDSReport();}
+function _dsSetTab(t){_dsTab=t;_dsMissOnly=false;_dsdSel.clear();_dsSelectMode=false;_dsSelected.clear();renderDSReport();}
+
+// v15.18.0: suits with no cost price or no shipping amount
+const _DS_MISS_BG='#fef3c7';
+function _dsMissToggle(){_dsMissOnly=_dsTab!=='art'||!_dsMissOnly;_dsTab='art';_dsdSel.clear();_dsSelected.clear();renderDSReport();}
+function _dsFillBtn(inv,what,idx){
+  return `<button type="button" data-ds-fill="${esc(what+'|'+inv.id+'_'+idx)}" onclick="_dsFill('${_jsq(inv.id)}','${what}',${idx})" style="background:#fff;border:1.5px solid #d97706;color:#92400e;border-radius:8px;padding:7px 10px;min-height:36px;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer;">${what==='cost'?'Add cost':'Add shipping'}</button>`;
+}
+// Opens the bill at the empty box
+function _dsFill(invId,what,idx){
+  const inv=invoices.find(i=>String(i.id)===String(invId));
+  if(!inv){toast('⚠️ Bill not found. Tap Sync and try again');return;}
+  _openEditInv(inv);
+  const box=(what==='cost'&&(document.querySelector('#edit-line-costs input[data-ix="'+(parseInt(idx)||0)+'"]')||document.getElementById('edit-cost')))||document.getElementById('edit-ship-cost');
+  if(box){box.scrollIntoView({block:'center'});box.focus({preventScroll:true});}
+}
 
 function _dsDuesHtml(){
   const f=_dsMoney,list=_dsdList(),picked=list.filter(g=>_dsdSel.has(g.key)&&g.anyDue);
@@ -17600,15 +17631,17 @@ function _dsDuesHtml(){
   const show=[['due','Due'],['paid','Paid'],['all','All']].map(([k,t])=>`<button type="button" id="dsd-show-${k}" aria-pressed="${_dsdShow===k}" onclick="_dsdShow='${k}';_dsdSel.clear();renderDSReport()" class="btn ${_dsdShow===k?'btn-p':'btn-o'} btn-sm">${t}</button>`).join('');
   const row=g=>{
     const st=_dsStatusText(g),k=esc(g.key),jk=_jsq(g.key);
-    const badge=st==='Paid'?pill('#d1fae5','#065f46','✓ Paid'+(g.paidDate?' '+esc(fmtDate(g.paidDate)):'')):st==='Waiting for tariff'?pill('#fef3c7','#92400e',st):st==='Not posted yet'?pill('#f3f4f6','#4b5563',st):pill('#fee2e2','#991b1b',st);
+    const badge=st==='Paid'?pill('#d1fae5','#065f46','✓ Paid'+(g.paidDate?' '+esc(fmtDate(g.paidDate)):'')):st==='Paid, no amount'?pill('#fee2e2','#991b1b','⚠️ '+st):st==='Waiting for tariff'?pill('#fde68a','#92400e',st):st==='Not posted yet'?pill('#f3f4f6','#4b5563',st):pill('#fee2e2','#991b1b',st);
+    const miss=g.missShip||g.missCostIdx>=0;
     const amt=g.state==='known'?`<strong style="font-size:15px;">${f(g.anyDue?g.due:g.total)}</strong>${g.anyDue&&g.anyPaid?`<div style="font-size:11px;color:#666;">of ${f(g.total)}</div>`:''}`:'';
-    return `<div data-dsd-row="${k}" style="display:flex;gap:10px;align-items:flex-start;border-top:1px solid #f0e8da;padding:10px 2px;">
+    return `<div data-dsd-row="${k}" style="display:flex;gap:10px;align-items:flex-start;border-top:1px solid #f0e8da;padding:10px ${miss?'8px':'2px'};${miss?'background:'+_DS_MISS_BG+';':''}">
       ${g.anyDue&&g.state==='known'?`<input type="checkbox" data-dsd-tick="${k}" aria-label="Select ${esc(g.inv.invNo||g.inv.id)}" ${_dsdSel.has(g.key)?'checked':''} onchange="_dsdPick('${jk}',this.checked)" style="accent-color:#e67e22;width:22px;height:22px;flex:none;margin:0;"/>`:`<input type="checkbox" data-dsd-tick="${k}" disabled aria-label="Cannot select" style="width:22px;height:22px;flex:none;margin:0;opacity:.35;"/>`}
       <div style="flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px;">
         <div><strong>${esc(g.inv.invNo||g.inv.id)}</strong> <span style="color:#666;">${esc(fmtDate(g.date))}</span></div>
         <div>${esc(g.inv.custName||'—')}</div>
         <div style="color:#666;font-size:12px;">${esc(g.inv.tracking||'No tracking number')}</div>
         <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:4px;">${badge}${g.mixed?pill('#ffedd5','#9a3412','Mixed bill: split by pieces, please check'):''}${g.status!=='Active'?pill('#fee2e2','#991b1b',esc(g.status)+' bill'):''}</div>
+        ${miss?`<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;">${g.missCostIdx>=0?_dsFillBtn(g.inv,'cost',g.missCostIdx):''}${g.missShip?_dsFillBtn(g.inv,'ship',g.idxs[0]):''}</div>`:''}
       </div>
       <div style="text-align:right;flex:none;">${amt}<div style="margin-top:4px;"><button type="button" data-dsd-toggle onclick="_dsdToggle('${jk}')" class="btn btn-o btn-sm" style="white-space:nowrap;">${g.anyDue?'Mark paid':'Mark due'}</button></div></div>
     </div>`;
@@ -17636,6 +17669,8 @@ function renderDSReport(){
   const el=document.getElementById('ds-report-content');
   if(!el)return;
   const filtered=_dsRows(),f=_dsMoney;
+  const missing=filtered.filter(r=>r.missCost||r.missShip),listed=_dsMissOnly?missing:filtered; // v15.18.0
+  const oldScroll=el.querySelector('.ds-scroll'),keepX=oldScroll?oldScroll.scrollLeft:0;
 
   // Supplier options
   const supNames=new Map();_dsRows(false).forEach(r=>{if(!supNames.has(r.dsSupId))supNames.set(r.dsSupId,r.dsSupName||r.dsSupId);});
@@ -17662,7 +17697,8 @@ function renderDSReport(){
         <div>Courier Cost: <strong>${b.shipDue+b.shipPaid>0?f(b.shipDue+b.shipPaid):'<span style="color:#777;">not entered</span>'}</strong></div>`}
         ${b.waiting?`<div style="grid-column:1/-1;background:#fef3c7;border-radius:6px;padding:6px 8px;color:#92400e;font-weight:600;">${b.waiting} bill${b.waiting===1?'':'s'} waiting for tariff, not in Shipping due yet</div>`:''}
         ${b.shortfall>0.004&&_dsTab!=='dues'?`<div style="grid-column:1/-1;background:#fde8e8;border-radius:6px;padding:6px 8px;color:#c0392b;font-weight:600;">⚠️ Shipping shortfall: ${f(b.shortfall)} (courier cost > collected)</div>`:''}
-        ${b.missingCost>0&&_dsTab!=='dues'?`<div style="grid-column:1/-1;color:#b45309;">⚠️ ${b.missingCost} article(s) missing cost price — excluded from Suits due</div>`:''}
+        ${b.paidNoAmt?`<div style="grid-column:1/-1;background:#fde8e8;border-radius:6px;padding:6px 8px;color:#991b1b;font-weight:600;">⚠️ ${b.paidNoAmt} bill${b.paidNoAmt===1?'':'s'} marked shipping paid with no amount</div>`:''}
+        ${b.missingCost>0?`<div style="grid-column:1/-1;color:#b45309;">⚠️ ${b.missingCost} article(s) missing cost price — excluded from Suits due</div>`:''}
       </div>
     </div>`;
   });
@@ -17695,27 +17731,28 @@ function renderDSReport(){
   const td=(h,x)=>`<td style="padding:8px 6px;font-size:12px;${x||''}">${h}</td>`;
   const R='text-align:right;white-space:nowrap;',dash='<span style="color:#777;">—</span>';
   const btn='background:none;border:1px solid #ccc;border-radius:6px;padding:5px 9px;font-size:12px;cursor:pointer;margin-left:4px;';
-  const detailRows=filtered.map(r=>{
+  const detailRows=listed.map(r=>{
     const key=r.inv.id+'_'+r.idx,isSelected=_dsSelected.has(key),jid=_jsq(r.inv.id);
     const c=r.shipOwed,known=r.hasCost&&c!==null;
     const owedShow=r.hasCost?r.suitCost+(_dsShipToggle?(c||0):0):null;
     const profitShow=!known?null:_dsShipToggle?r.saleAmt+r.shipCollected-r.suitCost-c:r.saleAmt-r.suitCost-Math.max(0,c-r.shipCollected);
     const shortfall=c!==null?Math.max(0,c-r.shipCollected):0;
     const suitB=r.dsUpfront?badge('#dbeafe','#1d4ed8','Upfront'):r.dsPaid?badge('#d1fae5','#065f46','✓ Paid'):badge('#fee2e2','#991b1b','Unpaid');
-    const shipB=r.shipPaid?badge('#d1fae5','#065f46','✓ Paid'):r.shipState==='waiting'?badge('#fef3c7','#92400e','Waiting for tariff'):r.shipState==='unposted'?badge('#f3f4f6','#4b5563','Not posted yet'):r.shipState==='none'?badge('#f3f4f6','#4b5563','No courier'):badge('#fee2e2','#991b1b','Due');
-    return `<tr style="border-bottom:1px solid #f0e8da;${isSelected?'background:#fff8ee;':''}">
+    const shipB=r.shipPaid&&r.missShip?badge('#fee2e2','#991b1b','⚠️ Paid, no amount'):r.shipPaid?badge('#d1fae5','#065f46','✓ Paid'):r.shipState==='waiting'?badge('#fde68a','#92400e','Waiting for tariff'):r.shipState==='unposted'?badge('#f3f4f6','#4b5563','Not posted yet'):r.shipState==='none'?badge('#f3f4f6','#4b5563','No courier'):badge('#fee2e2','#991b1b','Due');
+    const miss=r.missCost||r.missShip;
+    return `<tr ${miss?`data-ds-miss="${esc(key)}" onclick="if(!event.target.closest('button,input'))_dsFill('${jid}','${r.missCost?'cost':'ship'}',${r.idx})" `:''}style="border-bottom:1px solid #f0e8da;${miss?'cursor:pointer;background:'+_DS_MISS_BG+';':isSelected?'background:#fff8ee;':''}">
       ${_dsSelectMode?`<td style="padding:8px 6px;"><input type="checkbox" ${isSelected?'checked':''} onchange="toggleDSSelect('${_jsq(key)}',this.checked)" style="accent-color:#e67e22;width:16px;height:16px;"/></td>`:''}
-      ${td(esc(r.inv.invNo||r.inv.id)+(r.status!=='Active'?'<div style="color:#991b1b;font-size:11px;">'+esc(r.status)+'</div>':''),'font-weight:600;color:var(--brown);white-space:nowrap;')}
+      ${td(esc(r.inv.invNo||r.inv.id)+(r.status!=='Active'?'<div style="color:#991b1b;font-size:11px;">'+esc(r.status)+'</div>':'')+(miss?'<div style="color:#92400e;font-size:11px;">Add '+(r.missCost&&r.missShip?'cost, shipping':r.missCost?'cost':'shipping')+' ›</div>':''),'font-weight:600;color:var(--brown);white-space:nowrap;')}
       ${td(esc(fmtDate(r.dsDate)),'white-space:nowrap;')}
       ${td(esc(r.inv.custName||'—'))}
       ${td((r.prodNo?'#'+esc(r.prodNo)+' ':'')+'<span style="color:#666;">'+esc(r.desc)+'</span>')}
       ${td(esc(r.dsSupName),'font-weight:600;')}
       ${td(suitB+`<button type="button" data-ds-suit="${esc(key)}" onclick="cycleDSPaid('${jid}',${r.idx})" style="${btn}" title="Change suit status" aria-label="Change suit status">${r.dsUpfront?'↩':'✓'}</button>`,'white-space:nowrap;')}
       ${td(shipB+(r.shipState==='none'&&!r.shipPaid?'':`<button type="button" data-ds-ship="${esc(key)}" onclick="cycleDSShip('${jid}',${r.idx})" style="${btn}" title="Change shipping status" aria-label="Change shipping status">${r.shipPaid?'↩':'✓'}</button>`),'white-space:nowrap;')}
-      ${td(r.hasCost?f(r.suitCost):'<span style="color:#b45309;font-weight:600;">⚠️</span>',R)}
+      ${td(r.hasCost?f(r.suitCost):_dsFillBtn(r.inv,'cost',r.idx),R)}
       ${td(f(r.saleAmt),R)}
       ${td(f(r.shipCollected),R)}
-      ${td(c!==null?f(c):dash,R)}
+      ${td(c!==null?f(c):r.missShip?_dsFillBtn(r.inv,'ship',r.idx):dash,R)}
       ${td(shortfall>0.004?`<span style="color:#c0392b;font-weight:600;">${f(shortfall)}</span>`:'—',R)}
       ${td(owedShow!==null?f(owedShow):dash,R)}
       ${td(profitShow!==null?`<span style="color:${profitShow>=0?'#1e7e45':'#c0392b'};font-weight:600;">${f(profitShow)}</span>`:dash,R)}
@@ -17730,6 +17767,7 @@ function renderDSReport(){
     <!-- Filters -->
     <div class="card" style="margin-bottom:12px;">
       <div style="display:flex;gap:8px;margin-bottom:12px;">${tab('art','dsd-tab-art','📋 Articles')}${tab('dues','dsd-tab-dues','🚚 Shipping dues')}</div>
+      ${missing.length||_dsMissOnly?`<button type="button" id="ds-miss" aria-pressed="${_dsMissOnly}" onclick="_dsMissToggle()" class="btn ${_dsMissOnly?'btn-p':'btn-o'} btn-sm" style="width:100%;margin-bottom:12px;${_dsMissOnly?'':'background:'+_DS_MISS_BG+';border-color:#d97706;color:#92400e;'}">⚠️ Missing details (${missing.length})${_dsMissOnly?' · tap to show all':''}</button>`:''}
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
         <div class="fg" style="margin-bottom:0;flex:1;min-width:130px;"><label style="font-size:11px;">From</label>
           <input type="date" value="${esc(_dsDateFrom)}" onchange="_dsDateFrom=this.value;_dsFilter()" style="${inp}"/></div>
@@ -17758,11 +17796,11 @@ function renderDSReport(){
 
     ${_dsTab==='dues'?_dsDuesHtml():`<!-- Detail table -->
     <div class="card" style="margin-bottom:12px;">
-      <div class="card-title">📋 DS Articles (${filtered.length})</div>
-      ${filtered.length?`<div class="ds-scroll" style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;min-width:900px;">
+      <div class="card-title">${_dsMissOnly?'⚠️ Missing details':'📋 DS Articles'} (${listed.length})</div>
+      ${listed.length?`<div class="ds-scroll" style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;min-width:900px;">
         <thead><tr style="background:var(--goldp);text-align:left;">${_dsSelectMode?'<th style="padding:8px 6px;"></th>':''}${heads}</tr></thead>
         <tbody>${detailRows}</tbody>
-      </table></div>`:'<div style="text-align:center;color:#666;padding:20px;">No DS articles found for selected filters</div>'}
+      </table></div>`:'<div style="text-align:center;color:#666;padding:20px;">'+(_dsMissOnly?'✅ Nothing missing: every suit here has its cost and shipping':'No DS articles found for selected filters')+'</div>'}
     </div>
 
     <!-- Courier breakdown -->
@@ -17771,6 +17809,7 @@ function renderDSReport(){
       ${courierHtml}
     </div>`:''}`}
   `;
+  const newScroll=keepX?el.querySelector('.ds-scroll'):null;if(newScroll)newScroll.scrollLeft=keepX;
 }
 
 function cycleDSPaid(invId,itemIdx){
@@ -17846,7 +17885,7 @@ function _dsCsvCell(v){
 }
 function exportDSExcel(){
   const r2=v=>Math.round(v*100)/100;
-  const rows=_dsRows().map(r=>{
+  const rows=_dsRows().filter(r=>!_dsMissOnly||r.missCost||r.missShip).map(r=>{
     const c=r.shipOwed,known=r.hasCost&&c!==null;
     const short=c!==null?Math.max(0,c-r.shipCollected):0;
     return{
@@ -17866,7 +17905,7 @@ function exportDSExcel(){
       'Profit (incl ship)':known?r2(r.saleAmt+r.shipCollected-r.suitCost-c):'',
       'Suit Status':r.dsUpfront?'Upfront Paid':r.dsPaid?'Paid':'Unpaid',
       'Suit Paid Date':r.dsPaidDate,
-      'Shipping Status':r.shipPaid?'Paid':({waiting:'Waiting for tariff',unposted:'Not posted yet',none:'No courier'})[r.shipState]||'Due',
+      'Shipping Status':r.shipPaid?(r.missShip?'Paid, no amount':'Paid'):({waiting:'Waiting for tariff',unposted:'Not posted yet',none:'No courier'})[r.shipState]||'Due',
       'Shipping Paid Date':r.shipPaidDate,
       'Tracking':r.inv.tracking||'',
       'Courier':r.inv.dispatchMethod||'',
@@ -17877,7 +17916,7 @@ function exportDSExcel(){
   const headers=Object.keys(rows[0]);
   const csv=[headers.join(','),...rows.map(r=>headers.map(h=>_dsCsvCell(r[h])).join(','))].join('\n');
   const blob=new Blob([csv],{type:'text/csv'});
-  vcSaveFile(blob,'DS-Report-'+today()+'.csv'); // v14.54.1
+  vcSaveFile(blob,(_dsMissOnly?'DS-Missing-details-':'DS-Report-')+today()+'.csv'); // v14.54.1
   toast('⬇️ DS Report exported');
 }
 
