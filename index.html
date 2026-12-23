@@ -3,10 +3,13 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.15.0
+APP: Vismaad Creations v15.16.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.15.0: NEW: SAY THE BILL (WALK-IN). Nothing to set up. Code.gs unchanged.
+LAST_CHANGE: 23-Dec-2026 - v15.16.0: PHONE STORAGE PACKED SMALLER, STORAGE METER, HOME WARNING AT 70%. Nothing to set up. Code.gs unchanged.
+(BL1) lsSet stores any value of 16 KB or more packed (LZ, 15 bits in each character, same method as lz-string compressToUTF16, MIT; marked VC_PACK_MARK), only if it reads back exactly the same, else plain. lsGet reads packed and plain. Keys read directly with localStorage elsewhere are never packed (VC_PACK_NEVER: sign-in, retry list, customer tabs, logo, backup status, part-seen, settings). Older plain copies are packed once 1.5 s after the app opens (vcPackOld). Bills, stock, message log and other big lists take several times less room; the app starts the same way, so no risk to unsynced bills.
+(BL2) More > Sync info: "Phone storage" used of about 5 MB with a bar, and how much packing saves (vcStorageUse). Home shows a warning at 70% (red at 90%), checked after each save (vcStorageWarn).
+PREV_CHANGE: 23-Dec-2026 - v15.15.0: NEW: SAY THE BILL (WALK-IN). Nothing to set up. Code.gs unchanged.
 (BK1) Walk-in bill page: "🎤 Say the bill" box. Say or type e.g. "145 and 146, cash 2400" or "145 red 1850 UPI"; Fill the bill puts the suits (list price, colour, quantity "x2" / "2 pieces"), a spoken price (lower than list goes in Price after discount, else Price), cash (amount, or the bill total for plain "cash"), UPI note and a mobile number into the form. It shows what it understood, suits not found, sold-out suits, a colour it could not match, and cash that differs from the bill. Nothing is saved until the owner taps Generate as usual (vcVbParse, vcVbFill).
 (BK2) iPhone home-screen apps cannot use web speech (Apple), so on iPhone the keyboard mic types into the box; the app's own 🎤 Speak button shows only where the browser offers speech (Android Chrome, laptop Chrome/Edge), language en-IN. At most 500 characters and 20 suits; all shown text is escaped.
 (BK3) Fix: What to buy tab buttons now show which one is chosen (used class names that do not exist).
@@ -1731,6 +1734,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
     <button id="money-toggle-btn" class="ui-iconbtn" onclick="toggleMoneyVisibility()" aria-label="Show amounts" title="Show amounts">👁 Show</button>
   </div>
   <div class="trk-upload-note" style="display:none;background:#fff8e1;border:1px solid #f5c26b;border-radius:10px;padding:10px 12px;font-size:13px;color:#7a5200;margin-bottom:14px;"></div>
+  <div id="vc-st-warn" role="status" style="display:none;border:1px solid #f5c26b;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.5;margin-bottom:14px;word-break:break-word;"></div><!-- v15.16.0 -->
   <div id="config-missing-banner" style="display:none;background:#fff8e1;border:1.5px solid #f9a825;border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:13px;color:#5c3d1e;">
     <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
       <div>
@@ -4342,8 +4346,87 @@ async function vcAuthSignOutNow(){
   vcAuthShow();
 }
 
-function lsGet(key,def){try{const v=localStorage.getItem(key);return v?JSON.parse(v):def;}catch(e){return def;}}
-function lsSet(key,val){try{localStorage.setItem(key,JSON.stringify(val));}catch(e){console.warn('localStorage full:',e);try{toast('⚠️ Storage full — data may not be saved. Please sync now.',7000);}catch(_){}}}
+// ── v15.16.0 PACKED PHONE STORAGE. A value of 16 KB or more is stored packed (LZ, 15 bits in each character, the same method as
+// lz-string's compressToUTF16, MIT), marked with VC_PACK_MARK. It is only stored packed if it reads back exactly the same.
+// Plain values (older versions, small ones) are read as before. Keys read directly with localStorage elsewhere are never packed.
+const VC_PACK_MARK='\u0002LZ1:',VC_PACK_MIN=16384;
+const VC_PACK_NEVER=new Set(['vc_auth','vc_auth_pending','vc_auth_last','vc_sync_pending','vc_cust_tabs','vc_logo','vc_qr_img','vc_bk_status','vc_part_seen','vc_s']);
+function _vcLzC(u){
+  if(u==null)return'';u=String(u);const bits=15;
+  const chr=new Map(),pair=new Map(),fresh=new Set();let w=-1,wch=0,enl=2,size=3,nb=2,val=0,pos=0;const out=[];
+  const put=(v,n)=>{for(let i=0;i<n;i++){val=(val<<1)|(v&1);v>>=1;if(pos===bits-1){out.push(val+32);val=0;pos=0;}else pos++;}};
+  const emit=()=>{
+    if(fresh.has(w)){if(wch<256){put(0,nb);put(wch,8);}else{put(1,nb);put(wch,16);}if(--enl===0){enl=1<<nb;nb++;}fresh.delete(w);}
+    else put(w,nb);
+    if(--enl===0){enl=1<<nb;nb++;}
+  };
+  for(let i=0;i<u.length;i++){const c=u.charCodeAt(i);
+    let cc=chr.get(c);if(cc===undefined){cc=size++;chr.set(c,cc);fresh.add(cc);}
+    if(w<0){w=cc;wch=c;continue;}
+    const k=w*65536+c,nx=pair.get(k);if(nx!==undefined){w=nx;continue;}
+    emit();pair.set(k,size++);w=cc;wch=c;}
+  if(w>=0)emit();
+  put(2,nb);
+  while(true){val=val<<1;if(pos===bits-1){out.push(val+32);break;}pos++;}
+  let r='';for(let i=0;i<out.length;i+=8192)r+=String.fromCharCode.apply(null,out.slice(i,i+8192));
+  return r+' ';
+}
+function _vcLzD(s){
+  if(s==null)return'';if(s==='')return null;
+  const len=s.length,reset=16384,get=i=>s.charCodeAt(i)-32;
+  const dict=[0,1,2];let enl=4,size=4,nb=3,entry='',w,c;const res=[];
+  let dv=get(0),dp=reset,di=1;
+  const read=n=>{let b=0,p=1;const mx=1<<n;while(p!==mx){const r=dv&dp;dp>>=1;if(dp===0){dp=reset;dv=get(di++);}if(r>0)b|=p;p<<=1;}return b;};
+  switch(read(2)){case 0:c=String.fromCharCode(read(8));break;case 1:c=String.fromCharCode(read(16));break;case 2:return'';default:return null;}
+  dict[3]=c;w=c;res.push(c);
+  while(true){
+    if(di>len)return'';
+    let cc=read(nb);
+    switch(cc){case 0:dict[size++]=String.fromCharCode(read(8));cc=size-1;enl--;break;
+      case 1:dict[size++]=String.fromCharCode(read(16));cc=size-1;enl--;break;
+      case 2:return res.join('');}
+    if(enl===0){enl=1<<nb;nb++;}
+    if(dict[cc]!==undefined)entry=dict[cc];else if(cc===size)entry=w+w.charAt(0);else return null;
+    res.push(entry);dict[size++]=w+entry.charAt(0);enl--;w=entry;
+    if(enl===0){enl=1<<nb;nb++;}
+  }
+}
+const _vcPackLast=new Map(); // key -> [json, packed]: the same list saved again is not packed again
+function _vcPack(key,json){
+  if(json.length<VC_PACK_MIN||VC_PACK_NEVER.has(key))return json;
+  const l=_vcPackLast.get(key);if(l&&l[0]===json)return l[1];
+  try{const z=_vcLzC(json);if(z.length<json.length&&_vcLzD(z)===json){const r=VC_PACK_MARK+z;_vcPackLast.set(key,[json,r]);return r;}}catch(e){console.warn('pack',key,e);}
+  _vcPackLast.delete(key);return json;
+}
+function lsGet(key,def){try{let v=localStorage.getItem(key);if(!v)return def;
+  if(v.startsWith(VC_PACK_MARK)){v=_vcLzD(v.slice(VC_PACK_MARK.length));if(!v)return def;}
+  return JSON.parse(v);}catch(e){return def;}}
+function lsSet(key,val){try{localStorage.setItem(key,_vcPack(key,JSON.stringify(val)));}catch(e){console.warn('localStorage full:',e);try{toast('⚠️ Storage full — data may not be saved. Please sync now.',7000);}catch(_){}}try{vcStorageWarnSoon();}catch(_){}}
+// Older plain copies are packed once, a moment after the app opens
+function vcPackOld(){
+  try{const ks=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&/^vc_/.test(k)&&!VC_PACK_NEVER.has(k))ks.push(k);}
+    ks.forEach(k=>{try{const v=localStorage.getItem(k);if(!v||v.length<VC_PACK_MIN||v.startsWith(VC_PACK_MARK))return;JSON.parse(v);const z=_vcPack(k,v);if(z!==v)localStorage.setItem(k,z);}catch(e){}});
+  }catch(e){}
+  try{vcStorageWarn();}catch(e){}
+}
+setTimeout(vcPackOld,1500);
+// ── Storage meter: what this app keeps on the phone, against about 5 MB (the iPhone limit) ──
+let VC_ST_LIMIT=5*1024*1024;
+function vcStorageUse(withSaved){
+  let used=0,plain=0;
+  try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i)||'',v=localStorage.getItem(k)||'';used+=(k.length+v.length)*2;
+    if(!withSaved)continue;if(v.startsWith(VC_PACK_MARK)){const d=_vcLzD(v.slice(VC_PACK_MARK.length));plain+=(k.length+(d?d.length:v.length))*2;}else plain+=(k.length+v.length)*2;}}catch(e){}
+  return{used,limit:VC_ST_LIMIT,pct:VC_ST_LIMIT?Math.min(100,Math.round(used/VC_ST_LIMIT*100)):0,saved:withSaved?Math.max(0,plain-used):0};
+}
+function _vcMB(b){return(b/1048576).toFixed(b<1048576?2:1).replace(/\.0$/,'')+' MB';}
+function vcStorageWarn(){
+  const el=document.getElementById('vc-st-warn');if(!el)return;const u=vcStorageUse();
+  if(u.pct<70){el.style.display='none';return;}
+  el.innerHTML='<strong>📦 Phone storage is '+u.pct+'% full</strong><br/>'+_vcMB(u.used)+' of about '+_vcMB(u.limit)+'. Sync now so nothing is lost, then tell Claude so more room can be made.';
+  el.style.background=u.pct>=90?'#fdecea':'#fff8e1';el.style.color=u.pct>=90?'#7b241c':'#7a5200';el.style.display='block';
+}
+let _vcStWarnT=null;
+function vcStorageWarnSoon(){clearTimeout(_vcStWarnT);_vcStWarnT=setTimeout(()=>{try{vcStorageWarn();}catch(e){}},2000);}
 // v14.35.0 B11: Date.now()*10000 is ~1.79e16 — past Number.MAX_SAFE_INTEGER (9.007e15), so the
 // value was a rounded float and the 4-digit random suffix was quantised away, defeating the very
 // collision-avoidance it was there for. Now a STRING id: millisecond stamp + a monotonic counter
@@ -11158,6 +11241,9 @@ function renderSyncInfo(){
     <div class="settings-row"><span class="settings-lbl">Invoices</span><span class="settings-val">${invoices.length}</span></div>
     <div class="settings-row"><span class="settings-lbl">Inventory items</span><span class="settings-val">${inventory.length}</span></div>
     <div class="settings-row"><span class="settings-lbl">Purchases</span><span class="settings-val">${purchases.length}</span></div>
+    ${(()=>{const u=vcStorageUse(true);return'<div class="settings-row"><span class="settings-lbl">Phone storage</span><span class="settings-val" style="text-align:right;">'+_vcMB(u.used)+' of about '+_vcMB(u.limit)+' ('+u.pct+'%)</span></div>'
+      +'<div style="height:6px;border-radius:3px;background:#E5E5EA;margin:2px 0 6px;overflow:hidden;"><div style="height:100%;width:'+u.pct+'%;background:'+(u.pct>=90?'#FF3B30':u.pct>=70?'#FF9500':'#34C759')+';"></div></div>'
+      +'<div style="font-size:11px;color:#888;margin-bottom:6px;">Packing saves '+_vcMB(u.saved)+'. A warning shows on Home at 70%.</div>';})()}
     <div class="settings-row"><span class="settings-lbl">Sheet ID</span><span class="settings-val" style="font-size:10px;">1-D3qG3DR1H2Gj0wnnXgUl8xPvZYu6JqVBfNqGIsderY</span></div>`
     +(()=>{ // v14.37.0: last sync problem, so a device that keeps failing can say exactly where and why
       // v14.78.1: only a sync that fully finished counts (the sync clock also moves on a partial sync).
