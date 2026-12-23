@@ -28,8 +28,8 @@ run('Saved bill: tick DS on Qty 2 asks how many; 1 is dropship, 1 stays out of s
   assert.equal(await boxes(p).count(),2);assert.equal(await boxes(p).nth(0).isChecked(),false);assert.equal(await boxes(p).nth(1).isChecked(),true);
   assert.equal(await bill(p),before);                                       // the customer's bill is the same, letter for letter
   assert.deepEqual(await p.evaluate(()=>inventory[0].linkedInvoices),['A']); // still linked: one piece is ours
-  // supplier has to be chosen, then it reaches the dues
-  const sel=p.locator('#edit-ds-items-list select').first();assert.equal(await sel.inputValue(),'');await sel.selectOption('S1');
+  // the only supplier is saved with the tick (v15.25.0; with two it is asked, see test_ds_nosup_v825.js), and it reaches the dues
+  const sel=p.locator('#edit-ds-items-list select').first();assert.equal(await sel.inputValue(),'S1');await sel.selectOption('S1');
   await p.evaluate(()=>saveInvoiceEdit());await p.waitForTimeout(800);
   const r=await p.evaluate(()=>_dsRows().map(r=>[r.qty,r.suitCost,r.saleAmt]));assert.deepEqual(r,[[1,600,1000]]);
   const sh=be.sheets.Invoices.find(i=>i.id==='A');const a=JSON.parse(sh.itemsArr);assert.deepEqual(a.map(x=>x.qty),[1,1]);assert.ok(a[0].splitKey&&a[0].splitKey===a[1].splitKey);
