@@ -3,10 +3,17 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.20.0
+APP: Vismaad Creations v15.21.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.20.0: DS BUTTON ON SALES. Nothing to set up. Code.gs unchanged.
+LAST_CHANGE: 23-Dec-2026 - v15.21.0: DROPSHIP REPORT: CANCELLED AND RETURNED SUITS KEPT APART. Nothing to set up. Code.gs unchanged.
+(BQ1) Cancelled and returned suits are no longer in Articles, Total Sale, Ship Collected, shortfall or Profit. They have their own list below the normal one, "Cancelled / returned (n)" (#ds-void-card), and a line on the supplier card.
+(BQ2) Cancelled before posting (no tracking number, shipping cost, shipped or delivered mark; the dispatch date is only a plan): nothing is due, no cost or shipping is asked for, and it is not in Shipping dues.
+(BQ3) Cancelled or returned after posting: shipping and suit stay due until "Supplier took it back" (item field dsBackDate); shipping stays due after that.
+(BQ4) Suit already paid (or upfront) and taken back or never sent: "Refund due from supplier" on the row, the card and Excel, until "Refund received" (dsRefundDate). Both marks can be undone, sync with the bill, and are cleared when a bill is cancelled or returned afresh.
+(BQ5) Export Excel: new columns Bill Status and Refund Due; cancelled and returned rows last, with no sale or profit.
+TESTS: test_ds_void_v821.js.
+PREV_CHANGE: 23-Dec-2026 - v15.20.0: DS BUTTON ON SALES. Nothing to set up. Code.gs unchanged.
 (BP1) "DS n" (#sales-ds-btn) beside Filters: one tap shows only bills with a dropship suit, a second tap shows all. n follows the search, status and filters chosen. Works together with them.
 (BP2) "Only dropshipped" is gone from Filters (the DS button does it). "Hide dropshipped" stays there as one on/off button; only that one counts in "Filters · n". Reset clears both.
 (BP3) Opening a bill from Home or from a product's sales list clears the DS filter first, so the bill is always found.
@@ -4879,6 +4886,7 @@ function expandItems(arr){
     dsUpfront:i.dsUpfront||false,
     // v15.1.0: shipping has its own paid mark. A line saved before that has none: if its suit was Paid or Upfront, its shipping counts as paid too (owner's choice).
     ..._dsShipMark(i),
+    dsBackDate:String(i.dsBackDate||''),dsRefundDate:String(i.dsRefundDate||''), // v15.21.0: cancelled/returned suit: supplier took it back on, paid money returned on
     variantLabel:i.variantLabel?String(i.variantLabel):'', // v14.64.0: colour/design name kept on the bill line
     variantId:i.variantId||'', // v14.26.0: was stripped here — sync merge lost variant links, breaking variant stock restores cross-device
     spill:Array.isArray(i.spill)?i.spill:[], // v14.27.0: units taken from LINKED products — must survive the sheet round-trip or restores can't reverse the pool
@@ -6963,7 +6971,7 @@ function toggleDSItem(id){
   const it=items.find(i=>i.id===id);if(!it)return;
   if(it.dsSupId){
     // Clear DS
-    it.dsSupId='';it.dsSupName='';it.dsDate='';it.dsPaid=false;it.dsPaidDate='';it.dsUpfront=false;it.dsShipPaid=false;it.dsShipPaidDate='';
+    it.dsSupId='';it.dsSupName='';it.dsDate='';it.dsPaid=false;it.dsPaidDate='';it.dsUpfront=false;it.dsShipPaid=false;it.dsShipPaidDate='';it.dsBackDate='';it.dsRefundDate='';
   }else{
     // Enable DS — default date to invoice date
     it.dsSupId='__pending__';it.dsSupName='';
@@ -8318,7 +8326,7 @@ function _bulkDSRun(sel,supName,preBack){
         it.dsSupId=supId;
         it.dsSupName=supName;
         it.dsDate=inv.invDate||today(); // v14.35.0 B9: was UTC
-        it.dsPaid=false;it.dsPaidDate='';it.dsUpfront=false;it.dsShipPaid=false;it.dsShipPaidDate='';
+        it.dsPaid=false;it.dsPaidDate='';it.dsUpfront=false;it.dsShipPaid=false;it.dsShipPaidDate='';it.dsBackDate='';it.dsRefundDate='';
       });
       inv.itemsArr=arr;
       inv.invUpdatedAt=new Date().toISOString();
@@ -9108,7 +9116,7 @@ function toggleEditDSItem(invId,itemIdx,checked,_ans){
     it.dsDate=inv.invDate||today();
     it.dsPaid=false;
     it.dsUpfront=false;
-    it.dsShipPaid=false;it.dsShipPaidDate='';
+    it.dsShipPaid=false;it.dsShipPaidDate='';it.dsBackDate='';it.dsRefundDate='';
   }else if(!checked&&wasDS){
     it.dsSupId='';
     it.dsSupName='';
@@ -9116,12 +9124,12 @@ function toggleEditDSItem(invId,itemIdx,checked,_ans){
     it.dsPaid=false;
     it.dsPaidDate='';
     it.dsUpfront=false;
-    it.dsShipPaid=false;it.dsShipPaidDate='';
+    it.dsShipPaid=false;it.dsShipPaidDate='';it.dsBackDate='';it.dsRefundDate='';
     if(!_noMove)_touched=_flipItemDS(inv,it,false);  // DS → non-DS: deduct from our stock, record fresh spill
   }else{
     // no genuine state change — keep the fields consistent, move no stock
     if(checked){it.dsSupId=it.dsSupId||'__pending__';it.dsDate=it.dsDate||inv.invDate||today();}
-    else{it.dsSupId='';it.dsSupName='';it.dsDate='';it.dsPaid=false;it.dsPaidDate='';it.dsUpfront=false;it.dsShipPaid=false;it.dsShipPaidDate='';}
+    else{it.dsSupId='';it.dsSupName='';it.dsDate='';it.dsPaid=false;it.dsPaidDate='';it.dsUpfront=false;it.dsShipPaid=false;it.dsShipPaidDate='';it.dsBackDate='';it.dsRefundDate='';}
   }
   inv.itemsArr=arr;
   inv.invUpdatedAt=new Date().toISOString();
@@ -10381,6 +10389,9 @@ function _applyInvoiceStatus(inv,newStatus,_opts){
   }
   const _keepStock=!!(_opts&&_opts.restore===false);
   inv.invoiceStatus=newStatus;
+  if(_nowVoid&&!_wasVoid){ // v15.21.0: marks left from an earlier cancel or return do not carry over
+    const _di=expandItems(inv.itemsArr);if(_di.some(i=>i.dsBackDate||i.dsRefundDate)){_di.forEach(i=>{i.dsBackDate='';i.dsRefundDate='';});inv.itemsArr=_di;}
+  }
   inv.invUpdatedAt=new Date().toISOString();
   save();
   renderSales();
@@ -17519,7 +17530,10 @@ function _dsRows(allFilters){
     const coll=_dsSplit(inv.shipping,qtys),cost=_dsSplit(paid,qtys);
     const track=String(inv.tracking||'').trim();
     const byHand=['walkin','hand'].includes(String(inv.dispatchMethod||''))||inv.channel==='walkin';
-    const shipState=paid>0?'known':byHand?'none':track?'waiting':'unposted';
+    // v15.21.0: a bill cancelled before it was posted owes the supplier nothing. The dispatch date is only a plan, so it is not proof of posting.
+    const status=invStatusOf(inv),isVoid=isVoidInvoice(inv),yes=v=>v===true||v==='true';
+    const unsent=status==='Cancelled'&&!track&&!(paid>0)&&!yes(inv.isShipped)&&inv.status!=='Shipped'&&!yes(inv.deliveredManual);
+    const shipState=paid>0?'known':byHand||unsent?'none':track||isVoid?'waiting':'unposted';
     const mixed=arr.some(it=>!_dsLineOk(it)||it.dsSupId!==arr.find(_dsLineOk).dsSupId);
     arr.forEach((it,idx)=>{
       if(!_dsLineOk(it))return;
@@ -17529,10 +17543,11 @@ function _dsRows(allFilters){
         if(_dsDateTo&&day>_dsDateTo)return;
         if(_dsSupFilter!=='all'&&String(it.dsSupId)!==_dsSupFilter)return;
       }
-      const qty=qtys[idx],costPrice=parseFloat(it.costPrice)||0,status=invStatusOf(inv);
+      const qty=qtys[idx],costPrice=parseFloat(it.costPrice)||0;
       // v15.18.0: hand-delivered bills, and bills cancelled before posting, have no shipping to enter
-      const missCost=!costPrice,missShip=shipState==='waiting'||(shipState==='unposted'&&status!=='Cancelled');
-      rows.push({inv,idx,missCost,missShip,desc:it.desc,prodNo:it.prodNo,dsSupId:String(it.dsSupId),dsSupName:String(it.dsSupName||''),dsDate,
+      const suitPaid=!!(it.dsPaid||it.dsUpfront),released=isVoid&&(unsent||!!it.dsBackDate),refund=!released||!suitPaid?'':it.dsRefundDate?'got':'due';
+      const missCost=!costPrice&&(!released||refund==='due'),missShip=shipState==='waiting'||shipState==='unposted';
+      rows.push({inv,idx,missCost,missShip,isVoid,unsent,released,refund,backDate:it.dsBackDate,refundDate:it.dsRefundDate,desc:it.desc,prodNo:it.prodNo,dsSupId:String(it.dsSupId),dsSupName:String(it.dsSupName||''),dsDate,
         dsPaid:it.dsPaid||false,dsPaidDate:it.dsPaidDate||'',dsUpfront:it.dsUpfront||false,
         shipPaid:it.dsShipPaid,shipPaidDate:it.dsShipPaidDate,
         qty,hasCost:!!costPrice,suitCost:costPrice*qty,saleAmt:(parseFloat(it.unitPrice)||0)*qty,
@@ -17545,13 +17560,15 @@ function _dsRows(allFilters){
 function _dsTotals(rows){
   const by=Object.create(null),waiting=Object.create(null),noAmt=Object.create(null);
   rows.forEach(r=>{
-    const b=by[r.dsSupId]=by[r.dsSupId]||{name:r.dsSupName,articles:0,saleTotal:0,shipCollected:0,suitDue:0,suitPaid:0,shipDue:0,shipPaid:0,missingCost:0,shortfall:0,waiting:0,paidNoAmt:0};
-    b.articles+=r.qty;b.saleTotal+=r.saleAmt;b.shipCollected+=r.shipCollected;
-    if(r.hasCost){if(r.dsPaid||r.dsUpfront)b.suitPaid+=r.suitCost;else b.suitDue+=r.suitCost;}
+    const b=by[r.dsSupId]=by[r.dsSupId]||{name:r.dsSupName,articles:0,saleTotal:0,shipCollected:0,suitDue:0,suitPaid:0,shipDue:0,shipPaid:0,missingCost:0,shortfall:0,waiting:0,paidNoAmt:0,voidCount:0,refundDue:0};
+    if(r.isVoid)b.voidCount+=r.qty; // v15.21.0: no sale took place
+    else{b.articles+=r.qty;b.saleTotal+=r.saleAmt;b.shipCollected+=r.shipCollected;}
+    if(r.released){if(r.refund==='due')b.refundDue+=r.suitCost;if(r.missCost)b.missingCost+=r.qty;}
+    else if(r.hasCost){if(r.dsPaid||r.dsUpfront)b.suitPaid+=r.suitCost;else b.suitDue+=r.suitCost;}
     else b.missingCost+=r.qty;
     if(r.shipOwed!==null){
       if(r.shipPaid)b.shipPaid+=r.shipOwed;else b.shipDue+=r.shipOwed;
-      b.shortfall+=Math.max(0,r.shipOwed-r.shipCollected);
+      if(!r.isVoid)b.shortfall+=Math.max(0,r.shipOwed-r.shipCollected);
     }else if(r.missShip&&r.shipPaid){
       const k=r.dsSupId+'|'+r.inv.id;if(!noAmt[k]){noAmt[k]=1;b.paidNoAmt++;}
     }else if(r.shipState==='waiting'&&!r.shipPaid){
@@ -17596,6 +17613,16 @@ function _dsSetShip(inv,idxs,paid,date){
   idxs.forEach(i=>{const it=arr[i];if(!it||it.dsShipPaid===paid)return;it.dsShipPaid=paid;it.dsShipPaidDate=paid?(date||today()):'';hit=true;});
   if(hit)inv.itemsArr=arr;
   return hit;
+}
+// v15.21.0: sets or clears the "supplier took it back" / "refund received" date of one suit
+function _dsMark(invId,itemIdx,field){
+  if(field!=='dsBackDate'&&field!=='dsRefundDate')return;
+  const inv=invoices.find(i=>String(i.id)===String(invId));if(!inv)return;
+  const arr=expandItems(inv.itemsArr),it=arr[itemIdx];if(!it)return;
+  it[field]=it[field]?'':today();
+  if(field==='dsBackDate')it.dsRefundDate='';
+  inv.itemsArr=arr;_dsSaveInvs([inv]);_dsSelected.delete(inv.id+'_'+itemIdx);
+  renderDSReport();
 }
 function cycleDSShip(invId,itemIdx){
   const inv=invoices.find(i=>String(i.id)===String(invId));if(!inv)return;
@@ -17692,7 +17719,8 @@ function renderDSReport(){
   const el=document.getElementById('ds-report-content');
   if(!el)return;
   const filtered=_dsRows(),f=_dsMoney;
-  const missing=filtered.filter(r=>r.missCost||r.missShip),listed=_dsMissOnly?missing:filtered; // v15.18.0
+  const missing=filtered.filter(r=>r.missCost||r.missShip),shown=_dsMissOnly?missing:filtered; // v15.18.0
+  const listed=shown.filter(r=>!r.isVoid),voids=shown.filter(r=>r.isVoid); // v15.21.0: cancelled and returned have their own list
   const oldScroll=el.querySelector('.ds-scroll'),keepX=oldScroll?oldScroll.scrollLeft:0;
 
   // Supplier options
@@ -17721,6 +17749,8 @@ function renderDSReport(){
         ${b.waiting?`<div style="grid-column:1/-1;background:#fef3c7;border-radius:6px;padding:6px 8px;color:#92400e;font-weight:600;">${b.waiting} bill${b.waiting===1?'':'s'} waiting for tariff, not in Shipping due yet</div>`:''}
         ${b.shortfall>0.004&&_dsTab!=='dues'?`<div style="grid-column:1/-1;background:#fde8e8;border-radius:6px;padding:6px 8px;color:#c0392b;font-weight:600;">⚠️ Shipping shortfall: ${f(b.shortfall)} (courier cost > collected)</div>`:''}
         ${b.paidNoAmt?`<div style="grid-column:1/-1;background:#fde8e8;border-radius:6px;padding:6px 8px;color:#991b1b;font-weight:600;">⚠️ ${b.paidNoAmt} bill${b.paidNoAmt===1?'':'s'} marked shipping paid with no amount</div>`:''}
+        ${b.refundDue>0.004?`<div style="grid-column:1/-1;background:#dbeafe;border-radius:6px;padding:6px 8px;color:#1d4ed8;font-weight:600;">Refund due from supplier: ${f(b.refundDue)}</div>`:''}
+        ${b.voidCount&&_dsTab!=='dues'?`<div style="grid-column:1/-1;color:#666;">${b.voidCount} cancelled or returned, not in Articles or Total Sale</div>`:''}
         ${b.missingCost>0?`<div style="grid-column:1/-1;color:#b45309;">⚠️ ${b.missingCost} article(s) missing cost price — excluded from Suits due</div>`:''}
       </div>
     </div>`;
@@ -17754,24 +17784,26 @@ function renderDSReport(){
   const td=(h,x)=>`<td style="padding:8px 6px;font-size:12px;${x||''}">${h}</td>`;
   const R='text-align:right;white-space:nowrap;',dash='<span style="color:#777;">—</span>';
   const btn='background:none;border:1px solid #ccc;border-radius:6px;padding:5px 9px;font-size:12px;cursor:pointer;margin-left:4px;';
+  const suitBadge=r=>r.dsUpfront?badge('#dbeafe','#1d4ed8','Upfront'):r.dsPaid?badge('#d1fae5','#065f46','✓ Paid'):badge('#fee2e2','#991b1b','Unpaid');
+  const shipBadge=r=>r.shipPaid&&r.missShip?badge('#fee2e2','#991b1b','⚠️ Paid, no amount'):r.shipPaid?badge('#d1fae5','#065f46','✓ Paid'):r.shipState==='waiting'?badge('#fde68a','#92400e','Waiting for tariff'):r.shipState==='unposted'?badge('#f3f4f6','#4b5563','Not posted yet'):r.shipState==='none'?badge('#f3f4f6','#4b5563','No courier'):badge('#fee2e2','#991b1b','Due');
+  const suitBtn=(r,key,jid)=>`<button type="button" data-ds-suit="${esc(key)}" onclick="cycleDSPaid('${jid}',${r.idx})" style="${btn}${r.isVoid?'min-height:36px;min-width:40px;':''}" title="Change suit status" aria-label="Change suit status">${r.dsUpfront?'↩':'✓'}</button>`;
+  const shipBtn=(r,key,jid)=>r.shipState==='none'&&!r.shipPaid?'':`<button type="button" data-ds-ship="${esc(key)}" onclick="cycleDSShip('${jid}',${r.idx})" style="${btn}${r.isVoid?'min-height:36px;min-width:40px;':''}" title="Change shipping status" aria-label="Change shipping status">${r.shipPaid?'↩':'✓'}</button>`;
   const detailRows=listed.map(r=>{
     const key=r.inv.id+'_'+r.idx,isSelected=_dsSelected.has(key),jid=_jsq(r.inv.id);
     const c=r.shipOwed,known=r.hasCost&&c!==null;
     const owedShow=r.hasCost?r.suitCost+(_dsShipToggle?(c||0):0):null;
     const profitShow=!known?null:_dsShipToggle?r.saleAmt+r.shipCollected-r.suitCost-c:r.saleAmt-r.suitCost-Math.max(0,c-r.shipCollected);
     const shortfall=c!==null?Math.max(0,c-r.shipCollected):0;
-    const suitB=r.dsUpfront?badge('#dbeafe','#1d4ed8','Upfront'):r.dsPaid?badge('#d1fae5','#065f46','✓ Paid'):badge('#fee2e2','#991b1b','Unpaid');
-    const shipB=r.shipPaid&&r.missShip?badge('#fee2e2','#991b1b','⚠️ Paid, no amount'):r.shipPaid?badge('#d1fae5','#065f46','✓ Paid'):r.shipState==='waiting'?badge('#fde68a','#92400e','Waiting for tariff'):r.shipState==='unposted'?badge('#f3f4f6','#4b5563','Not posted yet'):r.shipState==='none'?badge('#f3f4f6','#4b5563','No courier'):badge('#fee2e2','#991b1b','Due');
     const miss=r.missCost||r.missShip;
     return `<tr ${miss?`data-ds-miss="${esc(key)}" onclick="if(!event.target.closest('button,input'))_dsFill('${jid}','${r.missCost?'cost':'ship'}',${r.idx})" `:''}style="border-bottom:1px solid #f0e8da;${miss?'cursor:pointer;background:'+_DS_MISS_BG+';':isSelected?'background:#fff8ee;':''}">
       ${_dsSelectMode?`<td style="padding:8px 6px;"><input type="checkbox" ${isSelected?'checked':''} onchange="toggleDSSelect('${_jsq(key)}',this.checked)" style="accent-color:#e67e22;width:16px;height:16px;"/></td>`:''}
-      ${td(esc(r.inv.invNo||r.inv.id)+(r.status!=='Active'?'<div style="color:#991b1b;font-size:11px;">'+esc(r.status)+'</div>':'')+(miss?'<div style="color:#92400e;font-size:11px;">Add '+(r.missCost&&r.missShip?'cost, shipping':r.missCost?'cost':'shipping')+' ›</div>':''),'font-weight:600;color:var(--brown);white-space:nowrap;')}
+      ${td(esc(r.inv.invNo||r.inv.id)+(miss?'<div style="color:#92400e;font-size:11px;">Add '+(r.missCost&&r.missShip?'cost, shipping':r.missCost?'cost':'shipping')+' ›</div>':''),'font-weight:600;color:var(--brown);white-space:nowrap;')}
       ${td(esc(fmtDate(r.dsDate)),'white-space:nowrap;')}
       ${td(esc(r.inv.custName||'—'))}
       ${td((r.prodNo?'#'+esc(r.prodNo)+' ':'')+'<span style="color:#666;">'+esc(r.desc)+'</span>')}
       ${td(esc(r.dsSupName),'font-weight:600;')}
-      ${td(suitB+`<button type="button" data-ds-suit="${esc(key)}" onclick="cycleDSPaid('${jid}',${r.idx})" style="${btn}" title="Change suit status" aria-label="Change suit status">${r.dsUpfront?'↩':'✓'}</button>`,'white-space:nowrap;')}
-      ${td(shipB+(r.shipState==='none'&&!r.shipPaid?'':`<button type="button" data-ds-ship="${esc(key)}" onclick="cycleDSShip('${jid}',${r.idx})" style="${btn}" title="Change shipping status" aria-label="Change shipping status">${r.shipPaid?'↩':'✓'}</button>`),'white-space:nowrap;')}
+      ${td(suitBadge(r)+suitBtn(r,key,jid),'white-space:nowrap;')}
+      ${td(shipBadge(r)+shipBtn(r,key,jid),'white-space:nowrap;')}
       ${td(r.hasCost?f(r.suitCost):_dsFillBtn(r.inv,'cost',r.idx),R)}
       ${td(f(r.saleAmt),R)}
       ${td(f(r.shipCollected),R)}
@@ -17780,6 +17812,22 @@ function renderDSReport(){
       ${td(owedShow!==null?f(owedShow):dash,R)}
       ${td(profitShow!==null?`<span style="color:${profitShow>=0?'#1e7e45':'#c0392b'};font-weight:600;">${f(profitShow)}</span>`:dash,R)}
     </tr>`;
+  }).join('');
+  // v15.21.0: cancelled and returned suits, as cards so that every button is in reach on a phone
+  const voidRows=voids.map(r=>{
+    const key=r.inv.id+'_'+r.idx,k=esc(key),jid=_jsq(r.inv.id),miss=r.missCost||r.missShip;
+    const act=(name,field,t)=>`<button type="button" data-ds-${name}="${k}" onclick="_dsMark('${jid}',${r.idx},'${field}')" class="btn btn-o btn-sm">${t}</button>`;
+    const suit=r.refund==='due'?badge('#dbeafe','#1d4ed8','Refund due from supplier'):r.refund==='got'?badge('#d1fae5','#065f46','✓ Refund received '+esc(fmtDate(r.refundDate))):r.released?badge('#f3f4f6','#4b5563','Nothing due'):suitBadge(r)+suitBtn(r,key,jid);
+    const line=(t,a,h)=>`<div style="display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:6px;"><span style="color:#666;min-width:58px;">${t}</span>${a?'<strong>'+a+'</strong>':''}<span>${h}</span></div>`;
+    return `<div data-ds-void="${k}" ${miss?`data-ds-miss="${k}" `:''}style="border-top:1px solid #f0e8da;padding:10px 8px;font-size:13px;overflow-wrap:anywhere;${miss?'background:'+_DS_MISS_BG+';':''}">
+      <div style="display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;">${_dsSelectMode&&!r.released?`<input type="checkbox" aria-label="Select ${esc(r.inv.invNo||r.inv.id)}" ${_dsSelected.has(key)?'checked':''} onchange="toggleDSSelect('${_jsq(key)}',this.checked)" style="accent-color:#e67e22;width:22px;height:22px;margin:0;"/>`:''}<strong>${esc(r.inv.invNo||r.inv.id)}</strong><span style="color:#666;">${esc(fmtDate(r.dsDate))}</span>${badge('#fee2e2','#991b1b',r.unsent?'Cancelled before posting':esc(r.status))}</div>
+      <div>${esc(r.inv.custName||'—')} · ${r.prodNo?'#'+esc(r.prodNo)+' ':''}${esc(r.desc)}${r.qty>1?' × '+r.qty:''}</div>
+      <div style="color:#666;font-size:12px;">🏭 ${esc(r.dsSupName||r.dsSupId)}</div>
+      ${line('Suit',r.hasCost&&(!r.released||r.refund)?f(r.suitCost):'',suit)}
+      ${r.unsent?'':line('Shipping',r.shipOwed!==null?f(r.shipOwed):'',shipBadge(r)+shipBtn(r,key,jid))}
+      ${r.backDate&&!r.unsent?`<div style="color:#065f46;font-weight:600;margin-top:6px;">✓ Supplier took it back ${esc(fmtDate(r.backDate))}</div>`:''}
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;">${r.missCost?_dsFillBtn(r.inv,'cost',r.idx):''}${r.missShip?_dsFillBtn(r.inv,'ship',r.idx):''}${r.refund?act('refund','dsRefundDate',r.refund==='due'?'✓ Refund received':'↩ Undo refund'):''}${r.unsent?'':act('back','dsBackDate',r.backDate?'↩ Undo taken back':'Supplier took it back')}</div>
+    </div>`;
   }).join('');
   const heads=['Invoice','Date','Customer','Article','Supplier','Suit','Shipping'].map(h=>`<th style="padding:8px 6px;">${h}</th>`).join('')
     +['Cost','Sale','Ship Coll.','Courier','Shortfall','Owed ('+shLabel+')','Profit'].map(h=>`<th style="padding:8px 6px;text-align:right;">${h}</th>`).join('');
@@ -17823,8 +17871,14 @@ function renderDSReport(){
       ${listed.length?`<div class="ds-scroll" style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;min-width:900px;">
         <thead><tr style="background:var(--goldp);text-align:left;">${_dsSelectMode?'<th style="padding:8px 6px;"></th>':''}${heads}</tr></thead>
         <tbody>${detailRows}</tbody>
-      </table></div>`:'<div style="text-align:center;color:#666;padding:20px;">'+(_dsMissOnly?'✅ Nothing missing: every suit here has its cost and shipping':'No DS articles found for selected filters')+'</div>'}
+      </table></div>`:'<div style="text-align:center;color:#666;padding:20px;">'+(voids.length?'Only cancelled or returned suits here, listed below':_dsMissOnly?'✅ Nothing missing: every suit here has its cost and shipping':'No DS articles found for selected filters')+'</div>'}
     </div>
+
+    ${voids.length?`<div class="card" id="ds-void-card" style="margin-bottom:12px;">
+      <div class="card-title">↩ Cancelled / returned (${voids.length})</div>
+      <div style="color:#666;font-size:12px;margin-bottom:6px;">Not counted as sale or profit.</div>
+      ${voidRows}
+    </div>`:''}
 
     <!-- Courier breakdown -->
     ${courierHtml?`<div class="card" style="margin-bottom:12px;">
@@ -17908,27 +17962,29 @@ function _dsCsvCell(v){
 }
 function exportDSExcel(){
   const r2=v=>Math.round(v*100)/100;
-  const rows=_dsRows().filter(r=>!_dsMissOnly||r.missCost||r.missShip).map(r=>{
-    const c=r.shipOwed,known=r.hasCost&&c!==null;
-    const short=c!==null?Math.max(0,c-r.shipCollected):0;
+  const rows=_dsRows().filter(r=>!_dsMissOnly||r.missCost||r.missShip).sort((a,b)=>a.isVoid-b.isVoid).map(r=>{
+    const c=r.shipOwed,known=r.hasCost&&c!==null&&!r.isVoid,suitOwed=r.hasCost&&!r.released?r.suitCost:null; // v15.21.0
+    const short=c!==null&&!r.isVoid?Math.max(0,c-r.shipCollected):0;
     return{
       'Invoice':r.inv.invNo||r.inv.id,
+      'Bill Status':r.status,
       'DS Date':r.dsDate,
       'Customer':r.inv.custName||'',
       'Article':r.prodNo?'#'+r.prodNo+' '+r.desc:r.desc,
       'Supplier':r.dsSupName,
       'Cost Price':r.hasCost?r2(r.suitCost):'',
-      'Sale Price':r2(r.saleAmt),
-      'Ship Collected':r.shipCollected,
+      'Sale Price':r.isVoid?'':r2(r.saleAmt),
+      'Ship Collected':r.isVoid?'':r.shipCollected,
       'Courier Cost':c!==null?c:'',
       'Shortfall':short?r2(short):'',
-      'Owed (excl ship)':r.hasCost?r2(r.suitCost):'',
-      'Owed (incl ship)':r.hasCost?r2(r.suitCost+(c||0)):'',
+      'Owed (excl ship)':suitOwed!==null?r2(suitOwed):'',
+      'Owed (incl ship)':suitOwed!==null?r2(suitOwed+(c||0)):r.released&&c?r2(c):'',
+      'Refund Due':r.refund==='due'&&r.hasCost?r2(r.suitCost):'',
       'Profit (excl ship)':known?r2(r.saleAmt-r.suitCost-short):'',
       'Profit (incl ship)':known?r2(r.saleAmt+r.shipCollected-r.suitCost-c):'',
-      'Suit Status':r.dsUpfront?'Upfront Paid':r.dsPaid?'Paid':'Unpaid',
+      'Suit Status':r.refund==='due'?'Refund due':r.refund==='got'?'Refund received':r.released?(r.unsent?'Nothing due':'Supplier took it back'):r.dsUpfront?'Upfront Paid':r.dsPaid?'Paid':'Unpaid',
       'Suit Paid Date':r.dsPaidDate,
-      'Shipping Status':r.shipPaid?(r.missShip?'Paid, no amount':'Paid'):({waiting:'Waiting for tariff',unposted:'Not posted yet',none:'No courier'})[r.shipState]||'Due',
+      'Shipping Status':r.unsent?'Nothing due':r.shipPaid?(r.missShip?'Paid, no amount':'Paid'):({waiting:'Waiting for tariff',unposted:'Not posted yet',none:'No courier'})[r.shipState]||'Due',
       'Shipping Paid Date':r.shipPaidDate,
       'Tracking':r.inv.tracking||'',
       'Courier':r.inv.dispatchMethod||'',
