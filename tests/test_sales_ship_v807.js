@@ -1,0 +1,82 @@
+// v15.7.0: Sales page with shipping inside each bill: line, journey, status buttons, warnings, add number, laptop layout.
+const {makeBackend,openApp,waitIdle}=require('./harness');const assert=require('assert');
+const NOW=Date.now(),H=36e5,DAY=864e5,iso=ms=>new Date(ms).toISOString(),ist=ms=>iso(ms+330*6e4).slice(0,10),D=n=>ist(NOW-n*DAY);
+const PH={width:390,height:844},SM={width:360,height:600},LP={width:1366,height:760};
+const mk=(i,o)=>({id:'I'+i,invNo:'INV/2026-27/0'+(90-i),invDate:D(i),grandTotal:1000+i,shipping:80,shippingCost:0,discount:0,invoiceStatus:'Active',custName:'Buyer '+i,custPhone:'98765432'+String(10+i),custState:'Punjab',channel:'WhatsApp',dispatchMethod:'indiapost',tracking:'',itemsSummary:'Suit '+i,itemsArr:[{id:1,prodNo:'',desc:'Suit',hsn:'540754',qty:1,unitPrice:1000,discType:'rs',disc:0}],invUpdatedAt:iso(NOW-H),...o});
+const td=(id,o)=>({id,status:'In Transit',bookedAt:'Patiala HO',bookedOn:D(2),destination:'Ambala HO',lastEvent:'Item Dispatched',lastEventTime:iso(NOW-5*H),lastEventLocation:'Ambala RMS',scans:JSON.stringify([[iso(NOW-2*DAY),'Item Booked','Patiala HO'],[iso(NOW-5*H),'Item Dispatched','Ambala RMS']]),tariff:107.44,bookingRef:'',deliveredOn:'',source:'',updatedAt:iso(NOW-H),...o});
+const N={way:'EE418203218IN',stale:'EE418202986IN',late:'EE418202611IN',del:'EE418202450IN',none:'EE418203377IN',p1:'EE418200001IN',p2:'EE418200002IN',old:'EE418200003IN',man:'EE418200004IN',can:'EE418200005IN',lm:'EE418200006IN'};
+const INV=[mk(0,{}),mk(1,{tracking:N.none}),mk(2,{tracking:N.way,shippingCost:107.44}),mk(3,{tracking:N.stale}),mk(4,{tracking:'D70219884',dispatchMethod:'dtdc'}),mk(5,{tracking:N.late}),mk(6,{tracking:N.del}),mk(7,{dispatchMethod:'walkin'}),
+ mk(8,{tracking:N.p1+', '+N.p2}),mk(9,{tracking:N.old}),mk(10,{tracking:N.man,deliveredManual:true,deliveredManualOn:D(1)}),mk(11,{tracking:N.can,invoiceStatus:'Cancelled'}),mk(12,{isShipped:true}),mk(13,{invoiceStatus:'Returned'}),mk(14,{tracking:N.lm})];
+const TD=[td(N.way,{}),td(N.stale,{updatedAt:iso(NOW-4*DAY-H),lastEventTime:iso(NOW-4*DAY-2*H),scans:''}),
+ td('D70219884',{source:'track123',status:'Out for Delivery',lastEventDetail:'Out for delivery',lastEvent:'x · Out for delivery · Pune',lastEventLocation:'Pune',tariff:'',lastEventTime:'22 Dec 2026 09:40 am',scans:JSON.stringify([[iso(NOW-2*H),'Out for delivery','Pune']])}),
+ td(N.late,{bookedOn:D(9),lastEventTime:iso(NOW-6*DAY-H),scans:JSON.stringify([[iso(NOW-6*DAY-H),'Item Received','Ludhiana RMS']])}),
+ td(N.del,{status:'Delivered',bookedOn:D(5),deliveredOn:D(2),lastEvent:'Item Delivered',lastEventLocation:'Jaipur SO'}),
+ td(N.p1,{status:'Delivered',deliveredOn:D(1)}),td(N.p2,{}),
+ td(N.old,{bookedAt:'',destination:'',lastEvent:'',lastEventTime:'',lastEventLocation:'',scans:'',tariff:'',bookedOn:D(3)}),
+ td(N.man,{bookedOn:D(9)}),td(N.can,{bookedOn:D(9)}),td(N.lm,{bookedOn:D(9),updatedAt:iso(NOW-5*DAY-H)})];
+const tests=[];
+async function start(vp=PH,o={}){const be=makeBackend(o.be||{});const I=(o.inv||INV).map(x=>({...x})),X=(o.td||TD).map(x=>({...x}));be.sheets.Invoices=I;be.sheets.Tracking=X;const m={};X.forEach(t=>{const{id,...r}=t;m[id]=r});
+ const page=await openApp(be,{vc_inv:I});page.be=be;await page.evaluate(()=>{window.__opened=[];window.open=u=>{window.__opened.push(String(u));return null}});await page.setViewportSize(vp);await page.waitForTimeout(1300);await waitIdle(page,60000);await page.waitForTimeout(900);
+ await page.evaluate(()=>{checkReviewPopup=()=>{};document.querySelectorAll('.modal-bg.open').forEach(x=>x.classList.remove('open'));showPage('sales',document.getElementById('bnav-sales'))});return page}
+const with_=(n,vp,f,o)=>tests.push({n,f:async()=>{const p=await start(vp,o);try{await f(p);assert.deepEqual(p.errors,[])}finally{await p.close2()}}});
+const card=(p,i)=>p.locator('#sales-list>.card',{hasText:'INV/2026-27/0'+(90-i)}).first();
+const line=(p,i)=>card(p,i).locator('.vsh').first();
+const chips=async p=>(await p.locator('#sales-chips button').allInnerTexts()).map(x=>x.trim());
+const fits=p=>p.evaluate(()=>{const s=document.getElementById('scroll-area');return s.scrollWidth<=s.clientWidth+1&&[...document.querySelectorAll('#sales-list>.card')].every(c=>c.scrollWidth<=c.clientWidth+1)});
+
+for(const [l,vp] of [['phone',PH],['small phone',SM],['laptop',LP]]){
+ with_('Line ('+l+'): courier, number, last scan, place, day; page fits; buttons still there',vp,async p=>{
+  const t=await line(p,2).innerText();for(const w of ['India Post',N.way,'Item Dispatched','Ambala RMS','day 2'])assert.ok(t.includes(w),w+' in '+t);assert.equal(await line(p,2).locator('i.on').count(),2);
+  assert.ok(await fits(p));assert.ok((await line(p,2).boundingBox()).height>=44);assert.equal(await card(p,2).locator('.ui-cardactions button').count(),4);
+  await line(p,2).click();assert.ok(await fits(p));if(process.env.SHOT)await p.screenshot({path:process.env.SHOT+l.replace(' ','')+'.png'})});
+ with_('Status buttons ('+l+'): counts add up and each one filters',vp,async p=>{
+  const c=await chips(p);assert.deepEqual(c,['All 15','Late 2','No tracking 2','On the way 5','No update yet 1','Delivered 2','By hand 1','Cancelled 1','Returned 1']);
+  for(const x of c.slice(1)){const [,nm,n]=x.match(/^(.*) (\d+)$/);await p.locator('#sales-chips button',{hasText:nm}).first().click();assert.equal(await p.locator('#sales-list>.card').count(),+n,x);assert.deepEqual(await chips(p),c);assert.equal(await p.locator('#sales-chips [aria-pressed=true]').innerText(),x)}
+  await p.locator('#sales-chips button').first().click();assert.equal(await p.locator('#sales-list>.card').count(),15)});
+}
+with_('Laptop: shipping sits between bill and amount, one bill per row, actions below',LP,async p=>{const a=await card(p,2).locator('.sc-id').boundingBox(),s=await line(p,2).boundingBox(),m=await card(p,2).locator('.sc-amt').boundingBox(),c1=await card(p,1).boundingBox(),c2=await card(p,2).boundingBox();
+ assert.ok(s.x>=a.x+a.width-1&&s.x+s.width<=m.x+1);assert.ok(Math.abs(s.y-a.y)<12);assert.equal(c1.x,c2.x);assert.ok(c2.height<175,'height '+c2.height)});
+with_('Delivered, out for delivery, missing old details, by hand, marked by hand, cancelled',PH,async p=>{
+ let t=await line(p,6).innerText();assert.match(t,/took 3 days/);assert.match(t,/Delivered/);assert.match(t,/Jaipur SO/);assert.equal(await line(p,6).locator('i.on').count(),4);
+ t=await line(p,4).innerText();assert.match(t,/DTDC/);assert.match(t,/Out for delivery/i);assert.equal(await line(p,4).locator('i.on').count(),3);
+ t=await line(p,9).innerText();assert.match(t,/In Transit/);assert.doesNotMatch(t,/undefined|null|NaN|Invalid/);
+ assert.equal(await card(p,7).locator('.vsh').count(),0);assert.equal(await card(p,13).locator('.vsh').count(),0);
+ assert.match(await line(p,10).innerText(),/Marked delivered/);assert.doesNotMatch(await line(p,10).innerText(),/Late/);assert.doesNotMatch(await line(p,11).innerText(),/Late/);
+ assert.match(await line(p,12).innerText(),/Posted, no tracking number/)});
+with_('Warnings: late is red, not checked is amber, both together say so, fresh has none',PH,async p=>{
+ assert.match(await line(p,5).innerText(),/Late · no movement for 6 days/);assert.ok(await line(p,5).evaluate(e=>e.classList.contains('red')));
+ assert.match(await line(p,3).innerText(),/Not checked for 4 days/);assert.ok(await line(p,3).evaluate(e=>e.classList.contains('warn')));
+ assert.match(await line(p,14).innerText(),/Late · not checked for 5 days/);assert.doesNotMatch(await line(p,2).innerText(),/Late|Not checked/)});
+with_('Unit: 3-day limit, clock ahead, bad dates',PH,async p=>{const r=await p.evaluate(()=>{const I={invDate:today()},m=(d,x)=>({status:'In Transit',lastEvent:'A',bookedOn:today(),updatedAt:new Date(Date.now()-d*864e5+6e4*(x||0)).toISOString()});
+ return[vcShWarn(I,m(3,1)),vcShWarn(I,m(3,-1)),vcShWarn(I,m(-2)),vcShWarn(I,{status:'In Transit',lastEvent:'A',bookedOn:'rubbish',updatedAt:'rubbish'})].map(x=>x?x.text:'')});assert.deepEqual(r,['','Not checked for 3 days','',''])});
+with_('Two parcels: own line each; one delivered = On the way, Part Delivered',PH,async p=>{assert.equal(await card(p,8).locator('.vsh').count(),2);assert.match(await card(p,8).innerText(),/Part Delivered/);
+ await p.locator('#sales-chips button',{hasText:'On the way'}).click();assert.equal(await card(p,8).count(),1);await p.locator('#sales-chips button',{hasText:/^Delivered/}).click();assert.equal(await p.locator('#sales-list',{hasText:'INV/2026-27/082'}).count(),0);
+ assert.equal(await p.evaluate(()=>vcCpnDelivered(invoices.find(i=>i.id==='I8'))),false);assert.equal(await p.evaluate(()=>vcCpnDelivered(invoices.find(i=>i.id==='I6'))),true)});
+with_('Journey: newest first, facts, closes; stays open after a refresh; one-scan note',PH,async p=>{const c=card(p,2);assert.equal(await c.locator('.vjr').count(),0);await line(p,2).click();const t=await c.locator('.vjr').innerText();
+ assert.ok(t.indexOf('Item Dispatched')<t.indexOf('Item Booked'));for(const w of ['Patiala HO','Ambala HO','₹80','₹107.44','Last checked'])assert.ok(t.includes(w),w);assert.equal(await line(p,2).getAttribute('aria-expanded'),'true');
+ await p.evaluate(()=>renderSales());assert.equal(await c.locator('.vjr').count(),1);await line(p,2).click();assert.equal(await c.locator('.vjr').count(),0);
+ await line(p,9).click();assert.doesNotMatch(await card(p,9).locator('.vjr').innerText(),/undefined|null|NaN|Invalid/);assert.match(await card(p,9).locator('.vjr').innerText(),/Not entered yet/)});
+with_('Journey buttons: copy, courier site, send tracking message with the right number',PH,async p=>{await line(p,2).click();const j=card(p,2).locator('.vjr');await p.evaluate(()=>{_vcCopyNow=t=>{window.__c=t;return true}});await j.locator('text=Copy no.').click();assert.equal(await p.evaluate(()=>window.__c),N.way);
+ await j.locator('button',{hasText:'India Post'}).click();await j.locator('button',{hasText:'Send'}).click();const o=await p.evaluate(()=>window.__opened);assert.match(o[0],/^https:\/\/www\.indiapost\.gov\.in/);assert.match(o[1],/^https:\/\/wa\.me\/919876543212\?text=/);assert.ok(decodeURIComponent(o[1]).includes(N.way));
+ await line(p,11).click();assert.equal(await card(p,11).locator('.vjr button',{hasText:'Send'}).count(),0)});
+with_('Search: phone, tracking number (with spaces), name, bill; counts follow',PH,async p=>{for(const [q,n] of [['98765 43212',1],['ee41820 3218in',1],['Buyer 5',1],['/090',1],['+91 9876543213',1],['zzz',0]]){await p.fill('#sales-search',q);await p.waitForTimeout(450);assert.equal(await p.locator('#sales-list>.card').count(),n,q)}
+ await p.fill('#sales-search',N.late);await p.waitForTimeout(450);assert.deepEqual(await chips(p),['All 1','Late 1'])});
+with_('Add number: saves to the bill and the sheet, then offers the message',PH,async p=>{await line(p,0).click();await p.fill('#vsh-no',' ee 418203509 in');await p.locator('.vsh-add button',{hasText:'Save'}).click();
+
+ await p.waitForTimeout(500);assert.equal(await p.evaluate(()=>invoices.find(i=>i.id==='I0').tracking),'EE418203509IN');assert.match(await p.locator('body').innerText(),/Tracking saved/);
+ await p.locator('button:visible',{hasText:/^(Cancel|No)/}).last().click();await p.waitForTimeout(1200);assert.equal(p.be.sheets.Invoices.find(i=>i.id==='I0').tracking,'EE418203509IN');assert.match(await line(p,0).innerText(),/EE418203509IN/)});
+with_('Add number: empty, rubbish and code are refused; used number and wrong digit ask first; nothing saved',PH,async p=>{await line(p,0).click();const sv=p.locator('.vsh-add button',{hasText:'Save'}),T=()=>p.evaluate(()=>invoices.find(i=>i.id==='I0').tracking);
+ for(const v of ['','   ','abc','<img src=x onerror=window.hk=1>',"EE418'203509IN",'9'.repeat(200)]){await p.fill('#vsh-no',v);await sv.click();assert.equal(await T(),'',v);assert.ok((await p.locator('.vsh-msg').innerText()).length>5)}
+ await p.fill('#vsh-no',N.way);await sv.click();assert.match(await p.locator('.vsh-msg').innerText(),/INV\/2026-27\/088/);assert.equal(await T(),'');await p.fill('#vsh-no','EE418203501IN');await sv.click();assert.match(await p.locator('.vsh-msg').innerText(),/digit/);assert.equal(await T(),'');assert.ok(!await p.evaluate(()=>window.hk))});
+with_('Add number: typing survives a refresh; scanner fills it; second tap closes',PH,async p=>{await line(p,0).click();await p.locator('#vsh-no').pressSequentially('EE4182');await p.evaluate(()=>renderSales());assert.equal(await p.inputValue('#vsh-no'),'EE4182');assert.equal(await p.evaluate(()=>document.activeElement.id),'vsh-no');
+ await p.fill('#vsh-no','');await p.evaluate(()=>{_scanTarget='vsh-no';_scanHit={no:'EE418203509IN'};acceptScannedTracking()});await p.evaluate(()=>renderSales());assert.equal(await p.inputValue('#vsh-no'),'EE418203509IN');await line(p,0).click();assert.equal(await p.locator('#vsh-no').count(),0)});
+with_('Add number: same bill number twice saves on the real bill',PH,async p=>{await p.evaluate(()=>{checkInvoiceDuplicates=()=>{};showConfirmModal=()=>{};closeConfirmModal()}); /* the app's own duplicate-number warning can come first */ await p.locator('#sales-list .vsh',{hasText:'No tracking number'}).first().click();await p.fill('#vsh-no','D70219999');await p.evaluate(()=>{checkInvoiceDuplicates=()=>{};showConfirmModal=()=>{};closeConfirmModal();return vcShAddSave()});await p.waitForTimeout(400);assert.equal(await p.evaluate(()=>invoices.filter(i=>i.tracking==='D70219999').length),1)},{inv:[mk(0,{}),mk(0,{id:'J0'})],td:[]});
+with_('Add number while the sheet is down: kept on this device',PH,async p=>{p.be.opts.failIds=new Set(['I0']);await line(p,0).click();await p.fill('#vsh-no','D70219999');await p.locator('.vsh-add button',{hasText:'Save'}).click();await p.waitForTimeout(500);assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('vc_inv')).find(i=>i.id==='I0').tracking),'D70219999')});
+const X='"><img src=x onerror=window.hk=1>';
+with_('Security: code in tracking data, numbers and names is shown as text',PH,async p=>{await line(p,0).click();assert.ok(!await p.evaluate(()=>window.hk));assert.equal(await p.locator('#sales-list img').count(),0);assert.ok((await p.locator('#sales-list').innerText()).includes('onerror'))},
+ {inv:[mk(0,{tracking:X,custName:X,itemsSummary:X,channel:X,custState:X}),mk(1,{tracking:N.way,channel:X})],td:[td(X.toUpperCase(),{lastEvent:X,lastEventLocation:X,status:X,bookedAt:X,destination:X,tariff:X,scans:JSON.stringify([[iso(NOW),X,X]])}),td(N.way,{lastEvent:X,lastEventLocation:X,scans:'{bad'})]});
+with_('Ticked bills stay ticked when a line is opened; only one Add number box at a time',PH,async p=>{await card(p,1).locator('.sale-cb').check();await line(p,2).click();await line(p,0).click();await line(p,12).click();assert.equal(await p.locator('.sale-cb:checked').count(),1);assert.equal(await p.locator('#vsh-no').count(),1);assert.equal(await card(p,12).locator('#vsh-no').count(),1)});
+with_('Home still opens a bill when a status button is on',PH,async p=>{await p.locator('#sales-chips button',{hasText:'Late'}).click();await p.evaluate(()=>{showPage('dash',document.getElementById('bnav-dash'));openInvoiceFromDash('I2')});await p.waitForTimeout(400);assert.equal(await p.evaluate(()=>editingInvId),'I2');assert.ok(await p.locator('#edit-tracking').isVisible())});
+with_('Edit bill: adding tracking there still saves and offers the message',PH,async p=>{await card(p,0).locator('text=Edit').click();await p.fill('#edit-tracking','D70219999');await p.evaluate(()=>saveInvoiceEdit());await p.waitForTimeout(500);assert.match(await p.locator('body').innerText(),/Tracking saved/);assert.equal(await p.evaluate(()=>invoices.find(i=>i.id==='I0').tracking),'D70219999')});
+with_('Speed: 1,500 bills draw quickly',PH,async p=>{const ms=await p.evaluate(()=>{const t=performance.now();renderSales();document.getElementById('sales-list').offsetHeight;return performance.now()-t});console.log('     drew in '+Math.round(ms)+' ms');assert.ok(ms<2500)},{inv:Array.from({length:1500},(_,i)=>mk(i%60,{id:'S'+i,invNo:'B/'+i,tracking:N.way}))});
+(async()=>{const [i,n]=(process.env.PART||'1/1').split('/').map(Number);let bad=0,k=0;for(const [j,t] of tests.entries()){if(j%n!==i-1||(process.env.ONLY&&!t.n.includes(process.env.ONLY)))continue;k++;try{await t.f();console.log('PASS '+t.n)}catch(e){bad++;console.log('FAIL '+t.n+'\n     '+String(e.message).split('\n').slice(0,10).join(' | '))}}console.log(`${k-bad}/${k}`);process.exit(bad?1:0)})();

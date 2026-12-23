@@ -1,0 +1,52 @@
+// v15.5.0: Sales filters behind one button, Inventory list first, Home shortcuts, 3D gold coin in the Payment received popup.
+const {makeBackend,openApp,waitIdle}=require('./harness');const assert=require('assert');
+const NOW=Date.now(),iso=ms=>new Date(ms).toISOString(),D=n=>iso(NOW-n*864e5).slice(0,10),T0=iso(NOW-3600e3);
+const PH={width:390,height:844},SM={width:360,height:600},LP={width:1366,height:720};
+const INV=['Harpreet Kaur','Neha Sharma','Fatima Khan','Pooja Verma'].map((n,i)=>({id:'I'+i,invNo:'INV/2026-27/0'+(87-i),invDate:D(i*2),grandTotal:1000+i*500,shipping:50,shippingCost:0,discount:0,invoiceStatus:'Active',custName:n,custPhone:'987654321'+i,custState:'Punjab',dispatchMethod:'indiapost',tracking:'',itemsArr:[{id:1,prodNo:'',desc:'Suit',hsn:'540754',qty:1,unitPrice:1000,discType:'rs',discVal:'',disc:0}],updatedAt:T0,invUpdatedAt:T0}));
+const STK=[1,2,3,4].map(i=>({prodNo:String(320+i),name:'Suit '+i,fabric:'Silk',qty:i,qtyOriginal:6,cost:1200,sellPrice:1850,hsn:'540754',dateAdded:D(i*9),updatedAt:T0}));
+const tests=[];const T=(n,f)=>tests.push({n,f});
+async function start(vp=PH,o={}){const be=makeBackend();be.sheets.Invoices=INV.map(x=>({...x}));be.sheets.Inventory=STK.map(x=>({...x}));const al=o.alerts||[];const cp=x=>JSON.parse(JSON.stringify(x));be.sheets.BankAlerts=cp(al);be.sheets.PayClaims=al.length?cp(CL):[];be.sheets.PayRecs=al.length?cp(RC):[];
+  const page=await openApp(be,{vc_inv:INV,vc_stk:STK,vc_bank_alerts:al,vc_pay_claims:be.sheets.PayClaims,vc_pay_recs:be.sheets.PayRecs,vc_cel_snd:false});page.coin=[];page.on('request',r=>/three-0\.158/.test(r.url())&&page.coin.push(r.url()));
+  if(o.block3d)await page.route(/three-0\.158/,r=>r.abort());if(o.calm)await page.emulateMedia({reducedMotion:'reduce'});
+  await page.setViewportSize(vp);await page.waitForTimeout(1300);await waitIdle(page,60000);return page}
+const go=(p,t)=>p.evaluate(t=>{showPage(t,document.getElementById('bnav-'+t));document.getElementById('scroll-area').scrollTop=0},t);
+const top=(p,s)=>p.locator(s).evaluate(e=>Math.round(e.getBoundingClientRect().top)),vis=(p,s)=>p.locator(s).isVisible();
+const fits=p=>p.evaluate(()=>document.getElementById('scroll-area').scrollWidth<=document.getElementById('scroll-area').clientWidth+1);
+const with_=(n,vp,f,o)=>T(n,async()=>{const p=await start(vp,o);try{await f(p);assert.deepEqual(p.errors,[])}finally{await p.close2()}});
+const ROWS=['#rfbtn-All','#sales-ds-row','#sales-range-row','#sort-bar'];
+
+for(const [l,vp] of [['phone',PH],['small phone',SM],['laptop',LP]]){
+ with_('Sales ('+l+'): filters closed at first, one button opens and closes them, first bill near the top',vp,async p=>{await go(p,'sales');
+  for(const r of ROWS)assert.equal(await vis(p,r),false,r);assert.ok(await top(p,'#sales-list')<300,'first bill at '+await top(p,'#sales-list'));assert.equal(await p.locator('#sales-filt-btn').getAttribute('aria-expanded'),'false');
+  await p.click('#sales-filt-btn');for(const r of ROWS)assert.ok(await vis(p,r),r);assert.equal(await p.locator('#sales-filt-btn').getAttribute('aria-expanded'),'true');assert.ok(await fits(p));
+  await p.click('#sales-filt-btn');assert.equal(await vis(p,'#sort-bar'),false);assert.match(await p.innerText('#sel-count'),/Select all \(4\)/)});
+ with_('Inventory ('+l+'): list first; Add Product closed below it, opened by the button',vp,async p=>{await go(p,'inventory');
+  assert.ok(await top(p,'#inv-register-card')<260,'register at '+await top(p,'#inv-register-card'));assert.ok(await top(p,'#inv-register-card')<await top(p,'#ip-card'));assert.ok(await top(p,'#ip-card')<await top(p,'#sb-card'));assert.ok(await top(p,'#sb-card')<await top(p,'#inv-aging-card'));
+  assert.equal(await vis(p,'#ip-name'),false);await p.click('#inv-add-btn');await p.waitForTimeout(700);assert.ok(await vis(p,'#ip-name'));const t=await top(p,'#ip-card');assert.ok(t>=40&&t<vp.height/2,'form on screen at '+t);assert.ok(await fits(p));
+  await p.click('#inv-add-btn',{force:true}).catch(()=>{});assert.ok(await vis(p,'#ip-name'),'second press keeps it open')});
+ with_('Home ('+l+'): four shortcuts open their pages and fit',vp,async p=>{await go(p,'dash');const b=p.locator('#dash-tools button');assert.equal(await b.count(),4);assert.ok(await fits(p));assert.equal(await p.evaluate(()=>!!window.THREE),false,'3D file is not loaded without a payment');
+  for(const [i,w] of [[0,/Tracking/],[1,/Label/],[2,/Payment/],[3,/Coupon/]]){const r=await b.nth(i).boundingBox();assert.ok(r.height>=44&&r.width>=44);await b.nth(i).click();await p.waitForTimeout(150);assert.match(await p.innerText('#sub-page-title'),w);await p.evaluate(()=>closeSubPage())}})}
+with_('Sales: closed filters still say how many are on; Reset clears them',PH,async p=>{await go(p,'sales');assert.match(await p.innerText('#sales-filt-btn'),/^Filters ▾$/);
+  await p.click('#sales-filt-btn');await p.click('#rfbtn-Hindu');await p.click('text=Today');await p.click('#sales-filt-btn');assert.match(await p.innerText('#sales-filt-btn'),/Filters · 2/);
+  await p.click('#sales-filt-btn');await p.click('[data-sort="amount-desc"]');await p.click('#sdsbtn-hide');assert.match(await p.innerText('#sales-filt-btn'),/Filters · 4/);
+  await p.click('#sales-filt-reset');assert.match(await p.innerText('#sales-filt-btn'),/^Filters [▾▴]$/);assert.match(await p.innerText('#sel-count'),/\(4\)/);assert.equal(await p.evaluate(()=>[currentSort,_salesDs,_salesReligionFilter,_salesRange.from+_salesRange.to].join()),'date-desc,all,All,')});
+with_('Sales: search, status, select all and bulk bar still work with filters closed',PH,async p=>{await go(p,'sales');await p.fill('#sales-search','neha');await p.waitForTimeout(500);assert.match(await p.innerText('#sel-count'),/\(1\)/);await p.fill('#sales-search','');await p.waitForTimeout(500);await p.check('#sel-all-cb');assert.match(await p.innerText('#sel-count'),/4 selected/)});
+with_('Inventory: a product can still be added; the list shows it',PH,async p=>{await go(p,'inventory');await p.click('#inv-add-btn');await p.fill('#ip-name','New <b>silk</b>');await p.fill('#ip-qty','2');await p.fill('#ip-sell','1500');await p.click('text=Add to Inventory');await p.waitForTimeout(500);assert.ok((await p.innerText('#inv-list')).includes('New <b>silk</b>'))});
+with_('Inventory: reading a supplier bill still opens its card',PH,async p=>{await go(p,'inventory');await p.click('#sb-card summary');assert.ok(await vis(p,'text=Bill photo'))});
+
+const AL=[{id:'633912345678',utr:'633912345678',amount:2450.5,txnAt:iso(NOW-6e5),payer:'X',src:'sms'}];
+const CL=[{id:'c1',price:2450.5,qrAmt:2450.5,status:'waiting',phone:'',at:iso(NOW-7e5),updatedAt:iso(NOW-7e5)}],RC=[{id:'633912345678',utr:'633912345678',claimId:'c1',updatedAt:iso(NOW-5e5)}];
+const pop=async p=>{await p.evaluate(async()=>{await vcPayPull(true);vcPayPromptCheck()});await p.waitForSelector('#vc-pay-rcv-modal.open',{timeout:8000})};
+const lit=p=>p.evaluate(()=>{const c=document.querySelector('#vc-pay-rcv-modal canvas');if(!c)return -1;const k=document.createElement('canvas');k.width=c.width;k.height=c.height;const g=k.getContext('2d');g.drawImage(c,0,0);const d=g.getImageData(0,0,k.width,k.height).data;let n=0;for(let i=3;i<d.length;i+=4)if(d[i]>200)n++;return n/(d.length/4)});
+for(const [l,vp] of [['phone',PH],['small phone',SM],['laptop',LP]])with_('Coin ('+l+'): spins in the popup, buttons do not jump, nothing left after closing',vp,async p=>{await pop(p);const y=await top(p,'#vc-pay-rcv-send');
+  await p.waitForSelector('#vc-pay-rcv-modal canvas',{timeout:15000});await p.waitForTimeout(400);assert.ok(Math.abs(await top(p,'#vc-pay-rcv-send')-y)<=1);assert.ok(await lit(p)>.08,'coin drawn '+await lit(p));assert.match(await p.innerText('#vc-pay-rcv-modal'),/Payment received[\s\S]*2,450\.50/);
+  if(process.env.SHOT){await p.evaluate(()=>_coin.set(9));await p.screenshot({path:process.env.SHOT+'coin_'+l.replace(' ','')+'.png'})}
+  await p.locator('#vc-pay-rcv-later').scrollIntoViewIfNeeded();await p.click('#vc-pay-rcv-later');await p.waitForTimeout(500);assert.equal(await p.evaluate(()=>[document.querySelectorAll('#vc-pay-rcv-modal.open').length,_coin===null].join()),'0,true')},{alerts:AL});
+with_('Coin: no internet for the 3D file, the 🎉 stays and the buttons work',PH,async p=>{await pop(p);await p.waitForTimeout(800);assert.match(await p.innerText('.vc-coin'),/🎉/);assert.equal(await p.locator('#vc-pay-rcv-modal canvas').count(),0);await p.click('#vc-pay-rcv-done');await p.waitForTimeout(400);assert.ok(!await p.locator('#vc-pay-rcv-modal.open').count())},{alerts:AL,block3d:1});
+with_('Coin: reduced motion shows it still',PH,async p=>{await pop(p);await p.waitForSelector('#vc-pay-rcv-modal canvas',{timeout:15000});await p.waitForTimeout(300);assert.equal(await p.evaluate(()=>_coin.running),false);assert.ok(await lit(p)>.08)},{alerts:AL,calm:1});
+with_('Coin: stops drawing after a few seconds to save battery; a tap spins it again',PH,async p=>{await pop(p);await p.waitForSelector('#vc-pay-rcv-modal canvas',{timeout:15000});await p.waitForFunction(()=>_coin&&!_coin.running,null,{timeout:15000});await p.click('.vc-coin');assert.equal(await p.evaluate(()=>_coin.running),true)},{alerts:AL});
+with_('Coin: closing before the 3D file arrives leaves nothing running; odd amounts are safe',PH,async p=>{await p.route(/three-0\.158/,async r=>{await new Promise(x=>setTimeout(x,900));r.continue()});await pop(p);await p.click('#vc-pay-rcv-later');await p.waitForTimeout(1800);assert.equal(await p.evaluate(()=>_coin===null),true);
+  await p.evaluate(async()=>{for(const t of ['','<img src=x onerror=window.hk=1>','₹99,99,99,999.99',null]){const b=document.createElement('div');b.className='vc-coin';document.body.append(b);await celCoin(b,t);celCoinStop();b.remove()}});assert.ok(!await p.evaluate(()=>window.hk))},{alerts:AL});
+with_('Settings ▶ Test shows the coin with a sample amount',PH,async p=>{await p.evaluate(()=>celTest());await p.waitForSelector('#vc-cel-test.open canvas',{timeout:15000});await p.click('#vc-cel-test-close');await p.waitForTimeout(200);assert.equal(await p.evaluate(()=>_coin===null),true)});
+
+(async()=>{const [i,n]=(process.env.PART||'1/1').split('/').map(Number);let bad=0,k=0;for(const [j,t] of tests.entries()){if(j%n!==i-1)continue;k++;try{await t.f();console.log('PASS '+t.n)}catch(e){bad++;console.log('FAIL '+t.n+'\n     '+String(e.message).split('\n').slice(0,14).join(' | '))}}console.log(`${k-bad}/${k}`);process.exit(bad?1:0)})();

@@ -3,10 +3,19 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.18.0
+APP: Vismaad Creations v15.19.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.18.0: DROPSHIP REPORT: MISSING COST AND SHIPPING STAND OUT. Nothing to set up. Code.gs unchanged.
+LAST_CHANGE: 23-Dec-2026 - v15.19.0: REVIEW LIST FIXES (owner's list 1 to 6, 8, 16, 17, 22). Code.gs v18 (deploys itself). Nothing to set up.
+(BO1) Sync takes the whole newer bill (_mergeNewerInvoice): a cleared note, tracking number, phone or address clears on every device, and totals follow a changed discount. A blank never replaces a bill number, date, name, state, total or suit lines.
+(BO2) Profit & Loss counts credit and debit notes over the whole period picked, not up to the last bill date.
+(BO3) Suppliers, supplier bills, supplier records and purchases deleted on one device are deleted on all (DeletedIds: sup:, bil:, stx:, pur:).
+(BO4) Deleting a colour asks first, then the stock count, sheet and catalogue follow at once.
+(BO5) Sign-in: each code belongs to the device that asked for it (rid), so wrong tries from elsewhere cannot use it up; the one-hour block after 15 wrong tries is gone (5 tries a code, 5 codes an hour stay).
+(BO6) A very long bill is saved with all its suit lines (the 7,500 character limit in makePayload is gone; long records go by POST).
+(BO7) Code.gs v18 does one tidy-up by itself on the next sync: night-printing email off, unused StitchCache tab removed, sign-ins not used since 8-Dec removed, 11 in-stock suits added to the customer catalogue.
+TESTS: test_review_v819.js (15). All tests now live in the tests folder on GitHub.
+PREV_CHANGE: 23-Dec-2026 - v15.18.0: DROPSHIP REPORT: MISSING COST AND SHIPPING STAND OUT. Nothing to set up. Code.gs unchanged.
 (BN1) A suit with no cost price or no shipping amount has its whole row in amber, on Articles and on Shipping dues, with "Add cost" / "Add shipping" in the empty box (_dsFillBtn). Hand-delivered and walk-in bills, and bills cancelled before posting, are not asked for shipping (missCost, missShip in _dsRows).
 (BN2) Tapping it, or anywhere on the amber row, opens the bill's Edit window at that box (_dsFill, _openEditInv). After Save or Cancel the report behind it is drawn again and the table keeps its sideways position.
 (BN3) "Missing details (n)" button at the top (#ds-miss): only those suits, inside the date and supplier filters. Supplier totals stay whole. Export Excel follows the list shown.
@@ -168,7 +177,7 @@ Cause: bill PDFs were drawn as one long strip in a few big pictures and then cut
 (AO1) _vcRenderBillPages: every bill page (.print-page) is drawn on its own and put on its own A4 page. A bill up to 1.3 pages tall is shrunk to fit one page; a longer one gets its own pages; the next bill always starts on a new page. Used by the GST pack PDF and the single-bill PDF (_vcHtmlPdfBlob). Printing from the app is unchanged.
 TESTS: test_pdf_pages_v791.js (3: 40 coloured bills of mixed length checked page by page for overlap, very long bill, single bill). Earlier suites still pass.
 PREV_CHANGE: 16-Dec-2026 - v14.92.0: BUG FIX: UPI PAYMENT NOT MATCHED WHEN ITS REFERENCE STARTS WITH 0. Code.gs v9. Upload index.html and paste Code.gs v9 (Deploy > Manage deployments > edit > New version).
-Why: Axis credit ₹2,344.92, reference 081936741918, reached the BankAlerts sheet but Google Sheets kept the reference as the number 81936741918 (11 digits). Only 12-digit references count, so the waiting ₹2,344.92 sale was never matched and no email went out. The SMS reading and the Shortcut were fine.
+Why: Axis credit ₹2,344.92, reference 012345678901, reached the BankAlerts sheet but Google Sheets kept the reference as the number 12345678901 (11 digits). Only 12-digit references count, so the waiting ₹2,344.92 sale was never matched and no email went out. The SMS reading and the Shortcut were fine.
 (AN1) PAY CORE payUtrFix: a BankAlerts or PayRecs row whose id is U + 12 digits and whose utr is the same digits without the leading 0s gets the full reference back. Used in vcxNorm (bank, payr) and when the phone loads its saved lists, so old rows are fixed too and match on the next sync.
 (AN2) Code.gs v9: safeCell saves text made only of digits and starting with 0 as text (the 0 stays); payNotifyByEmail reads PayRecs and BankAlerts through payUtrFix.
 Tests: test_utr_zero_v792.js (9), test_utr_zero_gs_v9.js (5).
@@ -3395,7 +3404,7 @@ function payParseSms(text,acctLast){
   return{ok:true,amount,acct,utr,payer,date,txnAt};
 }
 function payCleanUtr(v){const s=String(v==null?'':v).replace(/[\s-]/g,'');return /^\d{12}$/.test(s)?s:'';}
-// v14.92.0: Google Sheets keeps a reference like 081936741918 as the number 81936741918 (the first 0 is lost).
+// v14.92.0: Google Sheets keeps a reference like 012345678901 as the number 12345678901 (the first 0 is lost).
 // The row id (U + reference) is text and keeps it, so the full reference is read back from there.
 function payUtrFix(r){
   if(!r||typeof r!=='object')return r;
@@ -4290,6 +4299,7 @@ function _vcAuthCall(params){
   });
 }
 const _VC_NO_NET='Could not reach the sheet. Please check your internet connection and try again.';
+function _vcAuthRid(){const a=new Uint8Array(16);crypto.getRandomValues(a);return[...a].map(b=>('0'+b.toString(16)).slice(-2)).join('');}
 async function vcAuthSend(resend){
   const raw=resend?(_vcAuthPending()||{}).email:_vcAuthEl('auth-email').value;
   const email=String(raw||'').trim().toLowerCase();
@@ -4297,9 +4307,10 @@ async function vcAuthSend(resend){
   const btn=_vcAuthEl(resend?'auth-resend':'auth-send');btn.disabled=true;
   _vcAuthMsg('Sending…');
   try{
-    const r=await _vcAuthCall({action:'requestCode',email});
+    const rid=_vcAuthRid(); // v15.19.0: this code can only be used, or used up, from this device
+    const r=await _vcAuthCall({action:'requestCode',email,rid});
     if(r.error){_vcAuthMsg(r.error,true);btn.disabled=false;return;}
-    try{localStorage.setItem('vc_auth_pending',JSON.stringify({email,at:Date.now()}));localStorage.setItem('vc_auth_last',email);}catch(e){}
+    try{localStorage.setItem('vc_auth_pending',JSON.stringify({email,rid,at:Date.now()}));localStorage.setItem('vc_auth_last',email);}catch(e){}
     _vcAuthStep(true);
     _vcAuthMsg('');
     const c=_vcAuthEl('auth-code');if(c){c.value='';c.focus();}
@@ -4312,7 +4323,7 @@ async function vcAuthVerify(){
   if(code.length!==6){_vcAuthMsg('Please enter the 6-digit code.',true);return;}
   const btn=_vcAuthEl('auth-verify');btn.disabled=true;_vcAuthMsg('Checking…');
   try{
-    const r=await _vcAuthCall({action:'verifyCode',email:p.email,code,device:vcAuthDeviceName()});
+    const r=await _vcAuthCall({action:'verifyCode',email:p.email,rid:p.rid||'',code,device:vcAuthDeviceName()});
     btn.disabled=false;
     if(!r.ok||!r.token){_vcAuthMsg(r.error||'Sign-in failed. Please try again.',true);return;}
     try{localStorage.setItem('vc_auth',JSON.stringify({t:r.token,email:r.email||p.email}));localStorage.removeItem('vc_auth_pending');}catch(e){_vcAuthMsg('This browser would not save the sign-in. Please check it is not in private mode.',true);return;}
@@ -5093,6 +5104,10 @@ async function _vcxRead(kinds,group,whole){
 function gsWrite(sheet,data){
   const flat=flattenForSheet(data);
   const payload=makePayload(flat);
+  if(encodeURIComponent(payload).length>GS_URL_DATA_MAX){ // v15.19.0: too long for a web address
+    fetch(SCRIPT_URL,{method:'POST',mode:'no-cors',keepalive:payload.length<20000,headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'write',sheet,data:flat,t:vcAuthToken()})}).catch(()=>{});
+    return;
+  }
   const params=new URLSearchParams({action:'write',sheet,data:payload,t:vcAuthToken()});
   fetch(SCRIPT_URL+'?'+params.toString(),{method:'GET',mode:'no-cors',keepalive:true}).catch(()=>{}); // v14.25.0 H3: keepalive survives tab background/close
 }
@@ -5383,16 +5398,8 @@ function psMergeRows(rows){
   out.seen=[...set];return out;
 }
 // ── end POPUP STATE ROWS ──
-function makePayload(flat){
-  const json=JSON.stringify(flat);
-  if(json.length<=7500)return json;
-  // Too large — send without itemsArr but keep all other fields; warn user
-  const slim={...flat};
-  slim.itemsArr='[]';
-  console.warn('makePayload: payload too large ('+json.length+' chars), itemsArr stripped for invoice',flat.invNo||flat.id);
-  if(flat.invNo)setTimeout(()=>toast('⚠️ Invoice '+flat.invNo+' is large — line items not synced to sheet, totals preserved',6000),100); // v14.65.1: invoices only (popup_state is not an invoice)
-  return JSON.stringify(slim);
-}
+// v15.19.0: a record always goes whole. Over 7,500 characters it used to go without its suit lines; long ones now travel by POST.
+function makePayload(flat){return JSON.stringify(flat);}
 
 function gsDelete(sheet,id){
   fetch(SCRIPT_URL+'?'+new URLSearchParams({action:'delete',sheet,id:String(id),t:vcAuthToken()}).toString(),{method:'GET',mode:'no-cors',keepalive:true}).catch(()=>{});
@@ -5465,6 +5472,41 @@ function parseInventoryRow(r){
 // as strings. Most call sites coerce defensively, but not all — this makes the shape uniform at
 // the boundary instead. Unknown/extra columns are preserved untouched via the spread.
 function _pBool(v){return v===true||v==='true'||v==='TRUE'||v===1||v==='1';}
+// v15.19.0: the sheet's copy of a bill is newer, so this device takes all of it. Before, each field was copied only when it
+// was not blank, so a cleared note or tracking number stayed here (and could be sent back), and totals were never copied.
+// A blank never replaces what a bill cannot be without; a column the sheet does not have leaves this device's value alone.
+const _INV_NEVER_BLANK=new Set(['invNo','invDate','fy','custName','custState','isGST','isIntra','grandTotal','gstAmt','taxableExcl','suitsTotal','itemCount','itemsSummary','itemsArr','invoiceStatus','status','payMode','dispatchMethod','invUpdatedAt']);
+const _INV_ZERO_BLANK=new Set(['discount','shipping','shippingCost','costPrice','qrAdj','cpnAmt']);
+function _mergeNewerInvoice(local,r){
+  const p=parseInvoiceRow(r);
+  Object.keys(r).forEach(k=>{
+    if(!k||k==='id'||k==='srvUpdatedAt'||r[k]===undefined)return;
+    const blank=r[k]===null||String(r[k]).trim()==='';
+    if(k==='itemsArr'){if(p.itemsArr.length)local.itemsArr=p.itemsArr;return;}
+    if(k==='courierOverride'){if(!blank||local.courierOverride)local.courierOverride=p.courierOverride;return;}
+    if(k==='fy'&&local.fy)return; // the sheet can turn 2026-27 into a date
+    if(blank){
+      if(_INV_NEVER_BLANK.has(k))return;
+      if(_INV_ZERO_BLANK.has(k)){if(local[k])local[k]=0;}
+      else if(typeof local[k]==='boolean')local[k]=false;
+      else if(local[k])local[k]='';
+      return;
+    }
+    if(k==='invDate'||k==='dispatchDate'||k==='deliveredManualOn'){local[k]=toISODate(r[k])||r[k];return;}
+    if(k==='payCash'||k==='payUpi'){local[k]=payCashAmt(r[k]);return;}
+    let v=p[k];
+    if(typeof v==='string'&&typeof local[k]==='boolean')v=_pBool(v);
+    else if(typeof v==='string'&&typeof local[k]==='number'){const n=Number(v);if(isFinite(n))v=n;}
+    else if(typeof v==='string'&&local[k]&&typeof local[k]==='object'){const o=tryParse(v);if(!o||typeof o!=='object')return;v=o;}
+    local[k]=v;
+  });
+  local.isShipped=_pBool(r.isShipped)||r.status==='Shipped';
+  local.status=local.isShipped?'Shipped':'Pending';
+  local.deliveredManual=_pBool(r.deliveredManual);
+  if(!local.deliveredManual)local.deliveredManualOn='';
+  local.stockKeptOnVoid=_pBool(r.stockKeptOnVoid);
+  return local;
+}
 function parseInvoiceRow(r){
   const out={...r};
   ['isShipped','isGST','isIntra','deliveredManual'].forEach(k=>{
@@ -5567,6 +5609,9 @@ async function syncAll(manual){
       if(inventory.length<_stkBefore){_stripDanglingLinks();setTimeout(()=>toast('🗑 '+(_stkBefore-inventory.length)+' product(s) deleted on another device — removed here too',5000),1700);}
       if(invoices.length<_before)setTimeout(()=>toast('🗑 '+(_before-invoices.length)+' invoice(s) deleted on another device — removed here too',5000),1500);
     }catch(e){console.warn('DeletedIds sync failed:',e.message);}
+    const _goneIds=new Set(getDeletedIds().map(String)),_gone=(kind,id)=>_goneIds.has(kind+':'+String(id)); // v15.19.0
+    suppliers=suppliers.filter(x=>!_gone('sup',x.id));bills=bills.filter(x=>!_gone('bil',x.id));
+    supplierTxns=supplierTxns.filter(x=>!_gone('stx',x.id));purchases=purchases.filter(x=>!_gone('pur',x.id));
     // Read sheets sequentially — gives each sheet full timeout
     const remInv = cleared ? [] : await rd(SHEETS.invoices);
     const remStk = await rd(SHEETS.inventory);
@@ -5613,49 +5658,7 @@ async function syncAll(manual){
             }
           }
           if(remTime>locTime){
-            // Remote is strictly newer — overwrite all mutable invoice fields
-            local.isShipped=remShipped;
-            local.status=remShipped?'Shipped':'Pending';
-            local.invUpdatedAt=r.invUpdatedAt;
-            // itemsArr carries DS data (dsSupId, dsPaid, dsUpfront, dsDate, costPrice per item)
-            // Take from remote when remote is newer; expandItems normalises string or array
-            const remItems=expandItems(r.itemsArr);
-            if(remItems.length>0)local.itemsArr=remItems;
-            // Scalar fields — overwrite from remote (remote is newer)
-            if(r.tracking)local.tracking=r.tracking;
-            if(r.channel)local.channel=r.channel;
-            if(r.costPrice!=null)local.costPrice=parseFloat(r.costPrice)||0;
-            if(r.shippingCost!=null)local.shippingCost=parseFloat(r.shippingCost)||0;
-            if(r.custPhone)local.custPhone=r.custPhone;
-            if(r.custAddress)local.custAddress=r.custAddress;
-            if(r.dispatchMethod)local.dispatchMethod=r.dispatchMethod;
-            if(r.courierOverride){const _co=expandCourierOverride(r.courierOverride);if(Object.keys(_co).length)local.courierOverride={...(local.courierOverride||{}),..._co};}
-            if(r.courierName)local.courierName=r.courierName;
-            if(r.notes)local.notes=r.notes;
-            if(r.religion)local.religion=r.religion;
-            if(r.discount!=null)local.discount=parseFloat(r.discount)||0;
-            if(r.shipping!=null)local.shipping=parseFloat(r.shipping)||0;
-            // v14.35.0 A4 — invoiceStatus WAS WRITTEN TO THE SHEET BUT NEVER READ BACK. Cancel or
-            // Return an invoice on one device and every other device kept showing it Active
-            // forever — and kept counting it in the P&L and the GST export, which both filter on
-            // this field. Same omission for deliveredManual/deliveredManualOn (now timestamp-led,
-            // see A5 above) and for the customer/dispatch fields edited from the invoice editor.
-            if(r.invoiceStatus)local.invoiceStatus=r.invoiceStatus;
-            local.deliveredManual=remDeliveredManual;
-            local.deliveredManualOn=remDeliveredManual?(r.deliveredManualOn||local.deliveredManualOn||''):'';
-            if(r.custName)local.custName=r.custName;
-            if(r.payMode)local.payMode=r.payMode; // v14.48.0
-            if(r.payRefs)local.payRefs=r.payRefs; // v14.50.0
-            if(r.payCash!=null&&r.payCash!=='')local.payCash=payCashAmt(r.payCash); // v14.83.0
-            if(r.payUpi!=null&&r.payUpi!=='')local.payUpi=payCashAmt(r.payUpi); // v14.83.0
-            if(r.qrAdj!=null&&r.qrAdj!=='')local.qrAdj=parseFloat(r.qrAdj)||0; // v14.50.0
-            if(r.parcels)local.parcels=r.parcels; // v14.48.0
-            if(r.invNo)local.invNo=r.invNo; // v14.48.0: a renumbered bill reached other devices only through a duplicate check
-            if(r.custWhatsapp)local.custWhatsapp=r.custWhatsapp;
-            if(r.custPin)local.custPin=r.custPin;
-            if(r.custState)local.custState=r.custState;
-            if(r.dispatchDate)local.dispatchDate=toISODate(r.dispatchDate)||r.dispatchDate; // v14.60.1
-            local.stockKeptOnVoid=_pBool(r.stockKeptOnVoid); // v14.46.0
+            _mergeNewerInvoice(local,r); // v15.19.0: the whole newer bill, blanks and totals included
           } else if(!locTime&&!remTime){
             // No timestamps on either side — remote wins only if not locally shipped
             // Backfill timestamp so future syncs can resolve correctly
@@ -5730,6 +5733,7 @@ async function syncAll(manual){
     const pm={};purchases.forEach(l=>{pm[String(l.id)]=l;});
     remPur.forEach(r=>{
       if(!r.id)return;
+      if(_gone('pur',r.id)){gsDelete(SHEETS.purchases,String(r.id));return;} // v15.19.0: deleted on some device
       const key=String(r.id);
       if(!pm[key]){pm[key]=r;}
       else{
@@ -5746,6 +5750,7 @@ async function syncAll(manual){
     const supm={};suppliers.forEach(l=>{supm[String(l.id)]=l;});
     remSup.forEach(r=>{
       if(!r.id)return;
+      if(_gone('sup',r.id)){gsDelete(SHEETS.suppliers,String(r.id));return;} // v15.19.0: deleted on some device
       const key=String(r.id);
       if(!supm[key]){supm[key]=r;}
       else{
@@ -5762,6 +5767,7 @@ async function syncAll(manual){
     const billm={};bills.forEach(l=>{billm[String(l.id)]=l;});
     remBills.forEach(r=>{
       if(!r.id)return;
+      if(_gone('bil',r.id)){gsDelete(SHEETS.bills,String(r.id));return;} // v15.19.0: deleted on some device
       const key=String(r.id);
       if(!billm[key]){billm[key]=r;}
       else{
@@ -5783,6 +5789,7 @@ async function syncAll(manual){
     const stxnm={};supplierTxns.forEach(t=>{stxnm[String(t.id)]=t;});
     remStxn.forEach(r=>{
       if(!r.id)return;
+      if(_gone('stx',r.id)){gsDelete(SHEETS.supplierTxns,String(r.id));return;} // v15.19.0: deleted on some device
       const key=String(r.id);
       if(!stxnm[key]){stxnm[key]=r;}
       else{
@@ -8837,6 +8844,8 @@ function renumberInvoice(inv){
   setTimeout(checkDupInvNos,600); // handle any further duplicates one at a time
 }
 function getDeletedIds(){return lsGet('vc_deleted_ids',[]);}
+// v15.19.0: suppliers, supplier bills, supplier records and purchases deleted here are deleted on every device ('sup:<id>' and so on)
+function _tombAdd(kind,id){const t=kind+':'+String(id);addDeletedId(t);gsWrite('DeletedIds',{id:t,deletedAt:new Date().toISOString()});}
 function addDeletedId(id){
   const ids=getDeletedIds();
   if(!ids.includes(String(id)))ids.push(String(id));
@@ -11882,7 +11891,7 @@ function savePurchaseEntry(){
 function deletePurchase(id){
   showConfirmModal('🗑 Delete Purchase','Delete this purchase record?',function(){_doDeletePurchase(id);},null);return;}
 function _doDeletePurchase(id){
-  purchases=purchases.filter(p=>String(p.id)!==String(id));savePur();gsDelete(SHEETS.purchases,String(id)); // v14.40.1: compare as text
+  purchases=purchases.filter(p=>String(p.id)!==String(id));_tombAdd('pur',id);savePur();gsDelete(SHEETS.purchases,String(id)); // v14.40.1: compare as text
   toast('🗑 Deleted');showSubPage('purchases');
 }
 
@@ -11929,7 +11938,7 @@ function _plPeriodData(p,eraSel){
   let inv=invoices.filter(i=>i.invDate>=from&&i.invDate<=to);
   if(era==='pre')inv=inv.filter(i=>!isGstEraInv(i));
   else if(era==='gst')inv=inv.filter(i=>isGstEraInv(i));
-  return{inv,pur:purchases.filter(x=>x.date>=from&&x.date<=to),opts:{era,cutoff:c}};
+  return{inv,pur:purchases.filter(x=>x.date>=from&&x.date<=to),opts:{era,cutoff:c,from,to}}; // v15.19.0: from and to, for credit and debit notes
 }
 function setPLPeriod(p){
   _plPeriod=p||'thismonth';
@@ -12009,8 +12018,9 @@ function renderPLContent(filtInv,filtPur,plOpts){
   // ── CREDIT NOTES deducted from revenue ──
   // Derive date range from the filtered invoices passed in
   const _invDates=filtInv.map(i=>String(i.invDate||'').slice(0,10)).filter(Boolean).sort();
-  const _cnFrom=_invDates[0]||'';
-  const _cnTo=_invDates[_invDates.length-1]||'9999-99-99';
+  // v15.19.0: the period that was picked. It was the first to the last bill date, so a note made after the month's last bill was left out.
+  const _cnFrom=plOpts.from||_invDates[0]||'';
+  const _cnTo=plOpts.to||_invDates[_invDates.length-1]||'9999-99-99';
   const filtCNs=creditNotes.filter(cn=>{
     if(!cn.cnDate)return false;
     // v14.31.0: the invoice this CN reverses was already removed above — deducting the CN
@@ -17099,7 +17109,7 @@ function _doDeleteSupplier(supId){
   const s=suppliers.find(x=>String(x.id)===String(supId));
   if(!s)return;
   suppliers = suppliers.filter(x => String(x.id) !== String(supId));
-  saveSup(); gsDelete(SHEETS.suppliers, supId);
+  _tombAdd('sup',supId); saveSup(); gsDelete(SHEETS.suppliers, supId);
   renderSuppliersPage2();
   toast('🗑 Supplier deleted');
 }
@@ -17201,7 +17211,7 @@ function _doDeleteBill(id){
   const b=bills.find(x=>String(x.id)===String(id));
   if(!b)return;
   bills = bills.filter(x => String(x.id) !== String(id));
-  saveBills(); gsDelete(SHEETS.bills, id);
+  _tombAdd('bil',id); saveBills(); gsDelete(SHEETS.bills, id);
   renderSuppliersPage2();
   toast('🗑 Bill deleted');
 }
@@ -17451,7 +17461,7 @@ function _doDeleteStxn(id){
   const t=supplierTxns.find(x=>String(x.id)===String(id));
   if(!t)return;
   supplierTxns = supplierTxns.filter(x => String(x.id) !== String(id));
-  saveSupTxns(); gsDelete(SHEETS.supplierTxns, id);
+  _tombAdd('stx',id); saveSupTxns(); gsDelete(SHEETS.supplierTxns, id);
   renderSuppliersPage2();
   toast('🗑 Record deleted');
 }
@@ -18837,18 +18847,38 @@ function addVariant() {
   renderVariantsList(p);
 }
 
+// v15.19.0: asks first (one wrong tap used to delete the colour and its photos), and the stock count follows at once
 function deleteVariant(variantId) {
   const p = inventory.find(x => parseInt(x.prodNo) === _editingProdNo);
-  if (!p || !p.variants) return;
-  const v = p.variants.find(x => x.id === variantId);
+  const v = p && (p.variants || []).find(x => x.id === variantId);
+  if (!v) return;
+  const n = (v.photos || []).length, q = parseInt(v.qty) || 0, last = p.variants.length === 1;
+  showConfirmModal('🗑 Delete Colour', 'Delete ' + (v.label ? '&ldquo;' + esc(v.label) + '&rdquo;' : 'this colour') + ' from #' + esc(p.prodNo) + '?'
+    + (n ? '<br/>Its ' + n + ' photo' + (n !== 1 ? 's' : '') + ' will be deleted too.' : '')
+    + (last ? '<br/>It is the only colour, so the stock count stays at ' + (parseInt(p.qty) || 0) + '.' : q ? '<br/>Stock goes down by ' + q + '.' : ''),
+    () => _doDeleteVariant(p.prodNo, variantId), null);
+}
+function _doDeleteVariant(prodNo, variantId) {
+  const p = inventory.find(x => parseInt(x.prodNo) === parseInt(prodNo));
+  const v = p && (p.variants || []).find(x => x.id === variantId);
   if (!v) return;
   // Delete all photos from GitHub in background
   (v.photos || []).forEach(ph => {
     if (ph.githubPath) deletePhotoFromGithub(ph.githubPath, ph.thumbPath || ph.githubPath.replace('_full', '_thumb')).catch(() => {});
   });
   p.variants = p.variants.filter(x => x.id !== variantId);
+  recalcProductQtyFromVariants(p);
+  if (!p.variants.length) { // no colours left: the count can be typed again
+    const qe = document.getElementById('iem-qty'), qn = document.getElementById('iem-qty-note');
+    if (qe) { qe.removeAttribute('readonly'); qe.style.background = ''; qe.title = ''; }
+    if (qn) qn.style.display = 'none';
+  }
+  p.updatedAt = new Date().toISOString();
   saveStk();
-  renderVariantsList(p);
+  gsWriteConfirmed(SHEETS.inventory, flattenProduct(p)).then(ok => { if (!ok) toast('⚠️ Colour deleted here, will upload on the next sync'); });
+  pushProductToCatalogueSheet(p);
+  renderVariantsList(p); renderInventory(); updateInventoryStats();
+  toast('🗑 Colour deleted');
 }
 
 function triggerPhotoUpload(variantId) {
@@ -22350,7 +22380,7 @@ let _gpPack=null,_gpFiles=null,_gpBusy=false;
 function _gpCaDigits(){const el=document.getElementById('gp-ca');const raw=el?el.value:'';return vcIntlDigits(raw);}
 function _gpSaveCa(){
   const d=_gpCaDigits();
-  if(!d){toast('⚠️ Enter your CA\'s WhatsApp number, for example +91 98730 21121',5000);const el=document.getElementById('gp-ca');if(el)el.focus();return'';}
+  if(!d){toast('⚠️ Enter your CA\'s WhatsApp number, for example +91 98765 43210',5000);const el=document.getElementById('gp-ca');if(el)el.focus();return'';}
   if(S.caWa!==d){S.caWa=d;lsSet('vc_s',S);} // this device only: settingsForSheet is an allowlist, so it never reaches the sheet
   return d;
 }
@@ -22367,7 +22397,7 @@ function vcGpOpen(ym){
     +'<br/>Taxable '+esc(_gpMoneyIn(t.taxable))+' · GST '+esc(_gpMoneyIn(t.gst))
     +'<br/><span style="color:#636366;">GSTR-1 by '+esc(_gpFmtDay(p.due.r1))+' · GSTR-3B by '+esc(_gpFmtDay(p.due.r3b))+'</span></div>'
     +'<div style="font-size:13px;font-weight:600;margin-bottom:2px;">Checks</div><ul style="font-size:13px;line-height:1.45;padding-left:18px;margin:0 0 12px;max-height:30vh;overflow:auto;word-break:break-word;">'+chk+'</ul>'
-    +'<div class="fg"><label>CA\'s WhatsApp number</label><input id="gp-ca" type="tel" inputmode="tel" autocomplete="off" maxlength="25" placeholder="+91 98730 21121" value="'+esc(caShown)+'"/></div>'
+    +'<div class="fg"><label>CA\'s WhatsApp number</label><input id="gp-ca" type="tel" inputmode="tel" autocomplete="off" maxlength="25" placeholder="+91 98765 43210" value="'+esc(caShown)+'"/></div>'
     +'<div id="gp-status" style="font-size:13px;color:#636366;min-height:18px;margin-bottom:8px;" aria-live="polite"></div>'
     +'<div class="btn-row" style="flex-wrap:wrap;gap:8px;">'
     +(p.bills.length?'<button type="button" class="btn btn-p" id="gp-make" style="flex:1 1 140px;" onclick="vcGpMake()">📄 Make files</button>'
