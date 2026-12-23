@@ -3,10 +3,13 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.28.0
+APP: Vismaad Creations v15.29.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.28.0: DROPSHIP REPORT: TOTAL PROFIT. Nothing to set up. Code.gs unchanged.
+LAST_CHANGE: 23-Dec-2026 - v15.29.0: DROPSHIP REPORT: DISCOUNTS COME OFF SALE AND PROFIT. Nothing to set up. Code.gs unchanged.
+(BY1) Sale, Total Sale and Profit in the Dropship Report and its Excel file are after discount (_dsDiscSplit): a suit's own discount from that suit; bill discount, coupon and UPI adjustment shared over all suits of the bill by price. What is owed to the supplier does not change.
+TESTS: test_ds_disc_v829.js.
+PREV_CHANGE: 23-Dec-2026 - v15.28.0: DROPSHIP REPORT: TOTAL PROFIT. Nothing to set up. Code.gs unchanged.
 (BX1) Total profit (before GST) on each supplier card and under the table: sale + shipping the customer paid - cost price - courier cost (row.profit, _dsTotals). It follows the filters; a loss is red.
 (BX2) Suits with a cost or shipping amount missing are left out, with "n suits not counted". Suits given by hand have no courier cost and now show a profit. Courier money spent on a cancelled or returned suit is taken off, also in the Excel file.
 TESTS: test_ds_profit_v828.js.
@@ -17789,6 +17792,16 @@ function _dsSplit(amount,qtys){
   const total=qtys.reduce((a,b)=>a+b,0);let used=0,seen=0;
   return qtys.map(q=>{seen+=q;const upTo=total?Math.round(paise*seen/total):0,part=upTo-used;used=upTo;return part/100;});
 }
+// v15.29.0: the bill's discount (inv.discount: suit discounts, bill discount, coupon and UPI adjustment together) shared over its suits.
+// A suit's own discount stays with it, unless the bill was edited to less than those (as on the printed bill); the rest goes by price.
+function _dsDiscSplit(inv,arr,qtys){
+  const line=arr.map((it,i)=>Math.max(0,Math.round(_discNum(it.unitPrice)*qtys[i]*100))),all=line.reduce((a,b)=>a+b,0);
+  const disc=Math.min(all,Math.max(0,Math.round(_discNum(inv.discount)*100))),adj=Math.max(0,Math.round(_discNum(inv.qrAdj)*100));
+  let own=arr.map(it=>Math.round(itemDisc(it)*100)),sum=own.reduce((a,b)=>a+b,0);
+  if(sum>disc-Math.min(adj,disc)){own=own.map(()=>0);sum=0;}
+  const rest=_dsSplit((disc-sum)/100,line.map((x,i)=>x-own[i]));
+  return own.map((x,i)=>x/100+rest[i]);
+}
 // v15.25.0: a new dropship tick starts with the supplier when there is only one; with more, it waits to be chosen
 function _dsOnlySup(){const l=(Array.isArray(suppliers)?suppliers:[]).filter(x=>x&&x.id&&x.name);return l.length===1?l[0]:null;}
 function _dsStartSup(it){const x=_dsOnlySup();it.dsSupId=x?String(x.id):'__pending__';it.dsSupName=x?String(x.name):'';}
@@ -17832,7 +17845,7 @@ function _dsRows(allFilters){
     if(!arr.some(_dsLineOk))return;
     const qtys=arr.map(it=>Math.max(1,parseInt(it.qty)||1));
     const paid=parseFloat(inv.shippingCost)||0;
-    const coll=_dsSplit(inv.shipping,qtys),cost=_dsSplit(paid,qtys);
+    const coll=_dsSplit(inv.shipping,qtys),cost=_dsSplit(paid,qtys),disc=_dsDiscSplit(inv,arr,qtys);
     const track=String(inv.tracking||'').trim();
     const byHand=['walkin','hand'].includes(String(inv.dispatchMethod||''))||inv.channel==='walkin';
     // v15.21.0: a bill cancelled before it was posted owes the supplier nothing. The dispatch date is only a plan, so it is not proof of posting.
@@ -17855,7 +17868,7 @@ function _dsRows(allFilters){
       // v15.27.0: owed = what is still to be paid, suit and shipping, as in Total due (_dsTotals). null = an amount is missing and nothing else is due.
       const suitDue=released||suitPaid?0:costPrice*qty,shipDue=it.dsShipPaid||!(paid>0)?0:cost[idx],unknown=missCost&&!released&&!suitPaid||missShip&&!it.dsShipPaid;
       // v15.28.0: profit before GST. null = cost or shipping missing. Cancelled / returned: no sale, only the courier money lost.
-      const saleAmt=(parseFloat(it.unitPrice)||0)*qty,courier=paid>0?cost[idx]:0,noProfit=missShip||!isVoid&&!costPrice;
+      const saleAmt=(parseFloat(it.unitPrice)||0)*qty-disc[idx],courier=paid>0?cost[idx]:0,noProfit=missShip||!isVoid&&!costPrice;
       const profit=noProfit?null:isVoid?0-courier:saleAmt+coll[idx]-costPrice*qty-courier;
       rows.push({inv,idx,profit,owed:unknown&&!(suitDue+shipDue)?null:suitDue+shipDue,missCost,missShip,isVoid,unsent,released,refund,backDate:it.dsBackDate,refundDate:it.dsRefundDate,desc:it.desc,prodNo:it.prodNo,dsSupId:String(it.dsSupId),dsSupName:String(it.dsSupName||''),dsDate,
         dsPaid:it.dsPaid||false,dsPaidDate:it.dsPaidDate||'',dsUpfront:it.dsUpfront||false,
