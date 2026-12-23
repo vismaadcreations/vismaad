@@ -3,10 +3,13 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.25.0
+APP: Vismaad Creations v15.26.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.25.0: DROPSHIP SUITS WITH NO SUPPLIER ARE BACK IN THE REPORT. Nothing to set up. Code.gs unchanged.
+LAST_CHANGE: 23-Dec-2026 - v15.26.0: DROPSHIP MARK ON A CANCELLED OR RETURNED BILL MOVES NO STOCK. Nothing to set up. Code.gs unchanged.
+(BV1) BUG FIX: the pieces went back into stock when the bill was cancelled or returned, and marking DS afterwards (Edit Invoice or bulk) added them a second time; un-marking took them out. Now _flipItemDS leaves stock alone on such bills. Reactivating takes out only the pieces that are not dropship.
+TESTS: test_ds_void_stock_v826.js.
+PREV_CHANGE: 23-Dec-2026 - v15.25.0: DROPSHIP SUITS WITH NO SUPPLIER ARE BACK IN THE REPORT. Nothing to set up. Code.gs unchanged.
 Why: a dropship suit with no supplier saved (dsSupId "__pending__") was left out of the Dropship Report without a word: 28 lines on 26 bills. Edit Invoice used to show the first supplier though none was saved.
 (BU1) Once on each device, in a sync, such suits get the only supplier there is (_dsFillNoSup, vc_ds_sup_fix). Nothing is guessed when there are two or more. They come in as unpaid; suits with a supplier are not touched.
 (BU2) A new dropship tick saves the only supplier at once (_dsStartSup). With two or more it asks as before. Choosing the blank line means "not chosen", it no longer un-marks the dropship.
@@ -19191,6 +19194,14 @@ function _flipItemDS(inv,it,toDS,lines){
   const prod=inventory.find(p=>parseInt(p.prodNo)===num);
   if(!prod)return touched;
   const qty=parseInt(it.qty)||1;
+  if(isVoidInvoice(inv)){ // v15.26.0: cancelled or returned: the stock was settled then, so only the link follows
+    const id=String(inv.id),had=Array.isArray(prod.linkedInvoices)?prod.linkedInvoices.map(String):[];
+    const ours=!toDS||(lines||[]).some(o=>o!==it&&!isDS(o)&&parseInt(o.prodNo)===num);
+    it.spill=[];
+    if(_pBool(inv.stockKeptOnVoid))it.countKept=true; // kept as counted: a later reactivate or un-mark must not move it either
+    if(ours!==had.includes(id)){prod.linkedInvoices=ours?[...had,id]:had.filter(x=>x!==id);prod.updatedAt=new Date().toISOString();touched.add(num);}
+    return touched;
+  }
   if(toDS){
     // non-DS → DS : hand the stock back exactly as it was taken
     const sp=Array.isArray(it.spill)?it.spill:[];
