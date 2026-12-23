@@ -165,7 +165,7 @@ T('Excel: Shipping dues file has real numbers and matches the list; the full rep
     await page.click('#dsd-tab-art');await page.evaluate(()=>exportDSExcel());
     const csv=await page.evaluate(()=>_saved[1][0].text());const L=csv.split('\n'),h=L[0].split(',');
     const b=L.find(x=>x.startsWith('INV-A,')).split(',');
-    assert.equal(b[h.indexOf('Owed (incl ship)')],'707.44');assert.equal(b[h.indexOf('Suit Status')],'Unpaid');assert.equal(b[h.indexOf('Shipping Status')],'Due');
+    assert.equal(b[h.indexOf('Owed')],'707.44');assert.equal(b[h.indexOf('Suit Status')],'Unpaid');assert.equal(b[h.indexOf('Shipping Status')],'Due');
     assert.equal(L.find(x=>x.startsWith('INV-E,')).split(',')[h.indexOf('Courier Cost')],'120');
   }finally{await page.close2();}
 });

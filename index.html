@@ -3,10 +3,15 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.26.0
+APP: Vismaad Creations v15.27.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.26.0: DROPSHIP MARK ON A CANCELLED OR RETURNED BILL MOVES NO STOCK. Nothing to set up. Code.gs unchanged.
+LAST_CHANGE: 23-Dec-2026 - v15.27.0: DROPSHIP REPORT: OWED = STILL UNPAID, SHIPPING INCLUDED; ONE-TIME RS 50 SHIPPING ON OLD BILLS. Nothing to set up. Code.gs unchanged.
+(BW1) On each device's first sync, dropship bills dated up to 23-Dec-2026 that the Dropship Report asks shipping for get an actual shipping cost of Rs 50 x pieces (_dsFillShip50, flag vc_ds_ship50; never after 31-Dec-2026). Not touched: bills with an amount, hand-delivered, cancelled before posting, new bills. Old and new values are in the InvoiceLog tab. An India Post tariff read later replaces the Rs 50.
+(BW2) The "Include shipping in owed & profit" tick is gone. Owed is the suit and shipping still to be paid (row.owed) and adds up to Total due on the supplier cards; "Total owed" under the table and under the cancelled / returned list. Before, it showed the full cost even after it was paid.
+(BW3) Profit always counts shipping, what the customer paid and what the courier cost. The Excel file has one Owed and one Profit column.
+TESTS: test_ds_ship50_v827.js, test_ds_owed_v827.js.
+PREV_CHANGE: 23-Dec-2026 - v15.26.0: DROPSHIP MARK ON A CANCELLED OR RETURNED BILL MOVES NO STOCK. Nothing to set up. Code.gs unchanged.
 (BV1) BUG FIX: the pieces went back into stock when the bill was cancelled or returned, and marking DS afterwards (Edit Invoice or bulk) added them a second time; un-marking took them out. Now _flipItemDS leaves stock alone on such bills. Reactivating takes out only the pieces that are not dropship.
 TESTS: test_ds_void_stock_v826.js.
 PREV_CHANGE: 23-Dec-2026 - v15.25.0: DROPSHIP SUITS WITH NO SUPPLIER ARE BACK IN THE REPORT. Nothing to set up. Code.gs unchanged.
@@ -6164,6 +6169,7 @@ async function syncAll(manual){
     }catch(e){console.warn('PopupState sync failed:',e.message);}
 
     try{_dsFillNoSup(_dirty.inv);}catch(e){console.warn('DS supplier fill',e);} // v15.25.0
+    try{_dsFillShip50(_dirty.inv);}catch(e){console.warn('DS shipping fill',e);} // v15.27.0
     try{vcHsnFix511(_dirty.stk);}catch(e){console.warn('HSN fix',e);} // v14.90.0
     _invSyncedThisSession=true; // v14.52.0: bills read and merged
     _stage='saving locally';
@@ -17762,7 +17768,7 @@ function setSupTab(supId, tab) {
 // DROPSHIP (DS) REPORT
 // ═══════════════════════════════════════════
 
-let _dsDateFrom='',_dsDateTo='',_dsSupFilter='all',_dsShipToggle=false,_dsSelectMode=false,_dsSelected=new Set();
+let _dsDateFrom='',_dsDateTo='',_dsSupFilter='all',_dsSelectMode=false,_dsSelected=new Set();
 let _dsMissOnly=false; // v15.18.0: Missing details list
 let _dsTab='art',_dsdShow='due',_dsdSel=new Set(),_dsdDate=''; // v15.1.0: Shipping dues list
 
@@ -17796,6 +17802,23 @@ function _dsFillNoSup(dirty){
   if(n)toast('📦 '+n+' dropship suit'+(n===1?'':'s')+' now under '+x.name,5000);
   return n;
 }
+// v15.27.0: one time only (owner, 23-Dec-2026): dropship bills up to 23-Dec-2026 with no courier cost get Rs 50 for each suit.
+// All pieces of the bill count, as the cost is split by pieces, so each dropship suit carries Rs 50. Every bill is written to the
+// invoice log (old and new value), so it can be undone. A device not opened by 31-Dec-2026 never runs it.
+const DS_SHIP50={each:50,upTo:'2026-12-23',runTill:'2026-12-31'};
+function _dsFillShip50(dirty){
+  if(lsGet('vc_ds_ship50','')||today()>DS_SHIP50.runTill)return 0;
+  const now=new Date().toISOString(),list=new Set(_dsRows(false).filter(r=>r.missShip).map(r=>r.inv));let n=0;
+  list.forEach(inv=>{
+    const day=toISODate(inv.invDate);if(!day||day>DS_SHIP50.upTo)return;
+    const pcs=expandItems(inv.itemsArr).reduce((a,it)=>a+Math.max(1,parseInt(it.qty)||1),0),amt=pcs*DS_SHIP50.each;
+    vcxStore('log',{id:uid(),invId:String(inv.id),invNo:inv.invNo||'',field:'shippingCost',oldV:String(inv.shippingCost==null?'':inv.shippingCost),newV:String(amt),at:now});
+    inv.shippingCost=amt;inv.invUpdatedAt=now;delete inv.html;dirty.add(String(inv.id));n++;
+  });
+  lsSet('vc_ds_ship50',now);
+  if(n){vcxPush();toast('🚚 ₹50 a suit shipping added on '+n+' dropship bill'+(n===1?'':'s'),5000);}
+  return n;
+}
 const _dsLineOk=it=>!!(it.dsSupId&&it.dsSupId!=='__pending__');
 // All dropship lines inside the date and supplier filters (allFilters=false: every line, for the supplier drop-down)
 function _dsRows(allFilters){
@@ -17825,7 +17848,9 @@ function _dsRows(allFilters){
       // v15.18.0: hand-delivered bills, and bills cancelled before posting, have no shipping to enter
       const suitPaid=!!(it.dsPaid||it.dsUpfront),released=isVoid&&(unsent||!!it.dsBackDate),refund=!released||!suitPaid?'':it.dsRefundDate?'got':'due';
       const missCost=!costPrice&&(!released||refund==='due'),missShip=shipState==='waiting'||shipState==='unposted';
-      rows.push({inv,idx,missCost,missShip,isVoid,unsent,released,refund,backDate:it.dsBackDate,refundDate:it.dsRefundDate,desc:it.desc,prodNo:it.prodNo,dsSupId:String(it.dsSupId),dsSupName:String(it.dsSupName||''),dsDate,
+      // v15.27.0: owed = what is still to be paid, suit and shipping, as in Total due (_dsTotals). null = an amount is missing and nothing else is due.
+      const suitDue=released||suitPaid?0:costPrice*qty,shipDue=it.dsShipPaid||!(paid>0)?0:cost[idx],unknown=missCost&&!released&&!suitPaid||missShip&&!it.dsShipPaid;
+      rows.push({inv,idx,owed:unknown&&!(suitDue+shipDue)?null:suitDue+shipDue,missCost,missShip,isVoid,unsent,released,refund,backDate:it.dsBackDate,refundDate:it.dsRefundDate,desc:it.desc,prodNo:it.prodNo,dsSupId:String(it.dsSupId),dsSupName:String(it.dsSupName||''),dsDate,
         dsPaid:it.dsPaid||false,dsPaidDate:it.dsPaidDate||'',dsUpfront:it.dsUpfront||false,
         shipPaid:it.dsShipPaid,shipPaidDate:it.dsShipPaidDate,
         qty,hasCost:!!costPrice,suitCost:costPrice*qty,saleAmt:(parseFloat(it.unitPrice)||0)*qty,
@@ -18042,7 +18067,6 @@ function renderDSReport(){
   const supOpts='<option value="all">All Suppliers</option>'+[...supNames].map(([id,n])=>
     `<option value="${esc(id)}" ${id===_dsSupFilter?'selected':''}>${esc(n)}</option>`).join('');
 
-  const shLabel=_dsShipToggle?'incl. shipping':'excl. shipping';
 
   // Summary cards: suits and shipping apart, then together
   const bySup=_dsTotals(filtered);
@@ -18102,11 +18126,11 @@ function renderDSReport(){
   const shipBadge=r=>r.shipPaid&&r.missShip?badge('#fee2e2','#991b1b','⚠️ Paid, no amount'):r.shipPaid?badge('#d1fae5','#065f46','✓ Paid'):r.shipState==='waiting'?badge('#fde68a','#92400e','Waiting for tariff'):r.shipState==='unposted'?badge('#f3f4f6','#4b5563','Not posted yet'):r.shipState==='none'?badge('#f3f4f6','#4b5563','No courier'):badge('#fee2e2','#991b1b','Due');
   const suitBtn=(r,key,jid)=>`<button type="button" data-ds-suit="${esc(key)}" onclick="cycleDSPaid('${jid}',${r.idx})" style="${btn}${r.isVoid?'min-height:36px;min-width:40px;':''}" title="Change suit status" aria-label="Change suit status">${r.dsUpfront?'↩':'✓'}</button>`;
   const shipBtn=(r,key,jid)=>r.shipState==='none'&&!r.shipPaid?'':`<button type="button" data-ds-ship="${esc(key)}" onclick="cycleDSShip('${jid}',${r.idx})" style="${btn}${r.isVoid?'min-height:36px;min-width:40px;':''}" title="Change shipping status" aria-label="Change shipping status">${r.shipPaid?'↩':'✓'}</button>`;
+  const owedSum=(id,l)=>`<div style="display:flex;justify-content:space-between;gap:10px;border-top:1px solid #f0e8da;padding:10px 8px 0;font-size:13px;font-weight:600;"><span>Total owed</span><span id="${id}">${f(l.reduce((s,r)=>s+(r.owed||0),0))}</span></div>`;
   const detailRows=listed.map(r=>{
     const key=r.inv.id+'_'+r.idx,isSelected=_dsSelected.has(key),jid=_jsq(r.inv.id);
     const c=r.shipOwed,known=r.hasCost&&c!==null;
-    const owedShow=r.hasCost?r.suitCost+(_dsShipToggle?(c||0):0):null;
-    const profitShow=!known?null:_dsShipToggle?r.saleAmt+r.shipCollected-r.suitCost-c:r.saleAmt-r.suitCost-Math.max(0,c-r.shipCollected);
+    const owedShow=r.owed,profitShow=!known?null:r.saleAmt+r.shipCollected-r.suitCost-c; // v15.27.0
     const shortfall=c!==null?Math.max(0,c-r.shipCollected):0;
     const miss=r.missCost||r.missShip;
     return `<tr ${miss?`data-ds-miss="${esc(key)}" onclick="if(!event.target.closest('button,input'))_dsFill('${jid}','${r.missCost?'cost':'ship'}',${r.idx})" `:''}style="border-bottom:1px solid #f0e8da;${miss?'cursor:pointer;background:'+_DS_MISS_BG+';':isSelected?'background:#fff8ee;':''}">
@@ -18139,12 +18163,13 @@ function renderDSReport(){
       <div style="color:#666;font-size:12px;">🏭 ${esc(r.dsSupName||r.dsSupId)}</div>
       ${line('Suit',r.hasCost&&(!r.released||r.refund)?f(r.suitCost):'',suit)}
       ${r.unsent?'':line('Shipping',r.shipOwed!==null?f(r.shipOwed):'',shipBadge(r)+shipBtn(r,key,jid))}
+      ${r.owed?line('Owed',`<span data-ds-void-owed="${k}">${f(r.owed)}</span>`,''):''}
       ${r.backDate&&!r.unsent?`<div style="color:#065f46;font-weight:600;margin-top:6px;">✓ Supplier took it back ${esc(fmtDate(r.backDate))}</div>`:''}
       <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;">${r.missCost?_dsFillBtn(r.inv,'cost',r.idx):''}${r.missShip?_dsFillBtn(r.inv,'ship',r.idx):''}${r.refund?act('refund','dsRefundDate',r.refund==='due'?'✓ Refund received':'↩ Undo refund'):''}${r.unsent?'':act('back','dsBackDate',r.backDate?'↩ Undo taken back':'Supplier took it back')}</div>
     </div>`;
   }).join('');
   const heads=['Invoice','Date','Customer','Article','Supplier','Suit','Shipping'].map(h=>`<th style="padding:8px 6px;">${h}</th>`).join('')
-    +['Cost','Sale','Ship Coll.','Courier','Shortfall','Owed ('+shLabel+')','Profit'].map(h=>`<th style="padding:8px 6px;text-align:right;">${h}</th>`).join('');
+    +['Cost','Sale','Ship Coll.','Courier','Shortfall','Owed','Profit'].map(h=>`<th style="padding:8px 6px;text-align:right;">${h}</th>`).join('');
   const inp='padding:9px 10px;border-radius:8px;border:1.5px solid var(--border);font-size:13px;width:100%;';
   const tab=(k,id,t)=>`<button type="button" id="${id}" aria-pressed="${_dsTab===k}" onclick="_dsSetTab('${k}')" class="btn ${_dsTab===k?'btn-p':'btn-o'} btn-sm" style="flex:1;">${t}</button>`;
 
@@ -18163,10 +18188,6 @@ function renderDSReport(){
         <button onclick="_dsDateFrom='';_dsDateTo='';_dsSupFilter='all';_dsFilter()" class="btn btn-o btn-sm" style="white-space:nowrap;">Clear</button>
       </div>
       ${_dsTab==='art'?`<div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;">
-        <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
-          <input type="checkbox" ${_dsShipToggle?'checked':''} onchange="_dsShipToggle=this.checked;renderDSReport()" style="accent-color:#e67e22;width:16px;height:16px;"/>
-          Include shipping in owed &amp; profit
-        </label>
         <button onclick="toggleDSSelectMode()" class="btn btn-o btn-sm" style="margin-left:auto;">${_dsSelectMode?'✕ Cancel':'☑ Bulk mark suits paid'}</button>
         ${_dsSelectMode&&_dsSelected.size>0?`<button onclick="bulkDSMarkPaid()" class="btn btn-p btn-sm">✓ Mark ${_dsSelected.size} suit${_dsSelected.size===1?'':'s'} paid</button>`:''}
         <button onclick="exportDSExcel()" class="btn btn-o btn-sm">⬇️ Export Excel</button>
@@ -18187,13 +18208,14 @@ function renderDSReport(){
       ${listed.length?`<div class="ds-scroll" style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;min-width:900px;">
         <thead><tr style="background:var(--goldp);text-align:left;">${_dsSelectMode?'<th style="padding:8px 6px;"></th>':''}${heads}</tr></thead>
         <tbody>${detailRows}</tbody>
-      </table></div>`:'<div style="text-align:center;color:#666;padding:20px;">'+(voids.length?'Only cancelled or returned suits here, listed below':_dsMissOnly?'✅ Nothing missing: every suit here has its cost and shipping':'No DS articles found for selected filters')+'</div>'}
+      </table></div>${owedSum('ds-owed-total',listed)}`:'<div style="text-align:center;color:#666;padding:20px;">'+(voids.length?'Only cancelled or returned suits here, listed below':_dsMissOnly?'✅ Nothing missing: every suit here has its cost and shipping':'No DS articles found for selected filters')+'</div>'}
     </div>
 
     ${voids.length?`<div class="card" id="ds-void-card" style="margin-bottom:12px;">
       <div class="card-title">↩ Cancelled / returned (${voids.length})</div>
       <div style="color:#666;font-size:12px;margin-bottom:6px;">Not counted as sale or profit.</div>
       ${voidRows}
+      ${owedSum('ds-void-owed-total',voids)}
     </div>`:''}
 
     <!-- Courier breakdown -->
@@ -18279,7 +18301,7 @@ function _dsCsvCell(v){
 function exportDSExcel(){
   const r2=v=>Math.round(v*100)/100;
   const rows=_dsRows().filter(r=>!_dsMissOnly||r.missCost||r.missShip).sort((a,b)=>a.isVoid-b.isVoid).map(r=>{
-    const c=r.shipOwed,known=r.hasCost&&c!==null&&!r.isVoid,suitOwed=r.hasCost&&!r.released?r.suitCost:null; // v15.21.0
+    const c=r.shipOwed,known=r.hasCost&&c!==null&&!r.isVoid; // v15.21.0
     const short=c!==null&&!r.isVoid?Math.max(0,c-r.shipCollected):0;
     return{
       'Invoice':r.inv.invNo||r.inv.id,
@@ -18293,11 +18315,9 @@ function exportDSExcel(){
       'Ship Collected':r.isVoid?'':r.shipCollected,
       'Courier Cost':c!==null?c:'',
       'Shortfall':short?r2(short):'',
-      'Owed (excl ship)':suitOwed!==null?r2(suitOwed):'',
-      'Owed (incl ship)':suitOwed!==null?r2(suitOwed+(c||0)):r.released&&c?r2(c):'',
+      'Owed':r.owed!==null?r2(r.owed):'',
       'Refund Due':r.refund==='due'&&r.hasCost?r2(r.suitCost):'',
-      'Profit (excl ship)':known?r2(r.saleAmt-r.suitCost-short):'',
-      'Profit (incl ship)':known?r2(r.saleAmt+r.shipCollected-r.suitCost-c):'',
+      'Profit':known?r2(r.saleAmt+r.shipCollected-r.suitCost-c):'',
       'Suit Status':r.refund==='due'?'Refund due':r.refund==='got'?'Refund received':r.released?(r.unsent?'Nothing due':'Supplier took it back'):r.dsUpfront?'Upfront Paid':r.dsPaid?'Paid':'Unpaid',
       'Suit Paid Date':r.dsPaidDate,
       'Shipping Status':r.unsent?'Nothing due':r.shipPaid?(r.missShip?'Paid, no amount':'Paid'):({waiting:'Waiting for tariff',unposted:'Not posted yet',none:'No courier'})[r.shipState]||'Due',

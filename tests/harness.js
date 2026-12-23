@@ -61,6 +61,7 @@ async function openApp(be,seed={},hooks={}){
     localStorage.clear();
     localStorage.setItem('vc_auth',JSON.stringify({t:'tok123',email:'a@b.c'}));
     localStorage.setItem('vc_s',JSON.stringify({address:'Addr 1',phone:'9999999999',bizName:'Test Biz'}));
+    localStorage.setItem('vc_ds_ship50','"done"'); // the one-time Rs 50 fill (v15.27.0) runs only in its own test, which seeds '' here
     for(const [k,v] of Object.entries(seed))localStorage.setItem(k,JSON.stringify(v));
     if(window.__testHooks)window.__testHooks();
   },[seed]);

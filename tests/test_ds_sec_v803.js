@@ -23,7 +23,7 @@ T('Dropship report file: formula-like text is plain text, numbers and normal nam
     const col=n=>r.slice(1).map(x=>x[r[0].indexOf(n)]);
     assert.deepEqual(col('Customer'),['\'=HYPERLINK("http://x","hi")',"'+91 Buyer",'Meena, "Rani"',"'\t=1+1",'Two\nlines']);
     assert.equal(col('Invoice')[1],"'@SUM(1)");assert.equal(col('Article')[4],"'-2+3");
-    assert.equal(col('Profit (incl ship)')[2],'-955','a loss stays a number');assert.equal(col('Courier Cost')[0],'9');
+    assert.equal(col('Profit')[2],'-955','a loss stays a number');assert.equal(col('Courier Cost')[0],'9');
   }finally{await p.close2();}
 });
 (async()=>{let p=0,f=0;for(const t of tests){try{await t.f();p++;console.log('PASS '+t.n);}catch(e){f++;console.log('FAIL '+t.n+'\n   '+String(e.message).slice(0,500));}}console.log(p+' passed, '+f+' failed');process.exit(f?1:0);})();

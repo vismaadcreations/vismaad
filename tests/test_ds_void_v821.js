@@ -89,8 +89,8 @@ run('Shipping dues tab: never-posted bills are not listed; posted ones stay, lab
 run('Excel: status and refund shown, no sale or profit for cancelled and returned',async p=>{
   const c=await p.evaluate(async()=>{let b;window.vcSaveFile=x=>{b=x;};exportDSExcel();return(await b.text()).split('\n').map(l=>l.split(','));});
   const g=(id,h)=>c.find(x=>x[0]==='INV-'+id)[c[0].indexOf(h)];
-  assert.equal(g('A','Sale Price'),'1000');assert.equal(g('A','Bill Status'),'Active');assert.equal(g('E','Sale Price'),'');assert.equal(g('E','Profit (excl ship)'),'');assert.equal(g('E','Owed (excl ship)'),'600');
-  assert.equal(g('B','Suit Status'),'Nothing due');assert.equal(g('B','Owed (excl ship)'),'');assert.equal(g('B','Shipping Status'),'Nothing due');assert.equal(g('F','Suit Status'),'Refund due');assert.equal(g('F','Refund Due'),'600');assert.equal(g('F','Bill Status'),'Cancelled');
+  assert.equal(g('A','Sale Price'),'1000');assert.equal(g('A','Bill Status'),'Active');assert.equal(g('E','Sale Price'),'');assert.equal(g('E','Profit'),'');assert.equal(g('E','Owed'),'670');
+  assert.equal(g('B','Suit Status'),'Nothing due');assert.equal(g('B','Owed'),'0');assert.equal(g('B','Shipping Status'),'Nothing due');assert.equal(g('F','Suit Status'),'Refund due');assert.equal(g('F','Refund Due'),'600');assert.equal(g('F','Bill Status'),'Cancelled');
 });
 run('No cancelled bills: no extra list; only cancelled bills: normal list says so',async p=>{
   assert.equal(await p.locator('#ds-void-card').count(),0);assert.doesNotMatch(await card(p),/Refund|cancelled/i);
