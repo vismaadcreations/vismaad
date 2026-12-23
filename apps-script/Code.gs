@@ -1,4 +1,7 @@
 // Vismaad Creations — Google Apps Script Backend (CORS-safe version)
+// v17.1 - UNREADABLE TAB = ERROR (for app v15.17.0). readAll and changes answer with an error naming the tab when a tab
+//      cannot be read. It used to come back empty and the quick sync then skipped that tab's changes until the next day.
+//      SETUP: none. Merging to main deploys it.
 // v17 - INTEREST IN EACH SUIT (for app v15.14.0, catalogue v2.1.0). catHit also takes p=<suit number> with view (3D) and
 //      buy (Buy Now) and adds 1 to that suit's count for the day (Script Property CATS_<yyyy-mm-dd>, at most 250 suits a
 //      day, each count stops at 3000; days older than 62 are removed). Still nothing about the visitor. New signed-in
@@ -1015,10 +1018,12 @@ function doPost(e) {
 function readAllSheets(since) {
   const now = new Date().toISOString(); // v16: taken before reading, so nothing saved during the read is skipped next time
   const sheets = {};
-  ALL_SHEETS.forEach(name => {
+  // v17.1: a tab that cannot be read is an error. It used to come back empty, so its changes were skipped.
+  for (let i = 0; i < ALL_SHEETS.length; i++) {
+    const name = ALL_SHEETS[i];
     try { sheets[name] = rowsSince(name, since); }
-    catch (err) { sheets[name] = []; }
-  });
+    catch (err) { return { error: 'Could not read the ' + name + ' tab: ' + err.message }; }
+  }
   return { ok: true, sheets: sheets, now: now, delta: !!since };
 }
 
@@ -1054,10 +1059,12 @@ function readChanges(tabs, since) {
   }
   const now = new Date().toISOString();
   const sheets = {};
-  list.forEach(name => {
-    if (Object.prototype.hasOwnProperty.call(sheets, name)) return;
-    try { sheets[name] = rowsSince(name, since); } catch (err) { sheets[name] = []; }
-  });
+  for (let i = 0; i < list.length; i++) {
+    const name = list[i];
+    if (Object.prototype.hasOwnProperty.call(sheets, name)) continue;
+    try { sheets[name] = rowsSince(name, since); }
+    catch (err) { return { error: 'Could not read the ' + name + ' tab: ' + err.message }; } // v17.1
+  }
   return { ok: true, sheets: sheets, now: now, full: !since };
 }
 

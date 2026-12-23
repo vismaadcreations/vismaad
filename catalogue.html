@@ -1,10 +1,12 @@
 <!DOCTYPE html>
 <html lang="en">
 <!--
-PAGE: Vismaad Creations customer catalogue v2.1.0 (the link shared with customers)
-LAST_CHANGE: 23-Dec-2026 - v2.1.0: a 3D view or a Buy Now tap also sends the suit number (p=), so the app can show interest in
+PAGE: Vismaad Creations customer catalogue v2.1.1 (the link shared with customers)
+LAST_CHANGE: 23-Dec-2026 - v2.1.1: if the sheet answers with an error, customers are asked to refresh; it used to say "Collection
+coming soon".
+PREV_CHANGE: 23-Dec-2026 - v2.1.0: a 3D view or a Buy Now tap also sends the suit number (p=), so the app can show interest in
 each suit. Still nothing about the visitor is sent.
-PREV_CHANGE: 22-Dec-2026 - v2.0.1: suits still carrying the placeholder name from the stock count ("Stock count 97") are not shown
+OLDER: 22-Dec-2026 - v2.0.1: suits still carrying the placeholder name from the stock count ("Stock count 97") are not shown
 to customers. Each comes back by itself once it has a real name in Inventory and the app has synced. Stock is not touched.
 OLDER: 22-Dec-2026 - v2.0.0: opens on a 3D suit rail (catalogue-rail.js, three.js in assets/lib); the list is one tap away and
 is shown by itself on phones that cannot show 3D. Buy Now names the colour. Counts opens, 3D views and Buy Now taps (no names,
@@ -189,7 +191,9 @@ function loadCatalogue() {
   }, 20000);
   window[cb] = data => {
     clearTimeout(timer); delete window[cb]; try{document.head.removeChild(s);}catch{}
-    renderCatalogue(data.rows || []);
+    // v2.1.1: an error answer is not an empty catalogue
+    if (!data || !Array.isArray(data.rows)) { showError('Failed to load catalogue — please try refreshing.'); return; }
+    renderCatalogue(data.rows);
   };
   s.onerror = () => {
     clearTimeout(timer); delete window[cb];
@@ -494,7 +498,7 @@ function init() {
   }, 8000);
   window[settingsCb] = data => {
     clearTimeout(timer); delete window[settingsCb]; try{document.head.removeChild(s);}catch{}
-    const rows = data.rows || [];
+    const rows = data && Array.isArray(data.rows) ? data.rows : [];
     // Look for a settings row
     const settings = rows.find(r => r.id === 'cat_settings' || r.type === 'settings');
     if (settings) {

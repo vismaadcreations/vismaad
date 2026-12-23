@@ -3,10 +3,18 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.16.0
+APP: Vismaad Creations v15.17.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.16.0: PHONE STORAGE PACKED SMALLER, STORAGE METER, HOME WARNING AT 70%. Nothing to set up. Code.gs unchanged.
+LAST_CHANGE: 23-Dec-2026 - v15.17.0: PROJECT CHECK, CERTAIN FIXES ONLY. Code.gs v17.1 and catalogue v2.1.1 (both deploy themselves). Nothing to set up.
+(BM1) Supplier bill > Pay Bill: the payment mode (UPI, Cash, Cheque...) was read from the invoice form's Payment box because both had the id pay-mode, so the mode was saved wrong or blank and a Cash on delivery choice on an open invoice was lost. The supplier box is now pay-bill-mode.
+(BM2) Bulk dropship with a new supplier saved the supplier list as text; closing the app before the next sync could break the Suppliers page and sync. Saved properly now, and a list already saved as text is read back (_supList).
+(BM3) Security: bill and credit note numbers, and names and notes in Bulk edit, are escaped everywhere they are shown.
+(BM4) The separate iPhone print page used London time, so between midnight and 5:30 am a PDF with no name of its own carried yesterday's date.
+(BM5) Code.gs v17.1: a tab that cannot be read is reported as an error instead of an empty tab. The app then reads tab by tab, and quick sync does not move on, so no change is skipped. Catalogue: a sheet error says try again, not "coming soon".
+(BM6) Unused gsReadAll removed (gsReadAllQ replaced it in v15.13.0).
+TESTS: test_audit_v817.js (12: unit, integration in a real browser with a fake sheet, security).
+PREV_CHANGE: 23-Dec-2026 - v15.16.0: PHONE STORAGE PACKED SMALLER, STORAGE METER, HOME WARNING AT 70%. Nothing to set up. Code.gs unchanged.
 (BL1) lsSet stores any value of 16 KB or more packed (LZ, 15 bits in each character, same method as lz-string compressToUTF16, MIT; marked VC_PACK_MARK), only if it reads back exactly the same, else plain. lsGet reads packed and plain. Keys read directly with localStorage elsewhere are never packed (VC_PACK_NEVER: sign-in, retry list, customer tabs, logo, backup status, part-seen, settings). Older plain copies are packed once 1.5 s after the app opens (vcPackOld). Bills, stock, message log and other big lists take several times less room; the app starts the same way, so no risk to unsynced bills.
 (BL2) More > Sync info: "Phone storage" used of about 5 MB with a bar, and how much packing saves (vcStorageUse). Home shows a warning at 70% (red at 90%), checked after each save (vcStorageWarn).
 PREV_CHANGE: 23-Dec-2026 - v15.15.0: NEW: SAY THE BILL (WALK-IN). Nothing to set up. Code.gs unchanged.
@@ -2812,7 +2820,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
       <div class="fg"><label>Amount Paid (Rs) *</label><input type="number" id="pay-amount" placeholder="0" oninput="updatePayPreview()"/></div>
     </div>
     <div class="fg"><label>Payment Mode</label>
-      <select id="pay-mode">
+      <select id="pay-bill-mode">
         <option value="UPI">UPI / GPay / PhonePe</option>
         <option value="Bank Transfer">Bank Transfer / NEFT</option>
         <option value="Cash">Cash</option>
@@ -4465,7 +4473,9 @@ function vcNormVariants(v){
 if(!Array.isArray(inventory))inventory=[];
 inventory.forEach(p=>{if(p&&typeof p==='object'&&p.variants!==undefined)p.variants=vcNormVariants(p.variants);});
 let _invOpen=new Set(); // v14.74.0: product cards opened by a tap
-let suppliers = lsGet('vc_sup',[]);
+let suppliers = _supList(lsGet('vc_sup',[]));
+// v15.17.0: up to v15.16.0, bulk dropship with a new supplier could save this list as text; read it back, never as text
+function _supList(v){if(typeof v==='string')v=tryParse(v);return Array.isArray(v)?v:[];}
 let bills     = lsGet('vc_bills',[]);
 let supplierTxns = lsGet('vc_stxn',[]);
 let purchases = lsGet('vc_pur',[]);
@@ -5072,28 +5082,6 @@ async function _vcxRead(kinds,group,whole){
     }catch(e){ok=false;console.warn('Extra sheets sync failed ('+VCX[kind].sheet+'):',e.message);}
   }
   return{ok,full:ok};
-}
-// v14.26.0: read ALL sheets in one JSONP round-trip (Apps Script action=readAll).
-// Rejects when the deployed script doesn't support it — caller falls back to per-sheet gsRead.
-function gsReadAll(){
-  return new Promise((resolve,reject)=>{
-    const cb='_gs_readAll_'+Date.now();
-    const s=document.createElement('script');
-    const timer=setTimeout(()=>{
-      delete window[cb];try{document.head.removeChild(s);}catch{}
-      reject(new Error('Timeout on readAll'));
-    },60000);
-    window[cb]=data=>{
-      clearTimeout(timer);delete window[cb];
-      try{document.head.removeChild(s);}catch{}
-      vcAuthCheck(data);
-      if(data&&data.sheets)resolve(data.sheets);
-      else reject(new Error((data&&data.error)||'readAll not supported by deployed script'));
-    };
-    s.src=`${SCRIPT_URL}?action=readAll&callback=${cb}`+_gsT();
-    s.onerror=()=>{clearTimeout(timer);delete window[cb];reject(new Error('Network error on readAll'));};
-    document.head.appendChild(s);
-  });
 }
 // Fire-and-forget write — for single record updates (status changes, edits)
 function gsWrite(sheet,data){
@@ -8201,7 +8189,7 @@ function renderSales(){
             <button class="btn btn-o btn-sm" onclick="editInvoiceByIdx(${idx})">${vcIc('✏')} Edit</button>
             <button type="button" class="ui-morebtn" aria-label="More actions" title="More actions" data-shipped="${shipped?1:0}" data-mdel="${manualDelivered?1:0}" data-st="${esc(_invSt)}" onclick="uiInvMenu(${idx},this)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18" cy="12" r="1.3" fill="currentColor"/></svg></button>
           </div>
-          ${vcDnBlock(inv)}${(()=>{const invCNs=creditNotes.filter(cn=>String(cn.refInvId)===String(inv.id));if(!invCNs.length)return'';return'<div style="margin-top:8px;border-top:1px solid #e8dcc8;padding-top:8px;">'+invCNs.map(cn=>'<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;"><div><span style="font-size:11px;font-weight:700;color:#c0392b;">'+cn.cnNo+'</span> <span style="font-size:11px;color:#888;">'+fmtDate(cn.cnDate)+' · '+esc(cn.reason)+'</span></div><div style="display:flex;align-items:center;gap:6px;"><span style="font-size:12px;font-weight:700;color:#c0392b;">−₹'+parseFloat(cn.creditAmount||0).toLocaleString('en-IN')+'</span><button class="btn btn-o btn-sm" style="padding:4px 8px;font-size:10px;min-height:0;" onclick="printCreditNote('+JSON.stringify(cn).replace(/"/g,'&quot;')+')">🖨️</button></div></div>').join('')+'</div>'})()}
+          ${vcDnBlock(inv)}${(()=>{const invCNs=creditNotes.filter(cn=>String(cn.refInvId)===String(inv.id));if(!invCNs.length)return'';return'<div style="margin-top:8px;border-top:1px solid #e8dcc8;padding-top:8px;">'+invCNs.map(cn=>'<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;"><div><span style="font-size:11px;font-weight:700;color:#c0392b;">'+esc(cn.cnNo)+'</span> <span style="font-size:11px;color:#888;">'+fmtDate(cn.cnDate)+' · '+esc(cn.reason)+'</span></div><div style="display:flex;align-items:center;gap:6px;"><span style="font-size:12px;font-weight:700;color:#c0392b;">−₹'+parseFloat(cn.creditAmount||0).toLocaleString('en-IN')+'</span><button class="btn btn-o btn-sm" style="padding:4px 8px;font-size:10px;min-height:0;" onclick="printCreditNote('+JSON.stringify(cn).replace(/"/g,'&quot;')+')">🖨️</button></div></div>').join('')+'</div>'})()}
           </div>
         </div>
       </div>
@@ -8291,7 +8279,7 @@ function _bulkDSRun(sel,supName,preBack){
     if(!sup){
       const newSup={id:supId,name:supName,phone:'',gstin:'',address:'',updatedAt:new Date().toISOString()};
       suppliers.push(newSup);
-      lsSet('vc_sup',JSON.stringify(suppliers));
+      lsSet('vc_sup',suppliers); // v15.17.0: was saved as text
       gsWriteConfirmed(SHEETS.suppliers,newSup);
     }
     const _dsTouched=new Set(); // v14.30.0: products whose stock we hand back
@@ -8656,7 +8644,7 @@ function _vcBuildPrintPage(name){
     +'#vc-status{font-size:22px;margin-top:6px;}#vc-bar .vc-t2{font-size:20px;color:#8a6d3b;margin-top:6px;}'
     +'@media print{#vc-bar{display:none!important;}}</style></head><body>'+bar
     +'<div id="print-area">'+area.innerHTML+'</div>'+lib('vc-lib-jspdf')+lib('vc-lib-h2c')
-    +'<script>var VC_SP='+js(sp)+',VC_NAME='+js(String(name||''))+';\nfunction today(){return new Date().toISOString().slice(0,10);}\n'+fns+'</'+'script></body></html>';
+    +'<script>var VC_SP='+js(sp)+',VC_NAME='+js(String(name||''))+';\n'+today.toString()+'\n'+fns+'</'+'script></body></html>';
 }
 // v14.57.0: the way labels and tags printed on iPhone before v14.54: their own page that opens the print screen by
 // itself. Fit rules (address shrink) have already run in the app, so the page gets the finished layout.
@@ -8852,7 +8840,7 @@ function addDeletedId(id){
 function deleteInvoiceByIdx(idx){
   const inv=salesFiltered[idx];if(!inv)return;
   if(isBillLocked(inv)){toast('⚠️ A Tax Invoice cannot be deleted. Use Status to cancel it, so its number stays in the book.',5000);return;} // v14.48.0
-  showConfirmModal('🗑 Delete Invoice','Delete '+(inv.invNo||'this record')+'?<br/><br/>This removes it from your device and Google Sheet. Issue a Credit Note for legal record of cancellation.',function(){
+  showConfirmModal('🗑 Delete Invoice','Delete '+esc(inv.invNo||'this record')+'?<br/><br/>This removes it from your device and Google Sheet. Issue a Credit Note for legal record of cancellation.',function(){
     // v14.46.0: an invoice dated on or before the stock count asks whether its pieces really came back
     if(_invNeedsStockAsk(inv)){setTimeout(()=>_askStockBack(inv.invNo||'This invoice',function(back){_doDeleteInvoice(inv,{noRestore:!back});}),50);return;}
     _doDeleteInvoice(inv);
@@ -10214,7 +10202,7 @@ function openCreditNoteFromEdit(){
 // Manual invoice status change (Cancelled / Returned) without needing a CN
 function openInvStatusModal(inv){
   if(!inv)return;
-  const bodyHtml='<div style="font-size:13px;color:#555;margin-bottom:14px;">Change status for invoice <strong>'+(inv.invNo||'')+'</strong> ('+esc(inv.custName||'')+')</div>'
+  const bodyHtml='<div style="font-size:13px;color:#555;margin-bottom:14px;">Change status for invoice <strong>'+esc(inv.invNo||'')+'</strong> ('+esc(inv.custName||'')+')</div>'
     +'<div style="display:flex;flex-direction:column;gap:10px;">'
     +'<button class="btn btn-o" style="text-align:left;" onclick="closeConfirmModal();_applyInvoiceStatus(invoices.find(i=>String(i.id)===\''+String(inv.id)+'\'),\'Cancelled\')">🚫 Mark as Cancelled</button>'
     +'<button class="btn btn-o" style="text-align:left;" onclick="closeConfirmModal();_applyInvoiceStatus(invoices.find(i=>String(i.id)===\''+String(inv.id)+'\'),\'Returned\')">↩ Mark as Returned <span style=\"font-size:11px;color:#888;\">(restores stock)</span></button>'
@@ -10339,7 +10327,7 @@ function saveCreditNote(){
     // For Return or Cancellation, prompt to update invoice status
     if(finalReason==='Return'||finalReason==='Cancellation'){
       const newStatus=finalReason==='Return'?'Returned':'Cancelled';
-      const bodyHtml='<div style="font-size:13px;color:#555;margin-bottom:12px;">Credit Note <strong>'+cnNo+'</strong> has been issued against invoice <strong>'+(refInv.invNo||'')+'</strong>.<br/><br/>Do you want to also mark this invoice as <strong>'+newStatus+'</strong>?'+(finalReason==='Return'?'<br/><span style="font-size:12px;color:#888;">This will restore inventory stock for items with a product number.</span>':'')+'</div>';
+      const bodyHtml='<div style="font-size:13px;color:#555;margin-bottom:12px;">Credit Note <strong>'+esc(cnNo)+'</strong> has been issued against invoice <strong>'+esc(refInv.invNo||'')+'</strong>.<br/><br/>Do you want to also mark this invoice as <strong>'+newStatus+'</strong>?'+(finalReason==='Return'?'<br/><span style="font-size:12px;color:#888;">This will restore inventory stock for items with a product number.</span>':'')+'</div>';
       showConfirmModal('📋 Mark Invoice as '+newStatus+'?',bodyHtml,function(){
         _applyInvoiceStatus(refInv,newStatus);
       },null);
@@ -10479,7 +10467,7 @@ function printCreditNote(cn){
       </div>
       <div style="text-align:right;">
         <div style="font-size:16px;font-weight:700;color:#c0392b;text-transform:uppercase;letter-spacing:1.5px;">Credit Note</div>
-        <div style="font-size:12px;color:#555;margin-top:3px;"><strong>No:</strong> ${cn.cnNo}</div>
+        <div style="font-size:12px;color:#555;margin-top:3px;"><strong>No:</strong> ${esc(cn.cnNo)}</div>
         <div style="font-size:12px;color:#555;"><strong>Date:</strong> ${fmtDate(cn.cnDate)}</div>
         <div style="font-size:12px;color:#555;"><strong>Against:</strong> ${esc(cn.refInvNo)} dt. ${fmtDate(cn.refInvDate)}</div>
         ${gst?'<div style="font-size:11px;color:#555;"><strong>Reverse Charge:</strong> No</div>':''}
@@ -11566,7 +11554,7 @@ function buildBulkEditPage(){
         <input type="hidden" id="be-id-${i}" value="${esc(String(inv.id))}"/>
         <div class="row2">
           <div class="fg"><label>Customer Name</label>
-            <input id="be-name-${i}" value="${(inv.custName||'').replace(/"/g,'&quot;')}"/></div>
+            <input id="be-name-${i}" value="${esc(inv.custName)}"/></div>
           <div class="fg"><label>State</label>
             <select id="be-state-${i}" ${isBillLocked(inv)?'disabled':''}>${stateOptions.replace('value="'+(inv.custState||'')+'"','value="'+(inv.custState||'')+'" selected')}</select></div>
         </div>
@@ -11618,7 +11606,7 @@ function buildBulkEditPage(){
               <option value="Offline" ${inv.channel==='Offline'?'selected':''}>Offline</option>
             </select></div>
           <div class="fg"><label>Internal Notes</label>
-            <input id="be-notes-${i}" value="${(inv.notes||'').replace(/"/g,'&quot;')}" placeholder="For your records only"/></div>
+            <input id="be-notes-${i}" value="${esc(inv.notes)}" placeholder="For your records only"/></div>
         </div>
       </div>
     </div>`;
@@ -16572,7 +16560,7 @@ function _openMarkSoldInvoiceSelector() {
   const sel = document.getElementById('iem-inv-select');
   sel.innerHTML = '<option value="">— select invoice —</option>' +
     [...invoices].sort((a,b) => (b.invDate||'') > (a.invDate||'') ? 1 : -1)
-      .map(i => '<option value="' + i.id + '">' + (i.invNo||i.id) + ' · '+esc(i.custName||'')+' · ' + fmtDate(i.invDate) + '</option>')
+      .map(i => '<option value="' + esc(i.id) + '">' + esc(i.invNo||i.id) + ' · '+esc(i.custName||'')+' · ' + fmtDate(i.invDate) + '</option>')
       .join('');
   document.getElementById('iem-sold-link').style.display = 'block';
 }
@@ -16649,7 +16637,7 @@ function confirmMarkSoldLinked() {
   const p = inventory.find(x => parseInt(x.prodNo) === _editingProdNo);
   const inv = invoices.find(i => String(i.id) === String(invId));
   if (!p || !inv) return;
-  showConfirmModal('🔗 Link to Invoice','Link #'+p.prodNo+' &ldquo;'+esc(p.name)+'&rdquo;'+(_pendingVariantId?' ('+esc((_pendingVariantLabel)||'selected variant')+')':'')+'<br/>to invoice '+(inv.invNo||inv.id)+' and deduct 1 from stock?',function(){_doLinkToInvoice(p.prodNo, inv.id, _pendingVariantId);},null);return;}
+  showConfirmModal('🔗 Link to Invoice','Link #'+p.prodNo+' &ldquo;'+esc(p.name)+'&rdquo;'+(_pendingVariantId?' ('+esc((_pendingVariantLabel)||'selected variant')+')':'')+'<br/>to invoice '+esc(inv.invNo||inv.id)+' and deduct 1 from stock?',function(){_doLinkToInvoice(p.prodNo, inv.id, _pendingVariantId);},null);return;}
 function _doLinkToInvoice(prodNoArg, invId, variantId){
   const p=inventory.find(x=>parseInt(x.prodNo)===parseInt(prodNoArg));
   const inv=invoices.find(i=>String(i.id)===String(invId));
@@ -17222,7 +17210,7 @@ function openPayModal(billId) {
   document.getElementById('pay-bill-id').value = billId;
   document.getElementById('pay-date').value = today();
   document.getElementById('pay-amount').value = pending > 0 ? pending.toFixed(2) : '';
-  document.getElementById('pay-mode').value = 'UPI';
+  document.getElementById('pay-bill-mode').value = 'UPI'; // v15.17.0: shared its id with the invoice form's Payment box
   document.getElementById('pay-ref').value = '';
   document.getElementById('pay-notes').value = '';
   document.getElementById('pay-preview').style.display = 'none';
@@ -17273,7 +17261,7 @@ function _doSavePaymentConfirmed(){
   if(!b.payments)b.payments=[];
   b.payments.push({
     id:uid(),date,amount:amt,
-    mode:document.getElementById('pay-mode').value,
+    mode:document.getElementById('pay-bill-mode').value,
     ref:document.getElementById('pay-ref').value,
     notes:document.getElementById('pay-notes').value,
   });
