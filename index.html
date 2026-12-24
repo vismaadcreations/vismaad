@@ -3,10 +3,15 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.33.0
+APP: Vismaad Creations v15.34.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 24-Dec-2026 - v15.33.0: DROPSHIP REPORT: SELECT ALL AND MARK PAID. Nothing to set up. Code.gs unchanged.
+LAST_CHANGE: 24-Dec-2026 - v15.34.0: SALES BOOK: RIGHT PAGE NUMBERS AFTER THE WHOLE BOOK WAS PRINTED AGAIN. Code.gs unchanged. To do once: More → Sales Book → "I already printed the new pages".
+(CD1) BUG FIX. The question after a print was kept in memory only, so when the app closed or reloaded (an iPhone prints through Safari) the new page numbers were never saved and the next print used the old ones. It is now kept on the device (vc_sb_ask) until answered. Until then the Sales Book cannot be printed; Home and Waiting to print show an Answer button.
+(CD2) "I already printed the new pages": type the last printed page, check its date and last bill with the paper, save. The old page records are copied to SalesBookV1 first, then pages 1 to N are saved (_sbAlreadyPlan, _sbUseNewPages). Nothing is printed. The button goes away afterwards.
+(CD3) Yes without internet keeps the question. Pages or page numbers added by another device meanwhile are never overwritten or used twice.
+TESTS: test_sb_pages_v834.js.
+PREV_CHANGE: 24-Dec-2026 - v15.33.0: DROPSHIP REPORT: SELECT ALL AND MARK PAID. Nothing to set up. Code.gs unchanged.
 (CC1) After "Bulk mark suits paid": Select all (#ds-all) ticks every unpaid suit in the list on screen, following the filters. Suits marked Paid or Upfront keep their mark and date; suits with no cost price cannot be ticked.
 (CC2) "Mark n suits paid" or "Mark suits + shipping paid", each with its amount, a Paid on date, and one question before saving (_dsPayPlan, bulkDSMarkPaid). Shipping with no amount yet stays unpaid.
 TESTS: test_ds_payall_v833.js.
@@ -23001,7 +23006,19 @@ function vcBillCopyMenu(list,anchor){
 // ── Sales Book ──
 function vcSbEntries(){return sbBuildEntries({invoices,creditNotes,debitNotes,logs:invoiceLog,printed:sbRows,eraStart:gstEraStart()});}
 function _vcFirstFy(){const e=gstEraStart();return e?getFY(e):'';}
-let _sbBatch=null,_sbReady=false;
+let _sbBatch=null,_sbReady=false,_sbBusy=false;
+// v15.34.0: the question after a print is kept on this device until answered. Printing from an iPhone goes through Safari
+// and the app may reload, which used to lose the question, so the printed page numbers never reached the book.
+const _SB_ASK='vc_sb_ask';
+function _sbAskSave(kind,b){if(b)lsSet(_SB_ASK,{kind,id:b.id,pages:b.pages});else try{localStorage.removeItem(_SB_ASK);}catch(e){}}
+function _sbAskLoad(){
+  const a=lsGet(_SB_ASK,null);
+  if(!a||typeof a!=='object'||!/^(whole|new)$/.test(a.kind)||!Array.isArray(a.pages)||!a.pages.length)return;
+  if(!a.pages.every(p=>p&&typeof p==='object'&&p.fy&&Number.isInteger(p.page)&&p.page>0&&Array.isArray(p.rows)&&p.rows.length&&p.rows.every(r=>r&&typeof r==='object'&&r.key)))return;
+  const b={pages:a.pages,id:String(a.id||uid())};
+  if(a.kind==='whole')_sbRelayout=b;else _sbBatch=b;
+}
+function _sbAsking(){return !!(_sbRelayout||_sbBatch);}
 function buildSalesBookPage(){return'<div id="vc-sb"></div>';}
 function _sbMoney(n){return Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function vcSbRender(){
@@ -23030,6 +23047,8 @@ function vcSbRender(){
   if(_sbBatch){
     h+=box('#f0f7ff','#c8dff5','#1F5F8B','<strong>Did all '+_sbBatch.pages.length+' page(s) print properly?</strong><br/>Entries are added to the book only after you say yes.')
       +'<div class="btn-row"><button class="btn btn-p" id="vc-sb-yes" onclick="vcSbConfirm(true)">Yes, add to book</button><button class="btn btn-o" id="vc-sb-no" onclick="vcSbConfirm(false)">No, not printed</button></div>';
+  }else if(_sbRelayout){
+    h+=box('#fff8e1','#f5c26b','#7a5200','Answer the question below first. New entries can be printed after that.');
   }else if(_sbReady&&pending.length&&!iss.dups.length){
     const pages=sbPaginate(pending,sbRows,_vcFirstFy());
     if(!legal.trim())h+=box('#fff8e1','#f5c26b','#7a5200','Enter the legal name above and save it before printing.');
@@ -23047,39 +23066,90 @@ function vcSbRender(){
 // v14.77.0: WHOLE BOOK IN THE NEW LAYOUT (one date per page). The old page records are first copied to the
 // SalesBookV1 sheet (nothing is deleted); only then does the book in the app take the new page numbers.
 let _sbRelayout=null;
+_sbAskLoad(); // v15.34.0: a question left open when the app closed
 function _sbRelayoutCard(){
   if(_sbRelayout)return'<div class="card"><div class="card-title">Whole book in the new layout</div><div style="font-size:14px;line-height:1.5;margin-bottom:10px;"><strong>Did all '+_sbRelayout.pages.length+' page(s) print properly?</strong><br/>Yes keeps a copy of the old page records in the SalesBookV1 sheet, then uses the new pages from now on.</div>'
     +'<div class="btn-row"><button class="btn btn-p" onclick="vcSbRelayoutConfirm(true)">Yes, use the new pages</button><button class="btn btn-o" onclick="vcSbRelayoutConfirm(false)">No, not printed</button></div></div>';
-  if(!sbRows.length)return'';
-  return'<div class="card"><div class="card-title">Whole book in the new layout</div><div style="font-size:13px;color:#636366;line-height:1.5;margin-bottom:10px;">Prints every entry again from page 1, one date per page. The old page records stay in the SalesBookV1 sheet. Keep the old printed pages in the file until your CA agrees they can be replaced.</div>'
+  if(!sbRows.length||_sbBatch)return'';
+  const al=sbRows.some(r=>String(r.batch||'').startsWith('RL'))?'':'<button class="btn btn-p" id="vc-sb-already" style="margin-bottom:10px;" onclick="vcSbAlreadyOpen()">✓ I already printed the new pages</button>'; // v15.34.0
+  return'<div class="card"><div class="card-title">Whole book in the new layout</div><div style="font-size:13px;color:#636366;line-height:1.5;margin-bottom:10px;">Prints every entry again from page 1, one date per page. The old page records stay in the SalesBookV1 sheet. Keep the old printed pages in the file until your CA agrees they can be replaced.</div>'+al
     +'<button class="btn btn-o" onclick="vcSbRelayoutStart()">🖨️ Print the whole book again</button></div>';
 }
 function vcSbRelayoutStart(){
+  if(_sbAsking()){toast('⚠️ Answer the question about the last print first',5000);return;}
   const legal=(S.legalName||'').trim();if(!legal){toast('⚠️ Enter the legal name first');return;}
   if(sbNumberIssues(invoices,gstEraStart()).dups.length){toast('⚠️ Two bills share one number. Sort this out first.',6000);return;}
   const entries=vcSbEntries().slice().sort(_sbCompare);
   if(!entries.length){toast('Nothing in the book yet');return;}
   const pages=sbPaginate(entries,[],_vcFirstFy());
-  if(vcOpenPrintDoc('Sales Book',_SB_CSS,pages.map(p=>sbPageHtml(p,{legal})).join(''))===false)return;
-  _sbRelayout={pages,id:'RL'+uid()};
+  _sbRelayout={pages,id:'RL'+uid()};_sbAskSave('whole',_sbRelayout); // kept before printing starts: the app may close during it
+  if(vcOpenPrintDoc('Sales Book',_SB_CSS,pages.map(p=>sbPageHtml(p,{legal})).join(''))===false){_sbRelayout=null;_sbAskSave();return;}
   vcSbRender();
 }
 async function vcSbRelayoutConfirm(yes){
-  const b=_sbRelayout;_sbRelayout=null;
-  if(!yes||!b){vcSbRender();return;}
-  showLoading('Saving the old page records…');
-  let ok=true;
-  try{
-    const old=sbRows.map(r=>Object.assign({},r,{id:'V1:'+r.key}));
-    if(old.length){const res=await gsWriteBatch('SalesBookV1',old);ok=!!res&&!(res.failed>0);}
-  }catch(e){ok=false;}
-  if(!ok){hideLoading();toast('⚠️ The old page records could not be saved to the sheet, so nothing was changed. Try again when online.',7000);vcSbRender();return;}
-  const at=new Date().toISOString();
-  b.pages.forEach(p=>p.rows.forEach(r=>vcxStore('sb',_apSbRow(r,p,at,b.id))));
-  const pushed=await vcxPush();
-  hideLoading();
-  toast(pushed?'✅ The book now uses the new pages. File them and sign each page.':'⚠️ Saved here; the sheet upload will retry on the next sync.',6000);
+  if(_sbBusy)return;
+  const b=_sbRelayout;
+  if(!yes||!b){_sbRelayout=null;_sbAskSave();vcSbRender();return;}
+  const r=await _sbUseNewPages(b.pages,b.id);
+  if(r!=='offline'){_sbRelayout=null;_sbAskSave();} // offline: the question stays
   vcSbRender();
+}
+// The book takes these page numbers. 'ok' | 'offline' (nothing changed, try again) | 'clash' (nothing changed).
+async function _sbUseNewPages(pages,id){
+  if(_sbBusy)return'offline';
+  _sbBusy=true;showLoading('Saving the old page records…');
+  try{
+    let ok=false;
+    try{
+      ok=await vcxPull(true); // pages another device has added since
+      if(ok){
+        const inNew=new Set(pages.flatMap(p=>p.rows.map(r=>String(r.key)))),left=sbRows.filter(r=>!inNew.has(String(r.key)));
+        if(left.length){toast('⚠️ Nothing was changed. The book also has '+left.slice(0,3).map(r=>r.docNo).join(', ')+(left.length>3?' and '+(left.length-3)+' more':'')+', which these pages do not. Print the whole book again.',9000);return'clash';}
+        const old=sbRows.map(r=>Object.assign({},r,{id:'V1:'+r.key}));
+        if(old.length){const res=await gsWriteBatch('SalesBookV1',old);ok=!!res&&!(res.failed>0);}
+      }
+    }catch(e){ok=false;}
+    if(!ok){toast('⚠️ The old page records could not be saved to the sheet, so nothing was changed. Try again when online.',7000);return'offline';}
+    const at=new Date().toISOString();
+    pages.forEach(p=>p.rows.forEach(r=>vcxStore('sb',_apSbRow(r,p,at,id))));
+    const pushed=await vcxPush();
+    toast(pushed?'✅ The book now uses the new pages. File them and sign each page.':'⚠️ Saved here; the sheet upload will retry on the next sync.',6000);
+    return'ok';
+  }finally{_sbBusy=false;hideLoading();}
+}
+// v15.34.0: THE NEW PAGES WERE PRINTED, BUT NEVER SAVED. Page N is shown with its date and last bill to match with the paper.
+function _sbAlreadyPlan(v){
+  const all=sbPaginate(vcSbEntries().slice().sort(_sbCompare),[],_vcFirstFy());if(!all.length)return{err:'Nothing in the book yet'};
+  const fy=all[all.length-1].fy,cur=all.filter(p=>p.fy===fy),max=cur[cur.length-1].page;
+  const have=new Set(sbRows.map(r=>String(r.key)));let min=1;cur.forEach(p=>{if(p.rows.some(r=>have.has(String(r.key))))min=p.page;});
+  const t=String(v==null?'':v).trim(),n=/^\d{1,5}$/.test(t)?parseInt(t,10):0;
+  if(n<min||n>max)return{err:'Type a page from '+(min===max?'':min+' to ')+max+'.'+(min>1?' The old book already has the bills up to page '+min+'.':'')};
+  return{fy,n,pages:all.filter(p=>p.fy<fy||p.page<=n),page:cur.find(p=>p.page===n),next:cur.find(p=>p.page===n+1)||null};
+}
+function vcSbAlreadyOpen(){
+  if(_sbAsking()){toast('⚠️ Answer the question about the last print first',5000);return;}
+  _vcEnsureModal('vc-sb-al-modal','<div class="modal"><button class="modal-close" onclick="document.getElementById(\'vc-sb-al-modal\').classList.remove(\'open\')">✕</button>'
+    +'<div class="modal-title">I already printed the new pages</div>'
+    +'<div class="fg"><label>Number of your last printed page</label><input id="vc-sb-al-page" type="number" min="1" step="1" inputmode="numeric" oninput="vcSbAlreadyShow()"/></div>'
+    +'<div id="vc-sb-al-info" style="font-size:14px;line-height:1.6;margin:10px 0;word-break:break-word;"></div>'
+    +'<div class="btn-row"><button class="btn btn-p" id="vc-sb-al-save" disabled onclick="vcSbAlreadySave()">It matches my paper, save</button><button class="btn btn-o" style="width:auto;" onclick="document.getElementById(\'vc-sb-al-modal\').classList.remove(\'open\')">Cancel</button></div></div>').classList.add('open');
+  vcSbAlreadyShow();
+}
+function vcSbAlreadyShow(){
+  const p=_sbAlreadyPlan(document.getElementById('vc-sb-al-page')?.value),el=document.getElementById('vc-sb-al-info'),b=document.getElementById('vc-sb-al-save');
+  if(!el||!b)return;
+  b.disabled=!!p.err;
+  if(p.err){el.textContent=p.err;return;}
+  const l=p.page.rows[p.page.rows.length-1];
+  el.innerHTML='Check your printed page '+p.n+':<br/>Date: <strong>'+esc(fmtDate(p.page.date))+'</strong><br/>Last line: <strong>'+esc(l.docNo)+'</strong>, S.No '+esc(l.serial)+'<br/>'
+    +(p.next?'Next print starts at <strong>page '+p.next.page+'</strong> ('+esc(fmtDate(p.next.date))+', '+esc(p.next.rows[0].docNo)+').':'Nothing is left to print after it. The next new entry starts page '+(p.n+1)+'.');
+}
+async function vcSbAlreadySave(){
+  const p=_sbAlreadyPlan(document.getElementById('vc-sb-al-page')?.value);
+  if(p.err||_sbAsking()||_sbBusy){vcSbAlreadyShow();return;}
+  document.getElementById('vc-sb-al-modal').classList.remove('open');
+  await _sbUseNewPages(p.pages,'RL'+uid());
+  _sbReady=false;vcSbRender();try{vcApDash();}catch(e){}
 }
 function _sbPageSummary(){
   const by={};sbRows.forEach(r=>{by[r.fy]=Math.max(by[r.fy]||0,parseInt(r.page)||0);});
@@ -23136,21 +23206,26 @@ function vcOpenPrintDoc(title,css,body){ // v14.54.0: printed in the app; v14.55
   return vcPrintInApp(css,body,{name:String(title||'Sales Book').replace(/\s+/g,'-')+'-'+today()});
 }
 function vcSbPrint(){
+  if(_sbAsking()){toast('⚠️ Answer the question about the last print first',5000);return;}
   const legal=(S.legalName||'').trim();if(!legal){toast('⚠️ Enter the legal name first');return;}
   const pending=sbPending(vcSbEntries(),sbRows);
   if(!pending.length)return;
   const pages=sbPaginate(pending,sbRows,_vcFirstFy());
-  if(!vcOpenPrintDoc('Sales Book',_SB_CSS,pages.map(p=>sbPageHtml(p,{legal})).join('')))return;
-  _sbBatch={pages,id:uid()};
+  _sbBatch={pages,id:uid()};_sbAskSave('new',_sbBatch); // v15.34.0
+  if(!vcOpenPrintDoc('Sales Book',_SB_CSS,pages.map(p=>sbPageHtml(p,{legal})).join(''))){_sbBatch=null;_sbAskSave();return;}
   vcSbRender();
 }
 async function vcSbConfirm(yes){
-  const b=_sbBatch;_sbBatch=null;_sbReady=false;
-  if(!yes||!b){vcSbRender();return;}
-  showLoading('Adding to the book…');
-  await vcxPull(true);
-  const clash=b.pages.flatMap(p=>p.rows).filter(r=>sbRows.some(x=>x.key===r.key));
-  if(clash.length){
+  if(_sbBusy)return;
+  const b=_sbBatch;_sbReady=false;
+  if(!yes||!b){_sbBatch=null;_sbAskSave();vcSbRender();return;}
+  _sbBusy=true;showLoading('Adding to the book…');
+  const read=await vcxPull(true).catch(()=>false);
+  _sbBusy=false;
+  if(!read){hideLoading();toast('⚠️ Your sheet could not be read, so nothing was added. The question stays here; answer it again when online.',7000);vcSbRender();return;} // v15.34.0
+  _sbBatch=null;_sbAskSave();
+  const clash=b.pages.some(p=>p.rows.some(r=>sbRows.some(x=>x.key===r.key))||sbRows.some(x=>x.fy===p.fy&&parseInt(x.page)===p.page)); // v15.34.0: a page number in use counts too
+  if(clash){
     hideLoading();
     toast('⚠️ Another device printed these entries first. Discard these pages and prepare again.',7000);
     vcSbRender();return;
@@ -23446,7 +23521,7 @@ function vcTrialFromLabelPage(){
   after('updateDispatchFields',vcSlipBtn);
   after('resetInvoiceForm',()=>{const p=document.getElementById('pay-mode');if(p)p.value='Prepaid';_vcActiveSlip=null;vcSlipBtn();});
   after('showPage',p=>{if(p==='invoice')vcSlipsRender();});
-  after('showSubPage',id=>{if(id==='salesbook'){_sbBatch=null;_sbReady=false;vcSbRender();}});
+  after('showSubPage',id=>{if(id==='salesbook'){_sbReady=false;vcSbRender();}});
   after('editInvoiceByIdx',idx=>{
     const inv=salesFiltered[idx];if(!inv)return;
     const lock=isBillLocked(inv);
@@ -25683,6 +25758,7 @@ function vcApPrint(kind){
       _vcPdocClear();document.getElementById('print-area').innerHTML=vcBillPages(l,'triplicate');vcPrint('Invoices-'+today(),true);started=true;
       rec.inv=l.map(i=>String(i.id));rec.invNos=l.map(i=>i.invNo).join(', ');
     }else if(kind==='sb'){
+      if(_sbAsking()){toast('⚠️ Open the Sales Book and answer the question about the last print first',6000);return;} // v15.34.0
       const n=_apSbPending();if(!n.length){toast('Nothing waiting');return;}
       const pages=sbPaginate(n,sbRows,_vcFirstFy());
       started=vcOpenPrintDoc('Sales Book',_SB_CSS,pages.map(p=>sbPageHtml(p,{legal:S.legalName||''})).join(''))!==false;
@@ -25722,7 +25798,8 @@ function _apWaitHtml(){
   const parts=[];const btns=[];
   if(p.lbl.length){parts.push(p.lbl.length+' label'+(p.lbl.length>1?'s':''));btns.push(btn('lbl','Print '+p.lbl.length+' label'+(p.lbl.length>1?'s':'')));}
   if(p.inv.length){parts.push(p.inv.length+' invoice'+(p.inv.length>1?'s':''));btns.push(btn('inv','Print '+p.inv.length+' invoice'+(p.inv.length>1?'s':'')));}
-  if(sbPages){parts.push('Sales Book '+sbPages+' page'+(sbPages>1?'s':''));btns.push(btn('sb','Print Sales Book'));}
+  if(_sbAsking()){parts.push('Sales Book: did the last print come out properly?');btns.push('<button type="button" class="btn btn-p btn-sm" onclick="showSubPage(\'salesbook\')">📒 Answer</button>');} // v15.34.0
+  else if(sbPages){parts.push('Sales Book '+sbPages+' page'+(sbPages>1?'s':''));btns.push(btn('sb','Print Sales Book'));}
   if(re.length){parts.push(re.length+' Sales Book page'+(re.length>1?'s':'')+' to print again');btns.push(btn('sbre','Print '+re.length+' page'+(re.length>1?'s':'')+' again'));}
   if(!parts.length)return'';
   return'<div class="list-row" style="flex-wrap:wrap;gap:10px;"><div style="min-width:0;flex:1 1 200px;"><div class="list-main">🖨 Waiting to print</div><div class="list-sub" style="word-break:break-word;">'+esc(parts.join(' · '))+'</div></div>'
