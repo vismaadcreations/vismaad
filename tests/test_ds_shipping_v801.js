@@ -101,7 +101,7 @@ T('Marks survive a reload and a newer copy from another device',async()=>{
 T('Bulk mark suits paid leaves shipping due',async()=>{
   const {page}=await start();
   try{
-    await page.evaluate(()=>{toggleDSSelectMode();toggleDSSelect('A_0',true);toggleDSSelect('E_0',true);bulkDSMarkPaid();});
+    await page.evaluate(()=>{toggleDSSelectMode();toggleDSSelect('A_0',true);toggleDSSelect('E_0',true);bulkDSMarkPaid();});await page.click('#confirm-modal-ok');
     for(const id of['A','E']){const a=await item(page,id);assert.equal(a.dsPaid,true);assert.equal(a.dsShipPaid,false);}
   }finally{await page.close2();}
 });
