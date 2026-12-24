@@ -1,4 +1,4 @@
-// v15.35.0: Home, Pending Orders: shipping line on each order, details on tap, add number, laptop layout. Made-up data only.
+// v15.36.0: Home, Pending Orders: shipping line on each order, details on tap, add number, laptop layout. Made-up data only.
 const {makeBackend,openApp,waitIdle}=require('./harness');const assert=require('assert');
 const NOW=Date.now(),H=36e5,DAY=864e5,iso=ms=>new Date(ms).toISOString(),D=n=>iso(NOW-n*DAY+330*6e4).slice(0,10);
 const PH={width:390,height:844},SM={width:360,height:600},TB={width:820,height:1100},LP={width:1366,height:760};
