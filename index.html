@@ -3,10 +3,15 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.34.0
+APP: Vismaad Creations v15.35.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 24-Dec-2026 - v15.34.0: SALES BOOK: RIGHT PAGE NUMBERS AFTER THE WHOLE BOOK WAS PRINTED AGAIN. Code.gs unchanged. To do once: More → Sales Book → "I already printed the new pages".
+LAST_CHANGE: 24-Dec-2026 - v15.35.0: HOME, PENDING ORDERS: WHERE EACH PARCEL IS. Nothing to set up. Code.gs unchanged. The owner approved it from before-and-after pictures.
+(CE1) The badge ("In Transit") is now a shipping line, one per parcel (vcDashLines): last scan, place, day; Late / Not checked in words; "+ Add number" when there is none (same box and checks as Sales).
+(CE2) A tap on the line opens only what it does not say (vcDashJourney): earlier scans, courier and number, going to, last scan and last checked times; Copy no., courier site, Send. Shipping charged and paid stay on Sales. The rest of the row still opens the bill.
+(CE3) Laptop (1100 px and wider): the line sits between the name and the amount.
+TESTS: test_pending_ship_v835.js.
+PREV_CHANGE: 24-Dec-2026 - v15.34.0: SALES BOOK: RIGHT PAGE NUMBERS AFTER THE WHOLE BOOK WAS PRINTED AGAIN. Code.gs unchanged. To do once: More → Sales Book → "I already printed the new pages".
 (CD1) BUG FIX. The question after a print was kept in memory only, so when the app closed or reloaded (an iPhone prints through Safari) the new page numbers were never saved and the next print used the old ones. It is now kept on the device (vc_sb_ask) until answered. Until then the Sales Book cannot be printed; Home and Waiting to print show an Answer button.
 (CD2) "I already printed the new pages": type the last printed page, check its date and last bill with the paper, save. The old page records are copied to SalesBookV1 first, then pages 1 to N are saved (_sbAlreadyPlan, _sbUseNewPages). Nothing is printed. The button goes away afterwards.
 (CD3) Yes without internet keeps the question. Pages or page numbers added by another device meanwhile are never overwritten or used twice.
@@ -1486,6 +1491,12 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 .vsh-add input{flex:1 1 120px;min-width:0;border:1.5px solid var(--accent);border-radius:10px;background:#fff;padding:9px 10px;font-size:16px;text-transform:uppercase;}
 .vsh-add .btn{width:auto;flex:none;padding-left:12px;padding-right:12px;}
 .vsh-msg{flex:1 0 100%;font-size:12px;font-weight:600;color:#b3261e;}.vsh-msg:empty{display:none;}
+#dash-orders .dpo{display:grid;grid-template-columns:minmax(0,1fr) auto;cursor:pointer;}
+.dpo>div:first-child{min-width:0;overflow-wrap:anywhere;}.dpo>.vsh,.dpo>.vjr,.dpo>.vsh-add{grid-column:1/-1;min-width:0;}.dpo>.vjr,.dpo>.vsh-add{cursor:auto;}
+@media(min-width:1100px){
+  #dash-orders .dpo{grid-template-columns:240px minmax(0,1fr) 120px;column-gap:12px;}
+  .dpo>div:first-child{grid-area:1/1;}.dpo>.list-right{grid-area:1/3;}.dpo>.vsh{grid-column:2;margin-top:0;}.dpo>.vsh~.vsh{margin-top:8px;}
+}
 #sales-chips{display:flex;gap:6px;margin-bottom:8px;}
 #sales-chips button{min-height:36px;border-radius:18px;padding:0 13px;font:600 13px var(--font);background:#fff;color:#3a3a3c;border:1px solid #d9dde5;cursor:pointer;white-space:nowrap;}
 #sales-ds-btn{min-height:36px;min-width:44px;margin-left:auto;border-radius:18px;padding:0 13px;font:600 13px var(--font);background:#fff;color:#3a3a3c;border:1px solid #d9dde5;cursor:pointer;white-space:nowrap;}
@@ -8210,14 +8221,15 @@ function vcShWarn(inv,td){
   if(late){const m=_shAge(vcShLast(td).iso);return{cls:'red',text:'Late'+(stale?' · not checked for '+_shPl(chk):m?' · no movement for '+_shPl(m):'')};}
   return stale?{cls:'warn',text:'Not checked for '+_shPl(chk)}:null;
 }
+const _shAddBox=()=>'<div class="vsh-add"><input id="vsh-no" aria-label="Tracking number" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="200" placeholder="EE123456789IN" value="'+esc(_shAdd.val)+'" oninput="vcShAddType(this.value)" onkeydown="if(event.key===\'Enter\')vcShAddSave()"/><button type="button" class="btn btn-o btn-sm" onclick="openTrackScanner(\'vsh-no\')">📷 Scan</button><button type="button" class="btn btn-p btn-sm" onclick="vcShAddSave()">Save</button><div class="vsh-msg" role="alert">'+esc(_shAdd.msg)+'</div></div>';
 function vcShLines(inv,idx){
   const nos=_shNos(inv),dm=inv.dispatchMethod||'',id=String(inv.id);
   const row=(a,b)=>'<span class="r"><span>'+a+'</span>'+(b?'<span>'+b+'</span>':'')+'</span>';
   if(!nos.length){
     if(dm==='walkin'||dm==='hand'||isVoidInvoice(inv))return'';
-    const sent=vcShDone(inv)||inv.isShipped===true||inv.isShipped==='true'||inv.status==='Shipped',open=!!_shAdd&&_shAdd.id===id;
+    const sent=vcShDone(inv)||inv.isShipped===true||inv.isShipped==='true'||inv.status==='Shipped',open=!!_shAdd&&!_shAdd.dash&&_shAdd.id===id;
     return'<button type="button" class="vsh'+(sent?'':' warn')+'" aria-expanded="'+open+'" onclick="vcShAddToggle('+idx+')"><span class="r"><span'+(sent?'':' class="w"')+'>'+(sent?'Posted, no tracking number':'No tracking number yet')+'</span><span class="vsh-plus">'+(open?'Close':'+ Add number')+'</span></span></button>'
-      +(open?'<div class="vsh-add"><input id="vsh-no" aria-label="Tracking number" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="200" placeholder="EE123456789IN" value="'+esc(_shAdd.val)+'" oninput="vcShAddType(this.value)" onkeydown="if(event.key===\'Enter\')vcShAddSave()"/><button type="button" class="btn btn-o btn-sm" onclick="openTrackScanner(\'vsh-no\')">📷 Scan</button><button type="button" class="btn btn-p btn-sm" onclick="vcShAddSave()">Save</button><div class="vsh-msg" role="alert">'+esc(_shAdd.msg)+'</div></div>':'');
+      +(open?_shAddBox():'');
   }
   return nos.map((no,n)=>{
     const td=tdGet(no),ci=getCourierInfo(no,dm,inv.courierOverride),open=_shOpen.has(id+'|'+no),arrow=open?' ⌄':' ›';
@@ -8263,7 +8275,9 @@ function vcShTap(idx,n){
   const k=String(inv.id)+'|'+_shNos(inv)[n];if(!_shOpen.delete(k))_shOpen.add(k);vcShRedraw(String(inv.id));
 }
 function vcShAct(idx,n,act){
-  const inv=salesFiltered[idx],no=inv&&_shNos(inv)[n];if(!no)return;
+  const inv=salesFiltered[idx],no=inv&&_shNos(inv)[n];if(no)_shDo(inv,no,act);
+}
+function _shDo(inv,no,act){
   if(act==='copy'){toast(_vcCopyNow(no)?'📋 '+no+' copied':no,4000);return;}
   if(act==='site'){window.open(getCourierInfo(no,inv.dispatchMethod,inv.courierOverride).trackUrl,'_blank','noopener');return;}
   if(!inv.custWhatsapp&&!inv.custPhone){openShareModal(inv);return;} // asks for the number
@@ -8271,7 +8285,8 @@ function vcShAct(idx,n,act){
 }
 function vcShAddToggle(idx){
   const inv=salesFiltered[idx];if(!inv)return;
-  const id=String(inv.id),was=_shAdd&&_shAdd.id;_shAdd=was===id?null:{id,val:'',msg:'',ok:''};
+  const id=String(inv.id),dash=_shAdd&&_shAdd.dash?_shAdd.id:null,was=dash===null&&_shAdd?_shAdd.id:null;_shAdd=was===id?null:{id,val:'',msg:'',ok:''};
+  if(dash!==null)vcDashRedraw(dash); // the box moves here from Home
   if(was&&was!==id)vcShRedraw(was);
   vcShRedraw(id);
   if(_shAdd)document.getElementById('vsh-no')?.focus();
@@ -8294,7 +8309,8 @@ async function vcShAddSave(){
   try{
     const before={...inv},old=inv.tracking||'',map=await resolveUnknownCouriers(nos,inv.courierOverride);
     inv.tracking=nos.join(', ');inv.courierOverride=map;inv.invUpdatedAt=new Date().toISOString();
-    vcLogEdit(before,inv);delete inv.html;_shAdd=null;save();renderSales();
+    const dash=_shAdd&&_shAdd.dash;
+    vcLogEdit(before,inv);delete inv.html;_shAdd=null;save();renderSales();if(dash)renderDashboard();
     _vcTrackSaved(inv,inv.tracking,old);
   }finally{_shSaving=false;}
 }
@@ -10848,6 +10864,74 @@ function vcIpDashNote(){
   el.textContent='📡 India Post updated '+_vcIpWhenText(last)+' · '+n+' parcel'+(n>1?'s':'')+' not delivered'+(behind?' · ⚠️ '+behind+' not updated':'')+(late?' — update on the laptop':'');
   el.style.display='block';
 }
+// ═══ v15.35.0 HOME, PENDING ORDERS: a shipping line per parcel; a tap adds only what the line does not say ═══
+let _dashOpen=new Set(); // details open on Home: billId|number (apart from Sales)
+const _dashInv=id=>invoices.find(i=>String(i.id)===id);
+// A status that says more than "on the way" (Exception, Expired, Delivery Attempted) is shown in place of the last scan
+function _dashOddStatus(td,l){const s=_shTxt(td.status);return s&&l.e&&!_isDeliveredStatus(s)&&!/^(in transit|pending|not delivered|undelivered|shipped|booked)$/i.test(s)&&!l.e.toLowerCase().includes(s.toLowerCase())?s:'';}
+function vcDashLines(inv){
+  const nos=_shNos(inv),id=String(inv.id);
+  const line=(cls,open,tap,a,b,w)=>'<button type="button" class="vsh '+cls+'" aria-expanded="'+open+'" onclick="'+tap+'"><span class="r"><span>'+a+'</span><span'+(tap==='vcDashAdd(this)'?' class="vsh-plus"':'')+'>'+b+'</span></span>'+(w?'<span class="w">'+esc(w)+'</span>':'')+'</button>';
+  const age=_shDays(_salesIso(inv.invDate)||_shIst(),_shIst());
+  if(!nos.length){
+    const sent=inv.isShipped===true||inv.isShipped==='true'||inv.status==='Shipped',late=sent&&age>6,open=!!_shAdd&&!!_shAdd.dash&&_shAdd.id===id;
+    return line(late?'red':sent?'':'warn',open,'vcDashAdd(this)',sent?'<b>Posted, no tracking number</b>':'<span class="w">No tracking number yet</span>',open?'Close':'+ Add number',late?'Late · bill is '+_shPl(age)+' old':'')+(open?_shAddBox():'');
+  }
+  return nos.map((no,n)=>{
+    const td=tdGet(no),ci=getCourierInfo(no,inv.dispatchMethod,inv.courierOverride),open=_dashOpen.has(id+'|'+no),of=nos.length>1?(n+1)+' of '+nos.length:'';
+    const wrap=(cls,a,day,w)=>line(cls,open,'vcDashTap(this,'+n+')',a,[of,day].filter(Boolean).join(' · ')+(open?' ⌄':' ›'),w)+(open?vcDashJourney(inv,no):'');
+    if(!td||(isGhostTrackingRecord(td)&&!_isDeliveredStatus(td.status))){
+      const old=age>=SHIP_STALE_DAYS;
+      return wrap(old?'warn':'','No update from '+esc(ci.name)+' yet','',old?'Bill is '+_shPl(age)+' old':'');
+    }
+    const l=vcShLast(td),bk=vcBookedIso(td.bookedOn),del=_isDeliveredStatus(td.status),w=vcShWarn(inv,td),d=bk&&!del?_shDays(bk,_shIst()):-1;
+    return wrap(del?'green':w?w.cls:'','<b>'+esc(del?'Delivered':_dashOddStatus(td,l)||l.e||td.status||'In Transit')+'</b>'+(l.p?' · '+esc(l.p):''),d>=0?'day '+d:'',w?w.text:'');
+  }).join('');
+}
+function vcDashJourney(inv,no){
+  const td=tdGet(no)||{},ci=getCourierInfo(no,inv.dispatchMethod,inv.courierOverride),l=vcShLast(td),del=_isDeliveredStatus(td.status),lc=v=>String(v||'').trim().toLowerCase();
+  const s=_vcScansList(td.scans).reverse(),odd=_dashOddStatus(td,l);
+  if(!odd&&s.length&&(!l.e||lc(s[0][1])===lc(l.e))&&(!l.p||!_shTxt(s[0][2])||lc(s[0][2])===lc(l.p)))s.shift(); // the line above already says the newest scan
+  const f=[],add=(k,v)=>{if(v)f.push('<span>'+esc(k)+'</span><span>'+esc(v)+'</span>');},bk=vcBookedIso(td.bookedOn),up=_vcIpIst(td.updatedAt),on=del?_salesIso(_shTxt(td.deliveredOn)):'';
+  add(ci.name,no);
+  if(odd&&!s.some(x=>lc(x[1])===lc(l.e)))add('Last event',l.e);
+  if(!s.some(x=>/book/i.test(x[1])))add('Booked',[_shTxt(td.bookedAt),bk?fmtDate(bk):''].filter(Boolean).join(' · '));
+  if(!del)add('Going to',_shTxt(td.destination));
+  add('Delivered on',on?fmtDate(on):'');
+  if(!on)add('Last scan',l.full);
+  add('Last checked',up?up.text:'Not yet');
+  const b=(t,fn)=>'<button type="button" class="btn btn-o btn-sm" data-no="'+esc(no)+'" onclick="vcDashAct(this,\''+fn+'\')">'+t+'</button>';
+  return'<div class="vjr">'+(s.length?'<div class="t" style="padding-bottom:6px;">'+(odd?'Scans so far':'Before this')+'</div><div>'+s.map((x,i)=>'<div class="tl'+(i===s.length-1?' last':'')+'"><b>'+esc(x[1])+'</b><div class="t">'+[x[2],(_vcIpIst(x[0])||{}).text].filter(Boolean).map(esc).join(' · ')+'</div></div>').join('')+'</div>'
+    :'<div class="t" style="padding-bottom:8px;">No earlier scans saved.</div>')+'<div class="f">'+f.join('')+'</div><div class="bt">'+b('Copy no.','copy')+b(esc(ci.name),'site')+b('Send','send')+'</div></div>';
+}
+function vcDashRow(inv){
+  const its=expandItems(inv.itemsArr||[]),ds=its.filter(x=>x.dsSupId).length;
+  const badge=!ds?'':ds===its.length
+    ?'<span style="font-size:10px;font-weight:700;color:#fff;background:#e67e22;padding:1px 6px;border-radius:6px;margin-left:4px;">📦 DS</span>'
+    :'<span style="font-size:10px;font-weight:700;color:#e67e22;background:#fff3e0;border:1px solid #e67e22;padding:1px 6px;border-radius:6px;margin-left:4px;">📦 Partial DS</span>';
+  return'<div class="list-row dpo" data-id="'+esc(String(inv.id))+'" onclick="vcDashRowTap(event,this)"><div><div class="list-main">'+esc(inv.custName)+badge+'</div><div class="list-sub">'+esc(inv.invNo||'—')+' · '+esc(fmtDate(inv.invDate))+'</div></div>'
+    +'<div class="list-right"><div class="list-amt">₹'+parseFloat(inv.grandTotal||0).toLocaleString('en-IN')+'</div></div>'+vcDashLines(inv)+'</div>';
+}
+function vcDashRowTap(e,el){if(!e.target.closest('.vsh,.vjr,.vsh-add'))openInvoiceFromDash(el.dataset.id);}
+function vcDashRedraw(id){
+  const el=[...document.querySelectorAll('#dash-orders .dpo')].find(x=>x.dataset.id===id),inv=_dashInv(id);
+  if(el&&inv)el.outerHTML=vcDashRow(inv);
+}
+const _dashId=el=>el.closest('.dpo').dataset.id;
+function _dashFocus(id,n){[...document.querySelectorAll('#dash-orders .dpo')].find(x=>x.dataset.id===id)?.querySelectorAll('.vsh')[n]?.focus({preventScroll:true});}
+function vcDashTap(el,n){
+  const id=_dashId(el),inv=_dashInv(id);if(!inv)return;
+  const k=id+'|'+_shNos(inv)[n];if(!_dashOpen.delete(k))_dashOpen.add(k);
+  vcDashRedraw(id);_dashFocus(id,n);
+}
+function vcDashAct(el,act){const inv=_dashInv(_dashId(el));if(inv)_shDo(inv,el.dataset.no,act);}
+function vcDashAdd(el){
+  const id=_dashId(el),old=_shAdd,same=!!old&&!!old.dash&&old.id===id;
+  _shAdd=same?null:{id,val:'',msg:'',ok:'',dash:true};
+  if(old&&!old.dash)vcShRedraw(old.id);else if(old&&!same)vcDashRedraw(old.id);
+  vcDashRedraw(id);
+  if(_shAdd)document.getElementById('vsh-no')?.focus();else _dashFocus(id,0);
+}
 function renderDashboard(){
   const invoices=(typeof vcViewInvs==='function')?vcViewInvs():_vcAllInvs(); // v14.67.0: GST era only when that view is on
   try{renderAwaitCard();}catch(e){console.warn('await card',e);} // v14.65.0
@@ -10932,30 +11016,10 @@ function renderDashboard(){
   _grpAwaitingUpdate.sort(_oldestFirst);
   _grpOverdue.sort(_oldestFirst);
   _grpInTransit.sort(_oldestFirst);
-  const _pendingAll=[
-    ..._grpNoTracking.map(inv=>({inv,grp:'notracking'})),
-    ..._grpAwaitingUpdate.map(inv=>({inv,grp:'awaiting'})),
-    ..._grpOverdue.map(inv=>({inv,grp:'overdue'})),
-    ..._grpInTransit.map(inv=>({inv,grp:'intransit'}))
-  ];
-  if(dord)dord.innerHTML=_pendingAll.length?_pendingAll.map(({inv,grp})=>{
-    const{dashStatus}=_dashGetStatus(inv);
-    const dBadgeClass=grp==='overdue'?'b-red':grp==='notracking'?'b-yellow':grp==='awaiting'?'b-yellow':'b-blue';
-    const dBadgeIcon=grp==='overdue'?'⚠️ ':grp==='notracking'?'📭 ':grp==='awaiting'?'⏳ ':'🚚 ';
-    const _dashItems=expandItems(inv.itemsArr||[]);
-    const _dashDSCount=_dashItems.filter(x=>x.dsSupId).length;
-    const _dashDSBadge=_dashDSCount===0?'':_dashDSCount===_dashItems.length
-      ?'<span style="font-size:10px;font-weight:700;color:#fff;background:#e67e22;padding:1px 6px;border-radius:6px;margin-left:4px;">📦 DS</span>'
-      :'<span style="font-size:10px;font-weight:700;color:#e67e22;background:#fff3e0;border:1px solid #e67e22;padding:1px 6px;border-radius:6px;margin-left:4px;">📦 Partial DS</span>';
-    return`<div class="list-row" style="cursor:pointer;" data-id="${esc(String(inv.id))}" onclick="openInvoiceFromDash(this.dataset.id)">
-      <div><div class="list-main">${esc(inv.custName)}${_dashDSBadge}</div>
-      <div class="list-sub">${esc(inv.invNo||'—')} · ${esc(fmtDate(inv.invDate))}</div></div>
-      <div class="list-right">
-        <div class="list-amt">₹${parseFloat(inv.grandTotal||0).toLocaleString('en-IN')}</div>
-        <span class="badge ${dBadgeClass}">${dBadgeIcon}${esc(dashStatus)}</span>
-      </div>
-    </div>`;
-  }).join(''):'<div style="color:#aaa;font-size:13px;text-align:center;padding:16px;">All orders delivered ✅</div>';
+  const _pendingAll=[..._grpNoTracking,..._grpAwaitingUpdate,..._grpOverdue,..._grpInTransit];
+  const _ae=document.activeElement,_typing=_ae&&_ae.id==='vsh-no'&&dord&&dord.contains(_ae)?[_ae.selectionStart,_ae.selectionEnd]:null; // a sync must not stop the typing
+  if(dord)dord.innerHTML=_pendingAll.length?_pendingAll.map(vcDashRow).join(''):'<div style="color:#aaa;font-size:13px;text-align:center;padding:16px;">All orders delivered ✅</div>';
+  if(_typing){const n=document.getElementById('vsh-no');if(n){n.focus({preventScroll:true});try{n.setSelectionRange(_typing[0],_typing[1]);}catch(e){}}}
   const agingAll=inventory.filter(p=>(parseInt(p.qty)||0)>0).sort((a,b)=>getAgeDays(b.dateAdded)-getAgeDays(a.dateAdded));
   const dag=document.getElementById('dash-aging');
   if(dag)dag.innerHTML=agingAll.length?agingAll.slice(0,8).map(p=>{
