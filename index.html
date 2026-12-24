@@ -3,10 +3,14 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.32.0
+APP: Vismaad Creations v15.33.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 23-Dec-2026 - v15.32.0: EVERY SYNCED DATE IS PUT RIGHT (vcIsoDates). Nothing to set up. Code.gs unchanged. The sheet hands dates back as long text ("Sat Dec 12 2026 ...").
+LAST_CHANGE: 24-Dec-2026 - v15.33.0: DROPSHIP REPORT: SELECT ALL AND MARK PAID. Nothing to set up. Code.gs unchanged.
+(CC1) After "Bulk mark suits paid": Select all (#ds-all) ticks every unpaid suit in the list on screen, following the filters. Suits marked Paid or Upfront keep their mark and date; suits with no cost price cannot be ticked.
+(CC2) "Mark n suits paid" or "Mark suits + shipping paid", each with its amount, a Paid on date, and one question before saving (_dsPayPlan, bulkDSMarkPaid). Shipping with no amount yet stays unpaid.
+TESTS: test_ds_payall_v833.js.
+PREV_CHANGE: 23-Dec-2026 - v15.32.0: EVERY SYNCED DATE IS PUT RIGHT (vcIsoDates). Nothing to set up. Code.gs unchanged. The sheet hands dates back as long text ("Sat Dec 12 2026 ...").
 (CB1) Supplier bills, due dates, payments, credits and returns: right order, OVERDUE shows, and the edit form shows the saved dates.
 (CB2) Follow-up messages: a follow-up sent before the customer's last order no longer counts as sent after it. The "already shown today" mark of the follow-up popup is read right across devices.
 (CB3) Dropship date, marked-delivered date and a credit note's bill date are put right as they arrive.
@@ -17820,7 +17824,7 @@ function setSupTab(supId, tab) {
 // DROPSHIP (DS) REPORT
 // ═══════════════════════════════════════════
 
-let _dsDateFrom='',_dsDateTo='',_dsSupFilter='all',_dsSelectMode=false,_dsSelected=new Set();
+let _dsDateFrom='',_dsDateTo='',_dsSupFilter='all',_dsSelectMode=false,_dsSelected=new Set(),_dsPayDate='';
 let _dsMissOnly=false; // v15.18.0: Missing details list
 let _dsTab='art',_dsdShow='due',_dsdSel=new Set(),_dsdDate=''; // v15.1.0: Shipping dues list
 
@@ -18208,7 +18212,7 @@ function renderDSReport(){
     const shortfall=c!==null?Math.max(0,c-r.shipCollected):0;
     const miss=r.missCost||r.missShip;
     return `<tr ${miss?`data-ds-miss="${esc(key)}" onclick="if(!event.target.closest('button,input'))_dsFill('${jid}','${r.missCost?'cost':'ship'}',${r.idx})" `:''}style="border-bottom:1px solid #f0e8da;${miss?'cursor:pointer;background:'+_DS_MISS_BG+';':isSelected?'background:#fff8ee;':''}">
-      ${_dsSelectMode?`<td style="padding:8px 6px;"><input type="checkbox" ${isSelected?'checked':''} onchange="toggleDSSelect('${_jsq(key)}',this.checked)" style="accent-color:#e67e22;width:16px;height:16px;"/></td>`:''}
+      ${_dsSelectMode?`<td style="padding:8px 6px;"><input type="checkbox" data-ds-tick="${esc(key)}" aria-label="Select ${esc(r.inv.invNo||r.inv.id)}" ${_dsSuitOpen(r)||_dsShipOpen(r)?'':'disabled'} ${isSelected?'checked':''} onchange="toggleDSSelect('${_jsq(key)}',this.checked)" style="accent-color:#e67e22;width:16px;height:16px;"/></td>`:''}
       ${td(esc(r.inv.invNo||r.inv.id)+(miss?'<div style="color:#92400e;font-size:11px;">Add '+(r.missCost&&r.missShip?'cost, shipping':r.missCost?'cost':'shipping')+' ›</div>':''),'font-weight:600;color:var(--brown);white-space:nowrap;')}
       ${td(esc(fmtDate(r.dsDate)),'white-space:nowrap;')}
       ${td(esc(r.inv.custName||'—'))}
@@ -18232,7 +18236,7 @@ function renderDSReport(){
     const suit=r.refund==='due'?badge('#dbeafe','#1d4ed8','Refund due from supplier'):r.refund==='got'?badge('#d1fae5','#065f46','✓ Refund received '+esc(fmtDate(r.refundDate))):r.released?badge('#f3f4f6','#4b5563','Nothing due'):suitBadge(r)+suitBtn(r,key,jid);
     const line=(t,a,h)=>`<div style="display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:6px;"><span style="color:#666;min-width:58px;">${t}</span>${a?'<strong>'+a+'</strong>':''}<span>${h}</span></div>`;
     return `<div data-ds-void="${k}" ${miss?`data-ds-miss="${k}" `:''}style="border-top:1px solid #f0e8da;padding:10px 8px;font-size:13px;overflow-wrap:anywhere;${miss?'background:'+_DS_MISS_BG+';':''}">
-      <div style="display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;">${_dsSelectMode&&!r.released?`<input type="checkbox" aria-label="Select ${esc(r.inv.invNo||r.inv.id)}" ${_dsSelected.has(key)?'checked':''} onchange="toggleDSSelect('${_jsq(key)}',this.checked)" style="accent-color:#e67e22;width:22px;height:22px;margin:0;"/>`:''}<strong>${esc(r.inv.invNo||r.inv.id)}</strong><span style="color:#666;">${esc(fmtDate(r.dsDate))}</span>${badge('#fee2e2','#991b1b',r.unsent?'Cancelled before posting':esc(r.status))}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;">${_dsSelectMode&&!r.released?`<input type="checkbox" data-ds-tick="${k}" ${_dsSuitOpen(r)||_dsShipOpen(r)?'':'disabled'} aria-label="Select ${esc(r.inv.invNo||r.inv.id)}" ${_dsSelected.has(key)?'checked':''} onchange="toggleDSSelect('${_jsq(key)}',this.checked)" style="accent-color:#e67e22;width:22px;height:22px;margin:0;"/>`:''}<strong>${esc(r.inv.invNo||r.inv.id)}</strong><span style="color:#666;">${esc(fmtDate(r.dsDate))}</span>${badge('#fee2e2','#991b1b',r.unsent?'Cancelled before posting':esc(r.status))}</div>
       <div>${esc(r.inv.custName||'—')} · ${r.prodNo?'#'+esc(r.prodNo)+' ':''}${esc(r.desc)}${r.qty>1?' × '+r.qty:''}</div>
       <div style="color:#666;font-size:12px;">🏭 ${esc(r.dsSupName||r.dsSupId)}</div>
       ${line('Suit',r.hasCost&&(!r.released||r.refund)?f(r.suitCost):'',suit)}
@@ -18262,10 +18266,9 @@ function renderDSReport(){
         <button onclick="_dsDateFrom='';_dsDateTo='';_dsSupFilter='all';_dsFilter()" class="btn btn-o btn-sm" style="white-space:nowrap;">Clear</button>
       </div>
       ${_dsTab==='art'?`<div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;">
-        <button onclick="toggleDSSelectMode()" class="btn btn-o btn-sm" style="margin-left:auto;">${_dsSelectMode?'✕ Cancel':'☑ Bulk mark suits paid'}</button>
-        ${_dsSelectMode&&_dsSelected.size>0?`<button onclick="bulkDSMarkPaid()" class="btn btn-p btn-sm">✓ Mark ${_dsSelected.size} suit${_dsSelected.size===1?'':'s'} paid</button>`:''}
+        <button id="ds-bulk" onclick="toggleDSSelectMode()" class="btn btn-o btn-sm" style="margin-left:auto;">${_dsSelectMode?'✕ Cancel':'☑ Bulk mark suits paid'}</button>
         <button onclick="exportDSExcel()" class="btn btn-o btn-sm">⬇️ Export Excel</button>
-      </div>`:''}
+      </div>${_dsSelectMode?_dsPayBar():''}`:''}
     </div>
 
     ${_dsNoHtml()}
@@ -18321,27 +18324,53 @@ function toggleDSSelect(key,checked){
 }
 
 function toggleDSSelectMode(){
-  _dsSelectMode=!_dsSelectMode;
+  _dsSelectMode=!_dsSelectMode;_dsPayDate='';
   _dsSelected.clear();
   renderDSReport();
 }
 
-function bulkDSMarkPaid(){
-  if(!_dsSelected.size)return;
-  const changed=new Set();
-  _dsSelected.forEach(key=>{
-    const cut=key.lastIndexOf('_'),invId=key.slice(0,cut),idx=parseInt(key.slice(cut+1));
-    const inv=invoices.find(i=>String(i.id)===String(invId));if(!inv)return;
-    const arr=expandItems(inv.itemsArr);
-    if(!arr[idx])return;
-    arr[idx].dsPaid=true;arr[idx].dsPaidDate=today();arr[idx].dsUpfront=false;
-    inv.itemsArr=arr;changed.add(inv);
+// v15.33.0: which suits a bulk mark can touch. Paid, Upfront and taken-back suits keep their marks; no cost price = nothing to pay yet.
+const _dsSuitOpen=r=>r.hasCost&&!r.released&&!r.dsPaid&&!r.dsUpfront;
+const _dsShipOpen=r=>r.hasCost&&!r.released&&r.shipOwed!==null&&!r.shipPaid;
+function _dsListed(){return _dsRows().filter(r=>!_dsMissOnly||r.missCost||r.missShip);}
+function _dsPayAll(){
+  const can=_dsListed().filter(_dsSuitOpen).map(r=>r.inv.id+'_'+r.idx),every=can.every(k=>_dsSelected.has(k));
+  _dsSelected=new Set(every?[]:can);renderDSReport();
+}
+// What the ticked suits come to, read afresh each time as a sync may have changed them
+function _dsPayPlan(){
+  const l=_dsListed().filter(r=>_dsSelected.has(r.inv.id+'_'+r.idx)),suits=l.filter(_dsSuitOpen),ships=l.filter(_dsShipOpen),n=a=>a.reduce((s,r)=>s+r.qty,0);
+  return{suits,ships,nSuits:n(suits),nShips:n(ships),suitAmt:suits.reduce((s,r)=>s+r.suitCost,0),shipAmt:ships.reduce((s,r)=>s+r.shipOwed,0),noShip:n(suits.filter(r=>r.missShip&&!r.shipPaid))};
+}
+function _dsPayOn(){return /^\d{4}-\d{2}-\d{2}$/.test(_dsPayDate)?_dsPayDate:today();}
+function _dsPayBar(){
+  const f=_dsMoney,l=_dsListed(),x=_dsPayPlan(),can=l.filter(_dsSuitOpen),every=can.length&&can.every(r=>_dsSelected.has(r.inv.id+'_'+r.idx));
+  const noCost=l.filter(r=>!r.hasCost&&!r.released&&!r.dsPaid&&!r.dsUpfront).reduce((s,r)=>s+r.qty,0),w=n=>n+' suit'+(n===1?'':'s');
+  return `<div id="ds-pay-bar" style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;align-items:flex-end;">
+    <button type="button" id="ds-all" onclick="_dsPayAll()" ${can.length?'':'disabled'} class="btn btn-o btn-sm">${every?'☐ Clear all':'☑ Select all'}</button>
+    <div class="fg" style="margin:0;"><label for="ds-paid-on" style="font-size:11px;">Paid on</label>
+      <input type="date" id="ds-paid-on" value="${_dsPayOn()}" onchange="_dsPayDate=this.value" style="padding:8px 10px;border-radius:8px;border:1.5px solid var(--border);font-size:13px;"/></div>
+    ${x.nSuits?`<button type="button" id="ds-mark-suits" onclick="bulkDSMarkPaid()" class="btn btn-p btn-sm">✓ Mark ${w(x.nSuits)} paid · ${f(x.suitAmt)}</button>`:''}
+    ${x.nShips?`<button type="button" id="ds-mark-both" onclick="bulkDSMarkPaid(true)" class="btn btn-p btn-sm">✓ Mark ${x.nSuits?'suits + shipping':'shipping'} paid · ${f(x.suitAmt+x.shipAmt)}</button>`:''}
+    ${can.length?'':'<div style="font-size:12px;color:#666;">No unpaid suits in this list</div>'}
+    ${noCost?`<div style="flex-basis:100%;font-size:12px;color:#92400e;">${w(noCost)} with no cost price cannot be ticked until the cost is added</div>`:''}
+  </div>`;
+}
+function bulkDSMarkPaid(withShip){
+  const x=_dsPayPlan(),amt=_dsMoney(x.suitAmt+(withShip?x.shipAmt:0)),w=n=>n+' suit'+(n===1?'':'s');
+  if(!x.suits.length&&!(withShip&&x.ships.length))return;
+  const what=x.nSuits?w(x.nSuits)+(withShip?' and their shipping':''):'shipping of '+w(x.nShips);
+  showConfirmModal('Mark as paid','Mark '+what+' paid, '+amt+'?<div style="margin-top:6px;color:#666;">Paid on '+esc(fmtDate(_dsPayOn()))+'</div>'
+    +(withShip&&x.noShip?'<div style="margin-top:6px;color:#92400e;">'+w(x.noShip)+(x.noShip===1?' has':' have')+' no shipping amount yet, so that shipping stays unpaid.</div>':''),()=>{
+    const y=_dsPayPlan(),day=_dsPayOn(),changed=new Set();
+    const pick=r=>{const arr=expandItems(r.inv.itemsArr);return arr[r.idx]?arr:null;};
+    y.suits.forEach(r=>{const arr=pick(r);if(!arr)return;arr[r.idx].dsPaid=true;arr[r.idx].dsPaidDate=day;r.inv.itemsArr=arr;changed.add(r.inv);});
+    if(withShip)y.ships.forEach(r=>{if(_dsSetShip(r.inv,[r.idx],true,day))changed.add(r.inv);});
+    _dsSaveInvs([...changed]);
+    _dsSelected.clear();_dsSelectMode=false;_dsPayDate='';
+    toast('✓ Marked paid · '+_dsMoney(y.suitAmt+(withShip?y.shipAmt:0)));
+    renderDSReport();
   });
-  _dsSaveInvs([...changed]);
-  const n=_dsSelected.size;
-  _dsSelected.clear();_dsSelectMode=false;
-  toast('✓ Marked '+n+' suit(s) as paid');
-  renderDSReport();
 }
 
 function exportDSTracking(nos,label){

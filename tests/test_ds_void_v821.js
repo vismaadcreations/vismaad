@@ -70,7 +70,7 @@ run('Paid suit taken back: refund due, then Refund received clears it, undo brin
 run('Paying from the list: suit and shipping buttons and bulk mark work; released suits cannot be ticked',async p=>{
   await p.click('[data-ds-suit="E_0"]');assert.equal((await item(p,'E')).dsPaid,true);await p.click('[data-ds-ship="E_0"]');assert.equal((await item(p,'E')).dsShipPaid,true);
   await p.evaluate(()=>toggleDSSelectMode());assert.equal(await row(p,'B_0').locator('input[type=checkbox]').count(),0);
-  await row(p,'C_0').locator('input[type=checkbox]').check();await p.evaluate(()=>bulkDSMarkPaid());assert.equal((await item(p,'C')).dsPaid,true);
+  await row(p,'C_0').locator('input[type=checkbox]').check();await p.evaluate(()=>bulkDSMarkPaid());await p.click('#confirm-modal-ok');assert.equal((await item(p,'C')).dsPaid,true);
 });
 run('Status change: back to Active counts again; cancelling afresh starts with no old marks',async p=>{
   await row(p,'E_0').locator('[data-ds-back]').click();

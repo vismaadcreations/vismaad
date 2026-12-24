@@ -95,7 +95,7 @@ run('Tapping anywhere on an amber row opens the bill; its other buttons and plai
   await c('C_0').click();assert.equal(await foc(),'edit-ship-cost');await p.evaluate(()=>closeEditModal());
   await p.click('[data-ds-suit="C_0"]');assert.equal(await open(),false);
   await p.locator('.ds-scroll tbody tr').first().locator('td').first().click();assert.equal(await open(),false);
-  await p.evaluate(()=>toggleDSSelectMode());await p.locator('tr[data-ds-miss="C_0"] input').check();assert.equal(await open(),false);
+  await p.evaluate(()=>{const x=invoices.find(i=>i.id==='C'),a=expandItems(x.itemsArr);a[0].dsPaid=a[0].dsUpfront=false;x.itemsArr=a;toggleDSSelectMode();});await p.locator('tr[data-ds-miss="C_0"] input').check();assert.equal(await open(),false);
 });
 run('Cancel changes nothing; a deleted bill gives a message; Sales Edit still works',async p=>{
   await p.click('[data-ds-fill="cost|B_0"]');await p.keyboard.type('9');await p.locator('#edit-modal .btn-o',{hasText:'Cancel'}).click();
