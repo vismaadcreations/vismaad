@@ -3,10 +3,15 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.37.0
+APP: Vismaad Creations v15.38.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 24-Dec-2026 - v15.37.0: "SAY THE BILL" REMOVED, at the owner's request (not helpful). Nothing to set up. Code.gs unchanged.
+LAST_CHANGE: 27-Dec-2026 - v15.38.0: BILL: HSN PICKED FROM THE FABRIC NAME. Nothing to set up. Code.gs unchanged. Saved bills are not changed; GST stays 5%.
+(CH1) A suit not in Inventory (mostly dropship) gets its HSN as the fabric is typed in Description (vcLineHsn, _hsnAuto). An HSN typed by hand is kept (_hsnHand, never saved on the bill); an Inventory suit keeps the product's HSN. No fabric in the name: 540754 and a "check" note under the box. Bulk bill import does the same.
+(CH2) Fabric matching (guessHsnFromName, used by Inventory, bill photos and stock count too): whole words only ("magnet" is not net), follows the suit and not the dupatta or bottom (_hsnMainPart), art silk 540831, poly cotton 551512, cotton satin 520852, common misspellings (jorjet, shiffon, coton).
+(CH3) BUG FIX. A product number cleared, or changed to one not in Inventory, left that product's HSN on the line.
+TESTS: test_bill_hsn_v838.js.
+PREV_CHANGE: 24-Dec-2026 - v15.37.0: "SAY THE BILL" REMOVED, at the owner's request (not helpful). Nothing to set up. Code.gs unchanged.
 (CG1) The "Say the bill" box on the Walk-in bill page (v15.15.0, BK1 and BK2) and all its code are gone, the microphone button included. Nothing else on the bill page changed; no saved data was involved.
 TESTS: test_no_voice_v837.js (test_voice_bill_v815.js removed with the feature).
 PREV_CHANGE: 24-Dec-2026 - v15.36.0: HOME, PENDING ORDERS: WHERE EACH PARCEL IS. Nothing to set up. Code.gs unchanged. The owner approved it from before-and-after pictures.
@@ -6887,7 +6892,7 @@ function _vcRowCls(it){
   return c;
 }
 function vcRowFlags(){
-  (Array.isArray(items)?items:[]).forEach(it=>{const r=document.getElementById('irow-'+it.id);if(r)r.classList.toggle('vc-hand',_vcIsHand(it));});
+  (Array.isArray(items)?items:[]).forEach(it=>{const r=document.getElementById('irow-'+it.id);if(r)r.classList.toggle('vc-hand',_vcIsHand(it));const n=document.getElementById('ihsnn-'+it.id);if(n)n.textContent=_hsnNote(it);});
   const w=document.getElementById('vc-cpn-walk'),f=document.getElementById('vc-cpn-form');
   if(w)w.style.display=(_vcWalk&&f&&w.contains(f)&&f.innerHTML.trim())?'block':'none';
 }
@@ -6967,7 +6972,8 @@ function renderItems(){
       </div>
       <div class="row2 vc-r1">
         <div class="fg vc-hd" style="margin-bottom:0;"><label>HSN</label>
-          <input id="ihsn-${it.id}" value="${esc(it.hsn)}" oninput="updateItem(${it.id},'hsn',this.value)" style="padding:11px 12px;"/>
+          <input id="ihsn-${it.id}" value="${esc(it.hsn)}" oninput="updateItem(${it.id},'hsn',this.value)" onchange="vcHsnLeft(${it.id})" style="padding:11px 12px;"/>
+          <div id="ihsnn-${it.id}" style="font-size:12px;color:#8a5a00;margin-top:3px;"></div>
         </div>
         <div class="fg" style="margin-bottom:0;"><label>Unit Price (₹ incl.GST)</label>
           <input type="number" id="iprice-${it.id}" value="${esc(String(parseFloat(it.unitPrice)||''))}" placeholder="0"
@@ -7041,6 +7047,24 @@ function updateItemDS(id,field,val,optText){
   }
 }
 
+// v15.38.0: HSN of a bill line that is not an Inventory product: typed by hand, else from the fabric name.
+function vcLineHsn(desc){return guessHsnFromName(desc)||DEFAULT_HSN;}
+function _hsnAuto(it){
+  if(_prodByNo(it.prodNo))return; // an Inventory suit keeps the product's HSN
+  it.hsn=it._hsnHand||vcLineHsn(it.desc);
+  const h=document.getElementById('ihsn-'+it.id);if(h&&h.value!==it.hsn)h.value=it.hsn;
+}
+function vcHsnLeft(id){ // box left empty: filled again
+  const it=items.find(i=>i.id===id);if(!it||String(it.hsn||'').trim())return;
+  const p=_prodByNo(it.prodNo);
+  if(p){it.hsn=p.hsn||vcLineHsn(p.name);const h=document.getElementById('ihsn-'+id);if(h)h.value=it.hsn;}else _hsnAuto(it);
+  vcRowFlags();
+}
+function _hsnNote(it){
+  const typed=String(it.desc||'').trim();
+  if(it._hsnHand||_prodByNo(it.prodNo)||guessHsnFromName(typed)||(!_vcIsHand(it)&&(!typed||typed==='Unstitched Suit')))return '';
+  return 'No fabric in the description. Please check the HSN.';
+}
 function updateItem(id,f,v){
   const it=items.find(i=>i.id===id);if(!it)return;
   if(f==='qty'||f==='unitPrice'||f==='costPrice'){it[f]=parseFloat(v)||0;if(f==='unitPrice')it._autoPrice=null;if(f==='costPrice')it._autoCost=null;} // v14.66.1: typed by hand
@@ -7049,6 +7073,8 @@ function updateItem(id,f,v){
   else if(f==='discVal'){it[f]=(v===''||v==null)?'':Math.max(0,_discNum(v));_clearAfter(it);}
   else if(f==='afterPrice')it[f]=(v===''||v==null)?'':Math.max(0,_discNum(v)); // v14.65.0
   else it[f]=v;
+  if(f==='hsn'&&!_prodByNo(it.prodNo))it._hsnHand=String(v).trim(); // v15.38.0: typed by hand, never replaced
+  if(f==='desc')_hsnAuto(it);
   if(f==='afterPrice'||((f==='qty'||f==='unitPrice')&&it.afterPrice!==''&&it.afterPrice!=null))_applyAfterPrice(it); // v14.65.0
   if(f==='qty')_oosSchedule(it.id); // v14.65.0
   const tot=document.getElementById('itot-'+id);
@@ -7131,18 +7157,18 @@ function _lpUndoAuto(it,rowId){
   it.variantId=null;it.variantLabel=null;
   const tot=document.getElementById('itot-'+rowId);if(tot)tot.textContent=_itemNetTxt(it);
 }
-function _invCleanItem(it){const o=Object.assign({},it);delete o._autoPrice;delete o._autoDesc;delete o._autoCost;delete o._nsOpen;delete o._discOpen;return o;} // v14.69.0: form-only flags never saved
+function _invCleanItem(it){const o=Object.assign({},it);delete o._autoPrice;delete o._autoDesc;delete o._autoCost;delete o._nsOpen;delete o._discOpen;delete o._hsnHand;return o;} // v14.69.0: form-only flags never saved
 function lookupProduct(rowId,val,quiet,keepPrice){
   const num=parseInt(val);const it=items.find(i=>i.id===rowId);if(!it)return;
   if(!num){
     _lpUndoAuto(it,rowId);
     it.desc='Unstitched Suit';it.prodNo='';it.variantId=null;it.variantLabel=null;it._autoDesc=null;
-    const d=document.getElementById('idesc-'+rowId);if(d)d.value='Unstitched Suit';
+    const d=document.getElementById('idesc-'+rowId);if(d)d.value='Unstitched Suit';_hsnAuto(it);
     renderVariantDropdown(rowId, null);recalc(); return;}
   const prod=inventory.find(p=>parseInt(p.prodNo)===num);
-  if(!prod){_lpUndoAuto(it,rowId);renderVariantDropdown(rowId,null);recalc();return;}
+  if(!prod){_lpUndoAuto(it,rowId);_hsnAuto(it);renderVariantDropdown(rowId,null);recalc();return;}
   it.desc=vcBillDesc(prod.name);it._autoDesc=it.desc;it.prodNo=num;it.variantId=null;it.variantLabel=null; // v14.89.0: "Stock count 97" goes on the bill as Unstitched Suit
-  if(prod.hsn){it.hsn=prod.hsn;const hf=document.getElementById('ihsn-'+rowId);if(hf)hf.value=prod.hsn;}
+  it.hsn=prod.hsn||vcLineHsn(String(prod.name||'')+' '+String(prod.fabric||''));{const hf=document.getElementById('ihsn-'+rowId);if(hf)hf.value=it.hsn;}
   if(!keepPrice&&_lpPriceIsAuto(it))_lpSetPrice(it,rowId,parseFloat(prod.sellPrice)||0);
   if(prod.cost){it.costPrice=prod.cost;it._autoCost=prod.cost;const cr=document.getElementById('icost-'+rowId);if(cr){cr.value=prod.cost;cr.style.background='#f0faf4';}}
   else if(it._autoCost!=null&&Number(it.costPrice)===Number(it._autoCost)){it.costPrice=0;it._autoCost=null;const cr=document.getElementById('icost-'+rowId);if(cr){cr.value='';cr.style.background='';}}
@@ -7335,31 +7361,58 @@ function hsnOptionsHTML(sel){
   }
   return html;
 }
-// Keyword → HSN. Ordered by SPECIFICITY: more specific fibres first so
-// "cotton silk" resolves to silk-blend intent last-wins is avoided; we take the
-// FIRST match walking this ordered list, so put the discriminating fibres on top.
+// Keyword → HSN, first match wins, so the more telling fibres and the mixed names stand on top.
 // Detection is only a SUGGESTION — it never overwrites a code the user set by hand.
+// v15.38.0: whole words only, except _HSN_GLUE words, which are also found joined to others ("cottonsuit").
 const FABRIC_HSN_RULES=[
+  {code:'540831',kw:['art silk','artsilk','artificial silk']},
+  {code:'551512',kw:['poly cotton','polycotton','cotton poly']},
+  {code:'520852',kw:['cotton satin','satin cotton','cotton sateen']},
   {code:'580110',kw:['velvet','corduroy','chenille','pile']},
   {code:'511211',kw:['pashmina','wool','woollen','woolen','cashmere','tweed']},
   {code:'530919',kw:['linen']},
   {code:'500720',kw:['silk','banarasi','banarsi','tussar','tussah','dola silk','pure silk','raw silk','kanjivaram','kanchipuram','patola','mulberry']},
-  {code:'540831',kw:['viscose georgette','art silk','artificial silk','rayon','viscose filament','modal']},
-  {code:'540754',kw:['georgette','chiffon','organza','net','synthetic','crepe','crape','santoon','chinon','tissue','shimmer','satin','tabby','faux georgette','poly georgette','nylon']},
-  {code:'551211',kw:['polyester','poly ','100% poly','synthetic staple']},
-  {code:'551512',kw:['viscose','spun','poly cotton','poly-cotton','polycotton','blended','muslin','rayon staple','slub']},
+  {code:'540831',kw:['viscose georgette','rayon','viscose filament','modal']},
+  {code:'540754',kw:['georgette','chiffon','organza','net','netted','synthetic','crepe','crape','santoon','chinon','tissue','shimmer','satin','tabby','faux georgette','poly georgette','nylon']},
+  {code:'551211',kw:['polyester','poly','synthetic staple']},
+  {code:'551512',kw:['viscose','spun','blended','muslin','rayon staple','slub']},
   {code:'600632',kw:['knit','knitted','jersey','lycra','hosiery']},
   {code:'520952',kw:['heavy cotton','cotton canvas','cambric heavy','cotton dobby']},
   {code:'520852',kw:['cotton','cambric','lawn','poplin','voile','mulmul','handloom cotton','pure cotton','khadi']}
 ];
+const _HSN_GLUE=/^(cotton|silk|georgette|chiffon|organza|velvet|viscose|polyester|pashmina)$/;
+const _HSN_RE=FABRIC_HSN_RULES.map(r=>({code:r.code,re:new RegExp(r.kw.map(k=>_HSN_GLUE.test(k)?k:'\\b'+k+'s?\\b').join('|'))}));
+const _HSN_SPELL=[[/\b(jorjet+e?|jorjat|gorget+e?|georgete|georget{1,2}|georjet+e?)\b/g,'georgette'],[/\b(shif+on|chifon|chif+an|shif+an)\b/g,'chiffon'],
+  [/\b(coton|cottan|cotan|cottn|kotton|koton)\b/g,'cotton'],[/\b(lilen|linnen|linan)\b/g,'linen'],[/\b(velvat|valvet|velvit)\b/g,'velvet'],
+  [/\b(organja|organsa|orgenza|orgenja)\b/g,'organza'],[/\b(rayan|reyon)\b/g,'rayon'],[/\b(pashmeena)\b/g,'pashmina'],[/\b(mal ?mal|mul mul)\b/g,'mulmul']];
+const _HSN_EXTRA=/\b(dup+at+ah?s?|chun+is?|stoles?|bottoms?|linings?|inners?)\b/; // sold with the suit, not the suit itself
+const _HSN_SUIT=/\b(suits?|shirts?|tops?|kame+z|kurtas?|kurtis?)\b/g;
+function _hsnFind(t){for(const r of _HSN_RE)if(r.re.test(t))return r.code;return '';}
+// The code of the suit's own fabric. '' when the only fabric named is that of the dupatta or bottom.
+function _hsnMainPart(t){
+  let main='',after='';
+  t.split(/ with | and | - |[+&\/,;|()]/).forEach(seg=>{
+    const m=_HSN_EXTRA.exec(seg);if(!m){main+=' '+seg;return;}
+    let b=seg.slice(0,m.index),end=0,x;_HSN_SUIT.lastIndex=0;
+    while((x=_HSN_SUIT.exec(b)))end=x.index+x[0].length;
+    if(end)b=b.slice(0,end); // "cotton suit chiffon dupatta"
+    else{const w=b.trim().split(/\s+/);let i=w.length;while(i>0&&!_hsnFind(w[i-1]))i--;b=w.slice(0,Math.max(0,i-1)).join(' ');} // "cotton chiffon dupatta"
+    main+=' '+b;after+=' '+seg.slice(m.index+m[0].length);
+  });
+  return{main,after};
+}
 // Guess an HSN from a free-text product name. Returns '' if nothing matches.
 function guessHsnFromName(name){
-  const t=(name||'').toLowerCase();
-  if(!t)return '';
-  for(const rule of FABRIC_HSN_RULES){
-    for(const k of rule.kw){ if(t.indexOf(k)!==-1)return rule.code; }
-  }
-  return '';
+  if(typeof name!=='string')return '';
+  const clean=x=>x.replace(/[^a-z0-9]+/g,' ');
+  let t=name.slice(0,300).toLowerCase().replace(/(\w)-(\w)/g,'$1 $2');
+  _HSN_SPELL.forEach(([re,w])=>{t=t.replace(re,w);});
+  if(!_HSN_EXTRA.test(t))return _hsnFind(clean(t));
+  const p=_hsnMainPart(t),main=clean(p.main);
+  const g=_hsnFind(main)||(/\bdup/.test(clean(p.after))?'':_hsnFind(clean(p.after)));
+  if(g)return g;
+  _HSN_SUIT.lastIndex=0;
+  return _HSN_SUIT.test(t)?'':_hsnFind(clean(t)); // only a dupatta is sold: its own fabric
 }
 // v14.31.0 — status helpers. Cancelled/Returned must never count as revenue.
 function invStatusOf(inv){return (inv&&inv.invoiceStatus)||'Active';}
@@ -13056,7 +13109,7 @@ function handleBulkUpload(e){
           const nm=row[`suit ${n} name`]||'';
           const pr=parseFloat(row[`suit ${n} price`])||0;
           const co=parseFloat(row[`suit ${n} cost`])||0;
-          if(nm&&pr>0)its.push({id:n,prodNo:'',desc:nm,hsn:'540754',qty:1,unitPrice:pr,costPrice:co});
+          if(nm&&pr>0)its.push({id:n,prodNo:'',desc:nm,hsn:vcLineHsn(nm),qty:1,unitPrice:pr,costPrice:co});
         }
         let reason='';
         if(!rawName)reason='Missing customer name';
@@ -23300,7 +23353,8 @@ function vcSlipLoad(id){
   try{if(!_vcWalk)vcFormMode('walk');}catch(e){} // v14.69.0
   const arr=expandItems(s.itemsArr);
   if(!arr.length){toast('⚠️ This slip has no items saved');return;}
-  items=arr.map(i=>{itemId++;return{...i,id:itemId};});
+  items=arr.map(i=>{itemId++;return{...i,id:itemId,
+    _hsnHand:!_prodByNo(i.prodNo)&&i.hsn!==DEFAULT_HSN&&i.hsn!==vcLineHsn(i.desc)?String(i.hsn):''};}); // v15.38.0: an HSN typed by hand stays
   renderItems();
   const set=(k,v)=>{const e=document.getElementById(k);if(e)e.value=v;};
   set('shipping',s.shipping||0);set('discount',s.discount||0);set('c-name',s.custName||'');set('dispatch-method','walkin');
