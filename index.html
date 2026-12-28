@@ -3,10 +3,15 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.50.0
+APP: Vismaad Creations v15.51.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 28-Dec-2026 - v15.50.0: SHORT TRACKING LINK WITH THE CUSTOMER'S NAME. Nothing to set up. Needs Code.gs v19. The owner chose the name only, with 2, 3... when the name is already used.
+LAST_CHANGE: 28-Dec-2026 - v15.51.0: SEARCH BOXES FIND A PASTED PHONE NUMBER. Nothing to set up. Code.gs unchanged. No saved data and no calculation is changed. The owner pasted a number from WhatsApp in the Payments search and nothing came; he asked for a fool-proof fix.
+(FP1) Cause: WhatsApp puts hidden marks around a copied number. The Payments search (v15.39.0) and the Sales and Tracking search each read numbers in their own way and tripped over them; Payments also did not match +91 with a number saved as 10 digits.
+(FP2) One shared rule for every search box: vcPhoneFinds (numbers: with or without +91, 91, 0, 0091 or a foreign code, spaced in any way, a part of it, or inside a pasted line) and vcFindTxt (text). Used by Payments, Sales, Tracking, Coupons, Customers, Inventory, Dropship articles and the bill's name search.
+(FP3) Payments also finds a billed payment by the phone number on its bill.
+TESTS: test_find_phones_v852.js pastes the number in every form into every box, and fails when a new search box does not use the shared rule.
+PREV_CHANGE: 28-Dec-2026 - v15.50.0: SHORT TRACKING LINK WITH THE CUSTOMER'S NAME. Nothing to set up. Needs Code.gs v19. The owner chose the name only, with 2, 3... when the name is already used.
 (TN1) vcTrackLink gives https://vismaadcreations.github.io/?harpreet2. The name is made at the first message (vcTrackName), saved on the bill as trkName (n-harpreet2) and never changes. Links already sent keep working. Coupon links stay signed.
 (TN2) A name can be guessed. The owner was told, and chose that the page shows everything and never closes.
 TESTS: test_name_links_v851.js; test_links_app_v801.js follows the new link.
@@ -3988,9 +3993,9 @@ function cpnCustomers(invs,coupons,avgPost){
   }).sort((a,b)=>(b.paid-a.paid)||String(b.lastDate).localeCompare(String(a.lastDate)));
 }
 function cpnCustSearch(list,q){
-  const t=String(q===undefined||q===null?'':q).toLowerCase().trim().slice(0,40),d=t.replace(/\D/g,'');
+  const t=vcFindTxt(q).slice(0,60);
   const l=Array.isArray(list)?list:[];if(!t)return l.slice();
-  return l.filter(c=>String(c.name||'').toLowerCase().includes(t)||(d.length>=3&&c.phones.some(p=>p.includes(d))));
+  return l.filter(c=>vcFindTxt(c.name).includes(t)||vcPhoneFinds(q,c.phones,3));
 }
 // ── state and lookups ──
 function cpnState(c,todayIso){
@@ -4270,12 +4275,13 @@ function payToday(view,nowMs){
   (view.toBill||[]).concat(view.done||[]).forEach(r=>{const c=r.claim;if(c&&c.paidMark)add(Math.round(r.paid*100)-Math.round((r.pays||[]).reduce((t,p)=>t+p.amount*100,0)),c.paidAt||c.createdAt);});
   return{n,sum:sum/100};
 }
-// Search. f: {amts, text, nums, bill}. Numbers match the start of an amount (also rounded to the rupee), any 4 or more
-// digits of a phone or reference, and the last part of a bill number. Words must all be there, in any order.
+// Search. f: {amts, text, nums, phones}. Numbers match the start of an amount (also rounded to the rupee), a phone
+// (vcPhoneFinds), any 4 or more digits of a reference, and the last part of a bill number. Words must all be there, in any order.
 function payFind(q,f){
-  const t=String(q==null?'':q).trim().toLowerCase().slice(0,60);if(!t)return true;
-  const text=String(f.text||'').toLowerCase();
-  if(/^[\d\s.,₹+()\-]+$/.test(t)){
+  const t=vcFindTxt(q).slice(0,60);if(!t)return true;
+  if(vcPhoneFinds(q,f.phones||[]))return true;
+  const text=vcFindTxt(f.text);
+  if(/\d/.test(t)&&!/[\p{L}\/]/u.test(t)){
     const n=t.replace(/[^\d.]/g,''),d=n.replace(/\D/g,'');if(!d)return false;
     if((f.amts||[]).some(a=>isFinite(a)&&a>0&&(Number(a).toFixed(2).startsWith(n)||String(Math.round(a)).startsWith(n))))return true;
     if(d.length>=4&&(f.nums||[]).some(x=>String(x||'').replace(/\D/g,'').includes(d)))return true;
@@ -7415,11 +7421,11 @@ function lookupProduct(rowId,val,quiet,keepPrice){
 // another row of this bill counts as used (_formAvail). Out-of-stock suits are listed apart, for dropship;
 // picking one opens the usual out-of-stock question.
 function _nsMatches(rowId,q){
-  const toks=String(q||'').toLowerCase().replace(/#/g,' ').split(/\s+/).filter(Boolean);
+  const toks=vcFindTxt(q).replace(/#/g,' ').split(/\s+/).filter(Boolean);
   const out={inStock:[],oos:[]};if(!toks.length)return out;
   (Array.isArray(inventory)?inventory:[]).forEach(p=>{
     if(!p)return;const n=parseInt(p.prodNo);if(!(n>0))return;
-    const hay=('#'+n+' '+String(p.name||'')).toLowerCase();
+    const hay=vcFindTxt('#'+n+' '+String(p.name||''));
     if(!toks.every(t=>hay.includes(t)))return;
     (_formAvail(p,rowId)>0?out.inStock:out.oos).push(p);
   });
@@ -7435,10 +7441,10 @@ function vcNsTab(rowId,tab){
 function _nsInput(rowId,val){
   rowId=parseInt(rowId);
   const box=document.getElementById('nsl-'+rowId);if(!box)return;
-  if(!String(val||'').trim()){box.style.display='none';box.innerHTML='';return;}
+  if(!vcFindTxt(val)){box.style.display='none';box.innerHTML='';return;}
   const wasHidden=box.style.display==='none';if(wasHidden)_nsTab='';
   // v15.48.0: My stock and Dropship are two buttons on top, each with its number of matches. The word "ds" means dropship articles only.
-  const has=daList().length>0,dsOnly=has&&/(^|\s)ds(\s|$)/i.test(val);
+  const has=daList().length>0,dsOnly=has&&/(^|\s)ds(\s|$)/.test(vcFindTxt(val));
   const r=dsOnly?{inStock:[],oos:[]}:_nsMatches(rowId,val),da=has?_daByBilled(daMatches(val)):[],nStock=r.inStock.length+r.oos.length;
   let tab=_nsTab||(r.inStock.length?'stock':'ds');
   if(tab==='ds'&&!da.length&&!dsOnly)tab='stock';else if(tab==='stock'&&!nStock&&(da.length||dsOnly))tab='ds';
@@ -8374,11 +8380,8 @@ function vcShKey(inv){
   return b==='InTransit'&&_shNos(inv).some(t=>{const td=tdGet(t);return td&&isTrackingOverdue(td,inv.invDate);})?'Late':b;
 }
 function vcShFinds(inv,q){
-  const c=q.replace(/[\s-]/g,'').toUpperCase();if(c.length<4)return false;
-  if(String(inv.tracking||'').replace(/\s/g,'').toUpperCase().includes(c))return true;
-  if(!/^\+?\d+$/.test(c))return false;
-  const d=c.replace('+',''),k=d.length>10&&d.startsWith('91')?d.slice(2):d;
-  return[inv.custPhone,inv.custWhatsapp].some(p=>String(p||'').replace(/\D/g,'').includes(k));
+  const c=vcFindTxt(q).replace(/[^a-z0-9]/g,'');
+  return(c.length>=4&&vcFindTxt(inv.tracking).replace(/[\s-]/g,'').includes(c))||vcPhoneFinds(q,[inv.custPhone,inv.custWhatsapp]);
 }
 const SHIP_CHIPS=[['','All'],['Late','Late'],['NoTracking','No tracking'],['InTransit','On the way'],['AwaitingUpdate','No update yet'],['Delivered','Delivered'],['HandDelivered','By hand'],['Cancelled','Cancelled'],['Returned','Returned']];
 function vcShChips(keys,sel){
@@ -8589,7 +8592,7 @@ async function vcShAddSave(){
 
 function renderSales(){
   const invoices=(typeof vcViewInvs==='function')?vcViewInvs():_vcAllInvs(); // v14.67.0: GST era only when that view is on
-  const q=(document.getElementById('sales-search')?.value||'').toLowerCase();
+  const q=vcFindTxt(document.getElementById('sales-search')?.value);
   const sf=document.getElementById('sales-filter')?.value||'';
   // Detect duplicate invNo — keep newest (highest id), flag duplicates for display
   const seen={};const dupNos=new Set();
@@ -8611,7 +8614,7 @@ function renderSales(){
   const _religionOverrides=(_salesReligionFilter&&_salesReligionFilter!=='All')?lsGet('vc_religion_overrides',{}):null;
   salesFiltered=applySortToList(deduped.filter(inv=>{try{
     // ── Text search ──
-    if(q&&!String(inv.custName||'').toLowerCase().includes(q)&&!String(inv.invNo||'').toLowerCase().includes(q)&&!String(inv.itemsSummary||'').toLowerCase().includes(q)&&!vcShFinds(inv,q))return false;
+    if(q&&![inv.custName,inv.invNo,inv.itemsSummary].some(v=>vcFindTxt(v).includes(q))&&!vcShFinds(inv,q))return false;
     // ── Religion filter ──
     if(_religionOverrides){
       const ph=phoneKey(inv.custWhatsapp||inv.custPhone||'');
@@ -10088,9 +10091,41 @@ function isIndianPhoneKey(k){return /^[6-9]\d{9}$/.test(k);}
 // and +1 numbers use a non-breaking hyphen (it broke the number in two). Both are made plain here.
 function vcPhClean(s){
   return String(s==null?'':s).slice(0,100000)
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g,'')
+    .replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufe0e\ufe0f\ufeff]/g,'')
     .replace(/[\u2010\u2011\u2012\u2212\ufe63\uff0d]/g,'-')
     .replace(/[\u00a0\u2007\u202f]/g,' ');
+}
+// ═══ v15.51.0 SEARCH BOXES ═══ Every search box uses these two, so a number copied from WhatsApp is read the same everywhere.
+// A new search box must use them too (tests/test_find_phones_v852.js fails when a box is left out).
+// vcFindTxt: text made plain for comparing (hidden marks off, any space is one space, small letters). Use it on both sides.
+function vcFindTxt(v){return vcPhClean(v).toLowerCase().replace(/\s+/g,' ').trim();}
+// vcPhoneFinds: is the number typed or pasted in q one of these saved numbers? With or without +91, 91, 0, 0091 or a
+// foreign code on either side, spaced in any way, or only a part of it (min digits or more). When q also has words,
+// a whole number inside it counts.
+const _phFindMem=new Map();
+function _phFindOf(v){
+  const s=String(v==null?'':v).slice(0,200);let r=_phFindMem.get(s);
+  if(!r){
+    const t=vcPhClean(s).replace(/\(0\)/g,''),raw=t.replace(/\D/g,''),k=phoneKey(t),ind=isIndianPhoneKey(k);
+    r={ind,base:ind?k:raw,full:vcIntlDigits(t)||raw};
+    if(_phFindMem.size>=5000)_phFindMem.clear();_phFindMem.set(s,r);
+  }
+  return r;
+}
+function vcPhoneFinds(q,phones,min=4){
+  let t=vcFindTxt(String(q==null?'':q).slice(0,300)).replace(/\(0\)/g,'');
+  if(/\p{L}|\//u.test(t)||t.replace(/\D/g,'').length>15){const m=t.match(/\+?\d[\d\s().\u2010-\u2015-]{8,}\d/);t=m?m[0]:'';if(t.replace(/\D/g,'').length<10)return false;}
+  const d=t.replace(/\D/g,'');if(d.length<min||d.length>17)return false;
+  const k=phoneKey(d),ind=isIndianPhoneKey(k);
+  const code=/^00[1-9]/.test(d)?d.slice(2):/^\+/.test(t)||(d.length>6&&d.startsWith('91'))?d:'',zero=/^0[1-9]\d{4}/.test(d)?d.slice(1):'';
+  return(Array.isArray(phones)?phones:[phones]).some(p=>{
+    const s=_phFindOf(p);if(!s.base)return false;
+    if(s.base.includes(d)||(k.length>=8&&s.base.includes(k)))return true;
+    if(code&&s.full.startsWith(code.replace(/^910(?=[6-9])/,'91')))return true; // +91 and the first part
+    if(zero&&s.base.startsWith(zero))return true;                               // 0 and the first part
+    if(ind&&s.ind)return false; // two whole Indian numbers: the same or not
+    return s.base.length>=8&&(d.endsWith(s.base)||(d.length>=9&&s.base.slice(-9)===d.slice(-9))); // foreign, with and without its code
+  });
 }
 function _vcPhLib(){try{return(typeof libphonenumber!=='undefined'&&libphonenumber&&libphonenumber.parsePhoneNumberFromString)?libphonenumber:null;}catch(e){return null;}}
 // The number with its country code, digits only, for wa.me links ('' when there is no usable number).
@@ -11508,7 +11543,7 @@ function renderAgingGrid(){
 }
 function renderInventory(){
   const sf=document.getElementById('inv-status-filter')?.value||'';
-  const q=(document.getElementById('inv-search')?.value||'').trim().toLowerCase(); // v14.33.0 — register search
+  const q=vcFindTxt(document.getElementById('inv-search')?.value); // v14.33.0 — register search
   const _am=_awaitMap(); // v14.65.0 pieces waiting for stock, per product
   const _rm=_rtsMap(); // v15.23.0 returns to supplier, per product
   const filtered=inventory.filter(p=>{
@@ -11517,7 +11552,7 @@ function renderInventory(){
     if(sf==='sold'&&s>0)return false;
     if(sf==='pending'&&!isPendingReview(p))return false; // v14.38.0
     if(q){
-      const hay=[p.prodNo,p.name,p.hsn||DEFAULT_HSN,p.fabric,p.notes,p.billNo,p.billSupplier].map(x=>String(x==null?'':x).toLowerCase()).join(' ');
+      const hay=vcFindTxt([p.prodNo,p.name,p.hsn||DEFAULT_HSN,p.fabric,p.notes,p.billNo,p.billSupplier].join(' '));
       if(hay.indexOf(q)===-1)return false;
     }
     return true;
@@ -16140,8 +16175,8 @@ function vcTrkCat(inv){
   return k!=='Delivered'&&inv.invDate&&inv.invDate<TRK_CUTOFF?'Old':k;
 }
 function vcTrkFinds(inv,q){
-  const c=q.replace(/[\s-]/g,'').toLowerCase(),t=[inv.custName,inv.invNo,inv.tracking,inv.custAddress,inv.custState,inv.custPin,inv.itemsSummary].map(x=>String(x??'')).join(' ').toLowerCase();
-  return q.toLowerCase().split(/\s+/).filter(Boolean).every(w=>t.includes(w))||(c.length>3&&/\d/.test(c)&&String(inv.tracking||'').replace(/[\s-]/g,'').toLowerCase().includes(c))||vcShFinds(inv,q);
+  const t=vcFindTxt([inv.custName,inv.invNo,inv.tracking,inv.custAddress,inv.custState,inv.custPin,inv.itemsSummary].map(x=>String(x??'')).join(' '));
+  return vcFindTxt(q).split(' ').every(w=>t.includes(w))||vcShFinds(inv,q);
 }
 function vcTrkFind(v){_trkQ=v;clearTimeout(_trkTimer);_trkTimer=setTimeout(()=>{_trkMax={};renderTrackingPage();},200);}
 function vcTrkPick(k){_trkF=k;_trkMax={};renderTrackingPage();document.querySelector('#trk-chips [aria-pressed=true]')?.focus({preventScroll:true});}
@@ -16154,7 +16189,7 @@ function renderTrackingPage(){
   if(_trkF&&!n[_trkF])_trkF='';
   const ch=document.getElementById('trk-chips');
   if(ch){const x=ch.scrollLeft;ch.innerHTML=TRK_CHIPS.filter(c=>!c[0]||n[c[0]]).map(c=>'<button type="button" class="'+(c[0]==='Late'?'late':'')+'" aria-pressed="'+(c[0]===_trkF)+'" onclick="vcTrkPick(\''+c[0]+'\')">'+c[1]+' '+(n[c[0]]||0)+'</button>').join('');ch.scrollLeft=x;}
-  const q=_trkQ.trim(),g={need:[],way:[],del:[],old:[]},rank={Late:0,NoTracking:2};
+  const q=vcFindTxt(_trkQ),g={need:[],way:[],del:[],old:[]},rank={Late:0,NoTracking:2};
   all.forEach(x=>{
     if(_trkF&&_trkF!=='All'&&x.c!==_trkF||q&&!vcTrkFinds(x.inv,q))return;
     if(x.c==='Delivered')return g.del.push(x);if(x.c==='Old')return g.old.push(x);
@@ -24357,9 +24392,9 @@ function daList(){
 function _daNextNo(){return dsArticles.reduce((m,a)=>{const n=parseInt(a&&a.n);return n>0&&n<1e6?Math.max(m,n):m;},0)+1;}
 const _daSupMap=()=>new Map(suppliers.map(s=>[String(s.id),String(s.name||'')]));
 function daMatches(q){
-  const w=String(q||'').toLowerCase().replace(/#/g,' ').split(/\s+/).filter(Boolean);if(!w.length)return[];
+  const w=vcFindTxt(q).replace(/#/g,' ').split(/\s+/).filter(Boolean);if(!w.length)return[];
   const sup=_daSupMap();
-  return daList().filter(a=>{const h=('ds-'+a.n+' ds'+a.n+' '+a.name+' '+(sup.get(a.supId)||'')).toLowerCase();return w.every(t=>h.includes(t));});
+  return daList().filter(a=>{const h=vcFindTxt('ds-'+a.n+' ds'+a.n+' '+a.name+' '+(sup.get(a.supId)||''));return w.every(t=>h.includes(t));});
 }
 // v15.48.0: for the bill's search: the article billed last on top, then the newest added. Cancelled and returned bills do not count.
 function _daByBilled(l){
@@ -24400,7 +24435,7 @@ function daRender(){
 }
 function daListDraw(){
   const el=document.getElementById('da-list');if(!el)return;
-  const q=(document.getElementById('da-find')?.value||'').trim(),all=daList(),l=q?daMatches(q):all,sup=_daSupMap();
+  const q=vcFindTxt(document.getElementById('da-find')?.value),all=daList(),l=q?daMatches(q):all,sup=_daSupMap();
   el.innerHTML=l.map(a=>'<button type="button" class="da-row" data-da="'+esc(a.id)+'" onclick="daEdit(this.dataset.da)"><span>'+esc(a.name)+'<small>DS-'+a.n+' · '+(esc(sup.get(a.supId)||'')||'<span class="da-miss">Supplier not chosen</span>')+'</small></span><b>'+(a.price?'₹'+fmtNum(a.price):'<span class="da-miss">Add price</span>')+'<small>'+(a.cost?'Cost ₹'+fmtNum(a.cost):'<span class="da-miss">Add cost</span>')+'</small></b></button>').join('')
     ||'<div style="color:#636366;font-size:14px;padding:12px 0;">'+(all.length?'Nothing found':'No articles yet. Tap + Add dropship article.')+'</div>';
 }
@@ -24590,11 +24625,11 @@ function _payNsHtml(p,tag){
   return'<div class="list-row"><div style="min-width:0;"><div class="list-main">'+esc(_payShort(_payInr(p.amount)))+(tag||'')+'</div><div class="list-sub">'+(p.payer?esc(_payName(p.payer))+' · ':'')+esc(_payTimeTxt(p.txnAt))+' · Ref '+esc(p.utr)+' · '+esc(PAY_NS[p.nsReason]||'Other')+(p.nsNote?': '+esc(p.nsNote):'')+'</div></div>'+(p.billVoid?'':'<button class="btn btn-o btn-sm" onclick="vcPayNotSaleUndo(\''+_vcIdArg(p.utr)+'\')">Undo</button>')+'</div>';
 }
 function _paySearchHtml(v,q){
-  const tag=(c,t)=>' <span class="badge '+c+'">'+t+'</span>',names={};(invoices||[]).forEach(i=>{if(i)names[String(i.id)]=i.custName||'';});
-  const cf=c=>c?[parseFloat(c.amount),parseFloat(c.price)]:[],hit=(amts,words,nums)=>payFind(q,{amts,text:words.filter(Boolean).join(' '),nums});
-  const rf=r=>hit([r.paid].concat(r.pays.map(p=>p.amount),cf(r.claim)),r.pays.map(p=>p.payer).concat(r.invNo,r.invId?names[String(r.invId)]:''),r.utrs.concat(r.claim?payWaPhone(r.claim.phone):''));
+  const tag=(c,t)=>' <span class="badge '+c+'">'+t+'</span>',bills={};(invoices||[]).forEach(i=>{if(i)bills[String(i.id)]=i;});
+  const cf=c=>c?[parseFloat(c.amount),parseFloat(c.price)]:[],hit=(amts,words,nums,phones)=>payFind(q,{amts,text:words.filter(Boolean).join(' '),nums,phones});
+  const rf=r=>{const b=(r.invId&&bills[String(r.invId)])||{};return hit([r.paid].concat(r.pays.map(p=>p.amount),cf(r.claim)),r.pays.map(p=>p.payer).concat(r.invNo,b.custName),r.utrs,[r.claim&&r.claim.phone,b.custPhone,b.custWhatsapp]);};
   const out=[];const put=(l,at,f)=>l.forEach(x=>out.push({x,at:at(x),f}));
-  put(v.waiting.filter(c=>hit(cf(c).concat((c._pays||[]).map(p=>p.amount)),(c._pays||[]).map(p=>p.payer),[payWaPhone(c.phone)].concat((c._pays||[]).map(p=>p.utr)))),c=>c.createdAt,c=>_payWaitHtml(c,tag('b-yellow','Waiting')));
+  put(v.waiting.filter(c=>hit(cf(c).concat((c._pays||[]).map(p=>p.amount)),(c._pays||[]).map(p=>p.payer),(c._pays||[]).map(p=>p.utr),[c.phone])),c=>c.createdAt,c=>_payWaitHtml(c,tag('b-yellow','Waiting')));
   put(v.toBill.filter(rf),_payRowAt,r=>_payRowHtml(r,tag('b-green','Received')));
   put(v.done.filter(rf),_payRowAt,r=>_payDoneHtml(r,tag('b-blue','Billed')));
   put(v.notSale.filter(p=>hit([p.amount],[p.payer,p.nsNote],[p.utr])),p=>p.txnAt,p=>_payNsHtml(p,tag('b-yellow','Not a sale')));
@@ -24612,7 +24647,7 @@ function vcPayRender(){
       +'<div id="vc-pay-body"></div>';
     _payQ='';
   }
-  const body=document.getElementById('vc-pay-body'),v=vcPayViewNow(),q=_payQ.trim(),card=(id,t,n,h)=>'<details class="pp-fold" id="'+id+'"><summary>'+t+'<span>'+(n?n+' ':'')+'<i>›</i></span></summary><div>'+h+'</div></details>';
+  const body=document.getElementById('vc-pay-body'),v=vcPayViewNow(),q=vcFindTxt(_payQ),card=(id,t,n,h)=>'<details class="pp-fold" id="'+id+'"><summary>'+t+'<span>'+(n?n+' ':'')+'<i>›</i></span></summary><div>'+h+'</div></details>';
   const ck=_vcPayPullAt?_payAgo(_vcPayPullAt):'';document.getElementById('pp-ck').textContent=ck?'Checked '+ck:'Not checked yet';
   document.getElementById('pp-qx').style.display=q?'':'none';
   const td=payToday(v),sum=(l,f)=>'₹'+Math.round(l.reduce((s,x)=>s+(parseFloat(f(x))||0),0)).toLocaleString('en-IN');
@@ -25118,15 +25153,15 @@ function vcCpnRenderPage(){
   const box=document.getElementById('vc-cpn-page');if(!box)return;
   vcCpnScan();
   const t=today(),n=vcCpnNums(),cfg=vcCpnCfg(),al=cpnAlert(invoices,n.ap,parseFloat(cfg.base),t),wk=cpnWeekly(invoices,n.ap,t,8);
-  const list=vcCpnList(),raw=String(document.getElementById('vc-cpn-q')?.value||'').slice(0,40),q=raw.trim().toLowerCase(),had=[...box.querySelectorAll('details[id]')].filter(d=>d.open).map(d=>d.id);
+  const list=vcCpnList(),raw=String(document.getElementById('vc-cpn-q')?.value||'').slice(0,60),q=vcFindTxt(raw),had=[...box.querySelectorAll('details[id]')].filter(d=>d.open).map(d=>d.id);
   const by=(a,b)=>String(b.activeAt||b.createdAt||'').localeCompare(String(a.activeAt||a.createdAt||'')),g={offered:[],active:[],expired:[],reserved:[],used:[],skipped:[]};
   list.slice().sort(by).forEach(c=>{const s=c.status==='offered'?'offered':cpnState(c,t);if(g[s])g[s].push(c);});
   // v15.41.0: first what needs a decision, then what is not sent yet; the rest is folded away
   const ready=g.active.filter(c=>!c.sentAt).concat(g.reserved,g.active.filter(c=>c.sentAt)),old=g.expired.concat(g.skipped),R=l=>l.map(c=>_vcCpnRow(c,t)).join(''),none=x=>'<div class="list-sub" style="padding:6px 0 10px;">'+x+'</div>';
   const some=l=>R(l.slice(0,_vcCpnMax))+(l.length>_vcCpnMax?'<button type="button" class="vc-ln" onclick="_vcCpnMax+=20;vcCpnRenderPage()"><span>Show more</span><span>'+(l.length-_vcCpnMax)+' left ›</span></button>':'');
-  const hits=q?list.slice().sort(by).filter(c=>[c.code,c.name,c.invNo,c.phones,c.note,c.usedInvNo].some(v=>String(v||'').toLowerCase().includes(q))):[];
+  const hits=q?list.slice().sort(by).filter(c=>[c.code,c.name,c.invNo,c.note,c.usedInvNo].some(v=>vcFindTxt(v).includes(q))||vcPhoneFinds(raw,String(c.phones??'').split(','),3)):[];
   box.innerHTML=(al.alert?'<div class="card pp-warn" role="alert"><strong>⚠️ Margin dropping 2 points or more.</strong> Consider turning new coupons off in Settings.</div>':'')
-    +(list.length>4?'<input id="vc-cpn-q" type="search" maxlength="40" aria-label="Search coupons" placeholder="Search code, name, bill or number" value="'+esc(raw)+'" oninput="clearTimeout(_vcCpnTimer);_vcCpnTimer=setTimeout(vcCpnRenderPage,250)"/>':'')
+    +(list.length>4?'<input id="vc-cpn-q" type="search" maxlength="60" aria-label="Search coupons" placeholder="Search code, name, bill or number" value="'+esc(raw)+'" oninput="clearTimeout(_vcCpnTimer);_vcCpnTimer=setTimeout(vcCpnRenderPage,250)"/>':'')
     +(q?'<div class="card"><div class="card-title">Found ('+hits.length+')</div>'+(hits.length?some(hits):none('No coupon found.'))+'</div>'
       :(g.offered.length?'<div class="card"><div class="card-title">Give a coupon? ('+g.offered.length+')</div>'+R(g.offered)+'</div>':'')
       +'<div class="card"><div class="card-title">Ready to use'+(ready.length?' ('+ready.length+')':'')+'</div>'+(ready.length?some(ready):none('No coupons to send.'))+'</div>')
@@ -25175,13 +25210,13 @@ function _vcMoney(v,est){return'<span class="money-val" style="'+(_moneyVisible?
 function _vcCustCard(){
   return'<div>'
     +'<div class="list-sub" style="margin-bottom:8px;line-height:1.5;">What each customer has paid and the profit. Open one to see every order or give a ⭐ special coupon.</div>'
-    +'<input id="vc-cust-q" type="search" maxlength="40" placeholder="Search name or number" value="'+esc(_vcCustQ)+'" oninput="_vcCustQ=this.value;clearTimeout(_vcCustTimer);_vcCustTimer=setTimeout(vcCustRenderList,250)" style="margin-bottom:8px;"/>'
+    +'<input id="vc-cust-q" type="search" maxlength="60" placeholder="Search name or number" value="'+esc(_vcCustQ)+'" oninput="_vcCustQ=this.value;clearTimeout(_vcCustTimer);_vcCustTimer=setTimeout(vcCustRenderList,250)" style="margin-bottom:8px;"/>'
     +'<div id="vc-cust-list"></div></div>';
 }
 function vcCustRenderList(){
   const box=document.getElementById('vc-cust-list');if(!box)return;
   let all=[];try{all=vcCustAll();}catch(e){console.warn('customers',e);}
-  const q=String(_vcCustQ||'').trim().slice(0,40),hits=cpnCustSearch(all,q),rows=hits.slice(0,q?30:10);
+  const q=vcFindTxt(_vcCustQ).slice(0,60),hits=cpnCustSearch(all,q),rows=hits.slice(0,q?30:10);
   box.innerHTML=(rows.length?rows.map(c=>'<div class="list-row" style="align-items:center;gap:10px;"><div style="min-width:0;"><div class="list-main">'+esc(c.name||'Customer')+'</div>'
       +'<div class="list-sub">'+esc(vcCpnMask(c.phones[0]))+' · '+c.orders+' order'+(c.orders===1?'':'s')+' · Paid '+_vcMoney(c.paid)+' · Profit '+_vcMoney(c.profit,c.est)+'</div></div>'
       +'<button class="btn btn-o btn-sm" style="flex-shrink:0;" onclick="vcCustOpen(\''+_vcIdArg(c.key)+'\')">Open</button></div>').join('')
