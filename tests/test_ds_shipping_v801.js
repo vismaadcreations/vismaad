@@ -30,7 +30,7 @@ async function start(vp,invs){
   await page.route(/cdn\.sheetjs\.com/,r=>r.fulfill({path:XLSX_LOCAL,headers:{'Content-Type':'application/javascript','Access-Control-Allow-Origin':'*'}}));
   if(vp)await page.setViewportSize(vp);
   await page.waitForTimeout(1500);await waitIdle(page,60000);
-  await page.evaluate(()=>showSubPage('dsreport'));
+  await page.evaluate(()=>{showSubPage('dsreport');_dsOpen=new Set(['paid','dues','all','void','filt']);renderDSReport();});
   return{be,page};
 }
 const item=(page,id,i)=>page.evaluate(([id,i])=>expandItems(invoices.find(x=>x.id===id).itemsArr)[i||0],[id,i]);
@@ -108,8 +108,7 @@ T('Bulk mark suits paid leaves shipping due',async()=>{
 T('Shipping dues list: due, waiting, mixed flag; tick several and mark paid on a chosen date',async()=>{
   const {page}=await start();
   try{
-    await page.click('#dsd-tab-dues');
-    const ids=()=>page.$$eval('[data-dsd-row]',e=>e.map(x=>x.dataset.dsdRow));
+        const ids=()=>page.$$eval('[data-dsd-row]',e=>e.map(x=>x.dataset.dsdRow));
     assert.deepEqual((await ids()).sort(),['A|S1','E|S1','F|S1','G|S1','H|S1','K|S1','K|S2','M|S1'],'paid, own and hand-delivered bills are not in Due');
     const txt=k=>page.locator('[data-dsd-row="'+k+'"]').innerText();
     assert.match(await txt('A|S1'),/INV-A[\s\S]*Cust A[\s\S]*CP100000065IN[\s\S]*₹107\.44/);assert.match(await txt('E|S1'),/₹120\.00/);
@@ -129,7 +128,7 @@ T('Shipping dues list: due, waiting, mixed flag; tick several and mark paid on a
 T('Select all takes only bills with a known amount; two suppliers on one bill are marked apart; hidden ticks are dropped',async()=>{
   const {page}=await start();
   try{
-    await page.click('#dsd-tab-dues');await page.click('#dsd-all');
+    await page.click('#dsd-all');
     assert.equal(await page.isChecked('[data-dsd-tick="G|S1"]'),false);assert.equal(await page.isChecked('[data-dsd-tick="K|S2"]'),true);
     await page.selectOption('#ds-sup','S2');
     assert.equal((await page.$$('[data-dsd-row]')).length,1);assert.equal(await page.locator('#dsd-mark').count(),0,'ticks cleared when the list changes');
@@ -140,7 +139,7 @@ T('Select all takes only bills with a known amount; two suppliers on one bill ar
 T('Bill with one line paid and one due shows only the part still due',async()=>{
   const {page}=await start(null,[inv('A',[ds({dsPaid:true}),ds()],{shippingCost:100})]);
   try{
-    await page.click('#dsd-tab-dues');const t=await page.locator('[data-dsd-row="A|S1"]').innerText();
+    const t=await page.locator('[data-dsd-row="A|S1"]').innerText();
     assert.match(t,/₹50\.00/);assert.match(t,/Part paid/i);
     await page.click('[data-dsd-row="A|S1"] [data-dsd-toggle]');assert.equal((await item(page,'A',1)).dsShipPaid,true);
   }finally{await page.close2();}
@@ -148,21 +147,20 @@ T('Bill with one line paid and one due shows only the part still due',async()=>{
 T('Cancelled and returned bills are labelled, not hidden',async()=>{
   const {page}=await start(null,[inv('A',[ds()],{shippingCost:100,invoiceStatus:'Cancelled'}),inv('B',[ds()],{shippingCost:80,invoiceStatus:'Returned'})]);
   try{
-    await page.click('#dsd-tab-dues');
-    assert.match(await page.locator('[data-dsd-row="A|S1"]').innerText(),/Cancelled/);assert.match(await page.locator('[data-dsd-row="B|S1"]').innerText(),/Returned/);
+        assert.match(await page.locator('[data-dsd-row="A|S1"]').innerText(),/Cancelled/);assert.match(await page.locator('[data-dsd-row="B|S1"]').innerText(),/Returned/);
   }finally{await page.close2();}
 });
 T('Excel: Shipping dues file has real numbers and matches the list; the full report has both statuses',async()=>{
   const {page}=await start();
   try{
     await page.evaluate(()=>{window._saved=[];window.vcSaveFile=(b,n)=>_saved.push([b,n]);});
-    await page.click('#dsd-tab-dues');await page.click('#dsd-xlsx');await page.waitForFunction(()=>_saved.length===1);
+    await page.click('#dsd-xlsx');await page.waitForFunction(()=>_saved.length===1);
     const rows=await page.evaluate(async()=>{const w=XLSX.read(await _saved[0][0].arrayBuffer());return XLSX.utils.sheet_to_json(w.Sheets[w.SheetNames[0]]);});
     const a=rows.find(r=>r.Bill==='INV-A');assert.equal(a['Shipping cost'],107.44);assert.equal(a.Status,'Due');assert.equal(a.Tracking,'CP100000065IN');
     assert.equal(rows.find(r=>r.Bill==='INV-G').Status,'Waiting for tariff');
     const tot=rows[rows.length-1];assert.match(String(tot.Bill||tot.Supplier),/Total/);
     near(tot['Still due'],await page.evaluate(()=>Object.values(_dsTotals(_dsRows())).reduce((s,x)=>s+x.shipDue,0)));
-    await page.click('#dsd-tab-art');await page.evaluate(()=>exportDSExcel());
+    await page.evaluate(()=>exportDSExcel());
     const csv=await page.evaluate(()=>_saved[1][0].text());const L=csv.split('\n'),h=L[0].split(',');
     const b=L.find(x=>x.startsWith('INV-A,')).split(',');
     assert.equal(b[h.indexOf('Owed')],'707.44');assert.equal(b[h.indexOf('Suit Status')],'Unpaid');assert.equal(b[h.indexOf('Shipping Status')],'Due');
@@ -183,10 +181,10 @@ T('Edit bill window: Shipping paid tick is separate from Suit paid; removing DS 
 for(const [n,vp] of [['phone',{width:390,height:844}],['small phone',{width:320,height:640}],['computer',{width:1366,height:768}]])T('Layout: no sideways scroll on '+n,async()=>{
   const {page}=await start(vp);
   try{
-    for(const tab of['#dsd-tab-art','#dsd-tab-dues']){
-      await page.click(tab);const o=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);assert.ok(o<=0,tab+' overflow '+o);
+    for(const tab of['#ds-f-all','#dsd-f-dues']){
+      const o=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);assert.ok(o<=0,tab+' overflow '+o);
       const out=await page.$$eval('#ds-report-content button,#ds-report-content [data-dsd-row]',(e)=>e.filter(x=>!x.closest('.ds-scroll')&&x.getBoundingClientRect().right>innerWidth+1).length);assert.equal(out,0);
-      if(process.env.SHOTS&&tab==='#dsd-tab-dues')await page.locator('#dsd-xlsx').scrollIntoViewIfNeeded().then(()=>page.evaluate(()=>document.querySelector('[data-dsd-row]').scrollIntoView({block:'center'})));if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/'+n.replace(' ','_')+tab.slice(1)+'.png',fullPage:true});
+      if(process.env.SHOTS&&tab==='#dsd-f-dues')await page.locator('#dsd-xlsx').scrollIntoViewIfNeeded().then(()=>page.evaluate(()=>document.querySelector('[data-dsd-row]').scrollIntoView({block:'center'})));if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/'+n.replace(' ','_')+tab.slice(1)+'.png',fullPage:true});
     }
   }finally{await page.close2();}
 });
@@ -199,13 +197,13 @@ T('Security: hostile names, numbers and ids run nothing and break nothing',async
     inv("a_b'c",[ds()],{shippingCost:40}),inv('E',[],{itemsArr:'broken'}),
   ]);
   try{
-    assert.ok(await page.$('#dsd-tab-dues'),'page draws');
-    await page.evaluate(()=>{window.__x=undefined;showSubPage('dsreport');}); // Dashboard has its own open finding (bill no. in dash-orders); this test is about the Dropship Report
+    assert.ok(await page.$('#dsd-f-dues'),'page draws');
+    await page.evaluate(()=>{window.__x=undefined;showSubPage('dsreport');_dsOpen=new Set(['paid','dues','all','void','filt']);renderDSReport();}); // Dashboard has its own open finding (bill no. in dash-orders); this test is about the Dropship Report
     await page.waitForTimeout(300);assert.equal(await page.evaluate(()=>window.__x),undefined,'articles tab');
-    await page.click('#dsd-tab-dues');await page.click('#dsd-show-all');
+    await page.click('#dsd-show-all');
     for(const t of await page.$$('[data-dsd-row] [data-dsd-toggle]').then(a=>a.length?[...a.keys()]:[]))await page.locator('[data-dsd-toggle]').nth(t).click();
     assert.equal((await item(page,"a_b'c")).dsShipPaid,true,'odd ids still work');
-    await page.click('#dsd-tab-art');await page.waitForTimeout(200);
+    await page.waitForTimeout(200);
     assert.equal(await page.evaluate(()=>window.__x),undefined);assert.equal(await page.evaluate(()=>({}).suitDue),undefined);assert.deepEqual(page.errors,[]);
   }finally{await page.close2();}
 });

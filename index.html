@@ -3,10 +3,17 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.46.0
+APP: Vismaad Creations v15.47.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 28-Dec-2026 - v15.46.0: MY STOCK AND DROPSHIP TABS ON INVENTORY. Nothing to set up. Code.gs unchanged. No saved data and no calculation is changed. The owner found the Dropship articles button beside the filters looked like a filter, and approved the tabs from a picture.
+LAST_CHANGE: 28-Dec-2026 - v15.47.0: DROPSHIP REPORT, PURCHASES AND OUTREACH IN THE SAME STYLE. Nothing to set up. Code.gs unchanged. No calculation is changed. The owner approved it from a picture; nothing is removed.
+(SS1) One row for the three pages (vcRow, vcHead, vcFold): date tile, name and amount, details and one status word.
+(SS2) Dropship Report: what is owed and the profit on top; "Needs you" (cost or shipping missing, refund due); then what to pay under each supplier with one Mark as paid (_dsPayStart), which ticks that supplier only and asks before saving. "…" marks one suit (_dsMenu). Paid suits, Shipping dues, All suits with sale and profit, Cancelled or returned, and Dates, supplier and Excel open with a tap and stay open (_dsOpen).
+(SS3) Purchases: this month on top, then month by month (vcPurList). Delete is under "…".
+(SS4) Outreach: one list to send now, delivered parcels first, then follow-ups. Each festival, Skipped, the days and Pause follow-ups are lines below (_outOpen).
+(SS5) BUG FIX: the religion buttons of a festival did nothing when tapped, because of quote marks inside the button. They work now.
+TESTS: test_same_style_v848.js; the dropship and small design tests follow the new layout.
+PREV_CHANGE: 28-Dec-2026 - v15.46.0: MY STOCK AND DROPSHIP TABS ON INVENTORY. Nothing to set up. Code.gs unchanged. No saved data and no calculation is changed. The owner found the Dropship articles button beside the filters looked like a filter, and approved the tabs from a picture.
 (IT1) Inventory has two tabs (vcInvTab): My stock, always first, and Dropship, the list of dropship articles. The button at the top follows the tab: "+ Add product" or "+ Add dropship article" (vcInvAdd).
 (IT2) Dropship: the list comes first; the form opens with the button or a tap on an article. After adding, it stays open for the next one. The button beside the filters and the line in More are gone; showSubPage('dsart') opens the tab.
 TESTS: test_inv_tabs_v847.js; test_ds_articles_v845.js follows the new place.
@@ -1655,6 +1662,15 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
   .dpo:has(.vjr,.vsh-add,.vsh+.vsh){align-items:start;}.dpo:has(.vjr,.vsh-add,.vsh+.vsh)>.list-right{padding-top:11px;}
 }
 /* v15.43.0 */.sc-n,.dpo .list-main,.one{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.sc-n{display:block;max-width:100%;}.sc-id,.dpo-m{min-width:0;}
+/* v15.47.0: the same row and groups for Dropship Report, Purchases and Outreach */
+.gb{background:var(--surface);border-radius:16px;overflow:hidden;box-shadow:0 1px 3px rgba(20,40,80,.06);margin-bottom:12px;}.mh+.gb{margin-bottom:4px;}.gb+.pp-folds{margin-top:14px;}
+.rw{display:flex;gap:12px;align-items:center;padding:8px 14px;border-bottom:.5px solid var(--sep);}.rw:last-child{border-bottom:0;}.rw[data-tap]{cursor:pointer;}
+.rw-m{flex:1;min-width:0;}.rw .ln{display:flex;justify-content:space-between;gap:10px;align-items:baseline;white-space:nowrap;}.rw .ln>:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;}
+.rw-n{font:600 16px/1.35 var(--font);color:var(--label);background:none;border:0;padding:0;text-align:left;cursor:inherit;}.rw .ln b{font:600 16px/1.35 var(--font);font-variant-numeric:tabular-nums;}
+.rw-s{font-size:13px;line-height:1.5;color:#636366;}.rw-k{font-size:13px;color:#636366;}.rw-k.red{color:#B3261E;font-weight:600;}.rw-k.warn{color:#7A5200;font-weight:600;}.rw-k.way{color:#0B57A4;font-weight:600;}
+button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padding:12px 0 12px 8px;margin:-12px 0;}
+.rw>.ui-morebtn{margin:0 -10px 0 -8px;background:none;}.rw input[type=checkbox]{width:22px;height:22px;flex:none;margin:0;accent-color:var(--accent);}.rw a.btn{text-decoration:none;}.rw .btn{flex:none;width:auto;margin:0;}
+.gb-f{padding:10px 14px;}.gb-f>.btn{width:100%;margin:0;}.gb-n{padding:14px;font-size:14px;color:#636366;}
 .row2>.fg{min-width:0;}#cs-from,#cs-to{width:100%;min-width:0;box-sizing:border-box;}
 .out-b{display:flex;gap:6px;align-items:center;flex-shrink:0;}.out-b a.btn{text-decoration:none;}
 .cs-r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:11px 0;border-top:.5px solid var(--sep);font-size:15px;}.cs-r>span{font-size:13px;color:#636366;}.cs-r>:nth-child(even){text-align:right;}
@@ -6576,7 +6592,7 @@ function showSubPage(id){
   if(id==='labels')loadLabelDefaults();
   if(id==='outreach')renderOutreachPage();
   if(id==='tracking'){_trkTools=null;vcTrkTools(_trkToolsOpen());_trkTools=null;renderTrackingPage();_renderTrkUploadNote();_vcIpRenderFolder();vcIpAutoCheck(false);} // v14.85.0
-  if(id==='dsreport')renderDSReport();
+  if(id==='dsreport'){_dsOpen=new Set();_dsSelectMode=false;_dsPaySup='';_dsMore=false;_dsMissOnly=false;_dsSelected.clear();renderDSReport();}
   if(id==='courierspend')setCourierSpendPeriod('thismonth');
   if(id==='stockcount')scInitPage(); // v14.46.0
   if(id==='catvisits'){_csAll=false;vcCvRefresh();} // v14.98.0
@@ -8407,6 +8423,15 @@ function vcDateTile(v){
 }
 // Lists show whole rupees; the opened bill has the paise
 const vcAmt=v=>'₹'+Math.round(parseFloat(v)||0).toLocaleString('en-IN');
+// v15.47.0: one row for the pages that are not bills of customers: {date, name, amt, sub, k: state words, cls, kb: attributes when the state is a button, tick, btn, more: attributes of the menu button, attr}. name, sub, k are plain text.
+const _RW_DOTS='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18" cy="12" r="1.3" fill="currentColor"/></svg>';
+function vcRow(o){
+  const k=o.k?(o.kb?'<button type="button" class="rw-k '+(o.cls||'')+'" '+o.kb+'>'+esc(o.k)+'</button>':'<span class="rw-k '+(o.cls||'')+'">'+esc(o.k)+'</span>'):'';
+  return'<div class="rw" '+(o.attr||'')+'>'+(o.tick||'')+vcDateTile(o.date)+'<div class="rw-m"><div class="ln"><span class="rw-n" title="'+esc(o.name||'')+'">'+esc(o.name||'No name')+'</span>'+(o.amt===undefined?'':'<b>'+vcAmt(o.amt)+'</b>')+'</div><div class="ln"><span class="rw-s" title="'+esc(o.sub||'')+'">'+esc(o.sub||'')+'</span>'+k+'</div></div>'
+    +(o.btn||'')+(o.more?'<button type="button" class="ui-morebtn" aria-label="More for '+esc(o.name||'')+'" title="More actions" '+o.more+'>'+_RW_DOTS+'</button>':'')+'</div>';
+}
+const vcHead=(t,n)=>'<h3 class="mh">'+esc(t)+'<span>'+esc(n||'')+'</span></h3>';
+const vcFold=(id,label,right,html,open,tog)=>'<details class="pp-fold" id="'+id+'"'+(open?' open':'')+(tog?' ontoggle="'+tog+'"':'')+'><summary>'+label+'<span>'+right+' <i>›</i></span></summary><div>'+html+'</div></details>';
 // Photos of the suits, above the opened bill (never printed)
 function vcInvPics(inv){
   const el=document.getElementById('inv-pics');if(!el)return;let h='';
@@ -12234,21 +12259,24 @@ function saveBulkEdits(){
   }
 }
 
+// v15.47.0: this month on top, then the register month by month
+function vcPurRow(p){
+  const pack=isPackagingPurchase(p),gst=parseFloat(p.gstAmt)||0,n=parseInt(p.qty)||0,d=String(p.desc||'').trim()||(pack?'Packaging & consumables':'Suit Purchase');
+  return vcRow({date:p.date,name:p.supplier||d,amt:p.amount,sub:[String(p.billNo||'').trim(),p.supplier?d:'',n?'Qty '+n:''].filter(Boolean).join(' · '),k:pack?'Packaging':gst>0?'GST '+vcAmt(gst):'No GST',
+    more:'data-pur="'+esc(String(p.id))+'" onclick="vcPurMenu(this)"'});
+}
+function vcPurMenu(b){
+  const p=purchases.find(x=>String(x.id)===b.dataset.pur);if(!p)return;
+  uiSheet([p.supplier||p.desc||'Purchase','₹'+(parseFloat(p.amount)||0).toLocaleString('en-IN'),fmtDate(p.date)].filter(Boolean).join(' · '),[{label:'🗑 Delete',danger:true,fn:()=>deletePurchase(String(p.id))}],b);
+}
+function vcPurList(){
+  const g=new Map();
+  purchases.filter(Boolean).slice().sort((a,b)=>String(toISODate(b.date)||'').localeCompare(String(toISODate(a.date)||''))).forEach(p=>{const m=vcMonthName(p.date);if(!g.has(m))g.set(m,[]);g.get(m).push(p);});
+  return[...g].map(([m,l])=>vcHead(m,l.length+(l.length===1?' entry':' entries'))+'<div class="gb">'+l.map(vcPurRow).join('')+'</div>').join('')||'<div class="gb"><div class="gb-n">No purchases yet.</div></div>';
+}
 function buildPurchasesPage(){
-  const rows=purchases.slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).map(p=>`<div class="list-row">
-    <div><div class="list-main">${isPackagingPurchase(p)?'<span class="badge b-gold" style="margin-right:6px;">📦 Packaging</span>':''}${esc(p.supplier||'')}</div><div class="list-sub">${fmtDate(p.date)} · ${esc(p.desc||(isPackagingPurchase(p)?'Packaging & consumables':'Suit Purchase'))}${(p.qty||!isPackagingPurchase(p))?' · Qty: '+(p.qty||0):''}</div></div>
-    <div class="list-right"><div class="list-amt">₹${parseFloat(p.amount||0).toLocaleString('en-IN')}</div>
-    ${parseFloat(p.gstAmt||0)>0?`<div style="font-size:11px;color:#27ae60;">ITC ₹${parseFloat(p.gstAmt).toLocaleString('en-IN')}</div>`:''}
-    <button class="btn btn-d btn-sm" style="margin-top:6px;" onclick="deletePurchase('${esc(String(p.id))}')">🗑</button></div>
-    </div>`).join('');
-  const tot=purchases.reduce((s,p)=>s+(parseFloat(p.amount)||0),0);
-  const itc=purchases.reduce((s,p)=>s+(parseFloat(p.gstAmt)||0),0);
-  const packTot=purchases.filter(isPackagingPurchase).reduce((s,p)=>s+(parseFloat(p.amount)||0),0); // v14.40.0
-  return`<div class="stat-grid cols3" style="margin-bottom:14px;">
-    <div class="stat-card"><div class="stat-val">₹${tot.toLocaleString('en-IN')}</div><div class="stat-lbl">Total Spent</div></div>
-    <div class="stat-card"><div class="stat-val">₹${packTot.toLocaleString('en-IN')}</div><div class="stat-lbl">Packaging</div></div>
-    <div class="stat-card"><div class="stat-val" style="color:#27ae60;">₹${itc.toLocaleString('en-IN')}</div><div class="stat-lbl">ITC Available</div></div>
-  </div>
+  const sum=(l,k)=>l.reduce((t,p)=>t+(parseFloat(p[k])||0),0),ym=today().slice(0,7),now=purchases.filter(p=>p&&String(toISODate(p.date)||'').slice(0,7)===ym),all=purchases.filter(Boolean);
+  return`<div class="pp-boxes two" id="pp-top"><div><small>Spent this month</small><b>${vcAmt(sum(now,'amount'))}</b><small>${vcAmt(sum(all,'amount'))} in all</small></div><div><small>GST you can claim</small><b>${vcAmt(sum(now,'gstAmt'))}</b><small>this month · ${vcAmt(sum(all,'gstAmt'))} in all</small></div></div>
   <details class="card pp-fold pp-folds" id="pp-add"><summary>➕ Add purchase or expense<span><i>›</i></span></summary><div>
     <div style="font-size:12px;color:#888;margin-bottom:12px;line-height:1.5;">Packaging &amp; consumables (courier bags, tape…) count as an expense in the P&amp;L, not in GST. Purchases with GST (suits 5%, India Post 18%) work as before.</div>
     <div class="fg"><label>Type</label>
@@ -12288,7 +12316,8 @@ function buildPurchasesPage(){
     </div>
     <button class="btn btn-p" onclick="savePurchaseEntry()">💾 Save Entry</button>
   </div></details>
-  <div class="card"><div class="card-title">📋 Register</div>${rows||'<div style="color:#aaa;text-align:center;padding:20px;">No purchases yet</div>'}</div>`;
+  <div id="pp-list">${vcPurList()}</div>
+  ${all.some(isPackagingPurchase)?`<div style="text-align:center;font-size:13px;color:#636366;padding:8px;">Packaging so far ${vcAmt(sum(all.filter(isPackagingPurchase),'amount'))}</div>`:''}`;
 }
 function calcPurGST(){
   const amt=parseFloat(document.getElementById('pp-amt')?.value)||0;
@@ -14637,6 +14666,8 @@ function optOutFollowup(){
 // Outreach page filter state
 let _reviewDateFilter='30';
 let _reviewShowSkipped=false;
+let _outOpen=new Set(); // v15.47.0: the lines left open
+function _outFold(k,on){if(on)_outOpen.add(k);else _outOpen.delete(k);}
 
 async function renderOutreachPage(){
   const cache=await fetchFestivals(false);
@@ -14648,108 +14679,25 @@ async function renderOutreachPage(){
   const followups=customers.filter(fuEligible);
 
   const rColour={Muslim:'#1a7f3c',Sikh:'#c47b00',Hindu:'#c0392b',Unknown:'#888'};
-
-  // ── DELIVERY REVIEWS ──
-  const deliveryReviews=getPendingDeliveryReviews(_reviewDateFilter,_reviewShowSkipped);
-  const totalDelivered=getPendingDeliveryReviews('all',true).length; // for context count
-
-  // Filter bar
-  const dfOptions=['7','30','90','all'];
-  const dfLabels={'7':'7 days','30':'30 days','90':'90 days','all':'All time'};
-  const dfBtns=dfOptions.map(v=>`<button onclick="setReviewDateFilter('${v}')"
-    style="padding:5px 12px;border-radius:20px;font-size:12px;font-weight:600;cursor:pointer;border:1.5px solid var(--border);
-      background:${_reviewDateFilter===v?'var(--brown)':'transparent'};
-      color:${_reviewDateFilter===v?'#fff':'var(--brown)'};">${dfLabels[v]}</button>`).join('');
-
-  let html=`<div class="card">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
-      <div class="card-title" style="margin-bottom:0;">📦 Delivery Reviews</div>
-      <span style="font-size:12px;color:#888;">${deliveryReviews.length} pending</span>
-    </div>
-    <div style="font-size:12px;color:#888;margin-bottom:10px;">Parcels marked Delivered. You can send them a delivery notification.</div>
-
-    <!-- Filter bar -->
-    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
-      <span style="font-size:12px;color:#888;white-space:nowrap;">Invoice date:</span>
-      <div style="display:flex;gap:4px;flex-wrap:wrap;">${dfBtns}</div>
-    </div>
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;">
-      <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
-        <input type="checkbox" ${_reviewShowSkipped?'checked':''} onchange="toggleReviewShowSkipped(this.checked)"
-          style="width:16px;height:16px;cursor:pointer;accent-color:var(--brown);">
-        Show skipped (${getPendingDeliveryReviews(_reviewDateFilter,true).length - getPendingDeliveryReviews(_reviewDateFilter,false).length} hidden)
-      </label>
-    </div>`;
-
-  if(deliveryReviews.length===0){
-    html+=`<div style="color:#aaa;text-align:center;padding:20px;font-size:13px;">
-      ${totalDelivered===0?'No delivered parcels pending review.':'All visible reviews sent, skipped, or filtered out.'}
-    </div>`;
-  }else{
-    // Bulk actions
-    html+=`<div class="out-b" style="margin-bottom:8px;">
-      <button class="btn btn-p" style="flex:1;" onclick="bulkSendReviews()">💬 Send all (${deliveryReviews.length})</button>
-      <button type="button" class="btn btn-o pp-more" style="margin:0;" aria-label="More for all" data-k="all" data-n="${deliveryReviews.length}" onclick="vcOutMenu(this)">…</button>
-    </div>`;
-
-    deliveryReviews.forEach(({inv,phone,productName,msgKey,trackNo,trackIndex,totalTracks,skipped})=>{
-      const num=vcIntlDigits((inv&&(inv.custWhatsapp||inv.custPhone))||phone)||phone; // v14.71.0: foreign numbers keep their code
-      const msgText=getFestivalMessage('delivery_review',inv.custName||'',undefined,inv,trackNo,trackIndex,totalTracks);
-      const pkgLabel=totalTracks>1?` — Pkg ${trackIndex}/${totalTracks}`:'';
-      const skipLabel=skipped?'<span style="font-size:11.5px;background:#f0f0f0;color:#888;border-radius:8px;padding:1px 7px;margin-left:6px;">skipped</span>':'';
-      html+=`<div class="list-row" style="align-items:flex-start;gap:8px;${skipped?'opacity:0.6;':''}">
-        <div style="flex:1;min-width:0;">
-          <div class="list-main" style="word-break:break-word;">${esc(inv.custName||'—')}${skipLabel}</div>
-          <div class="list-sub">${esc(inv.invNo)} · ${fmtDate(inv.invDate)}${esc(pkgLabel)}</div>
-          <div style="font-size:12px;color:var(--brown);margin-top:2px;">📦 ${esc(productName)}</div>
-          ${trackNo?`<div style="font-size:12px;color:#636366;margin-top:1px;">${_isManualReviewKey(trackNo)?'✅ Marked delivered manually':esc(trackNo)}</div>`:''}
-        </div>
-        <div class="out-b">
-          <a href="https://wa.me/${num}?text=${encodeURIComponent(msgText)}" target="_blank"
-            onclick="logMsg('${_jsq(phone)}','${_jsq(msgKey)}',${yr},'');setTimeout(()=>renderOutreachPage(),600);"
-            class="btn btn-p btn-sm">💬 Send</a>
-          <button type="button" class="btn btn-o btn-sm pp-more" style="margin:0;" aria-label="More for ${esc(inv.custName||'')}" data-k="review" data-phone="${esc(phone)}" data-name="${esc(inv.custName||'')}" data-key="${esc(msgKey)}" data-no="${esc(trackNo||inv.invNo)}" onclick="vcOutMenu(this)">…</button>
-        </div>
-      </div>`;
-    });
-  }
-  html+=`</div>`;
-
-  // ── FOLLOW-UPS ──
-  html+=`<div class="card">
-    <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-      <span>📬 Follow-ups Due (${followups.length})</span>
-      <button class="btn btn-o btn-sm" style="min-height:36px;flex-shrink:0;" onclick="toggleFuPause()">${isFuPaused()?'▶️ Resume Follow-ups':'⏸ Pause Follow-ups'}</button>
-    </div>
-    <div style="font-size:12px;color:#888;margin-bottom:12px;">
-      Customers who ordered 45+ days ago with no recent reorder and no follow-up sent this year.
-    </div>`;
-  if(isFuPaused()){
-    html+=`<div style="color:#aaa;text-align:center;padding:16px;">⏸ Follow-ups are paused — no popups or due counts. Customers whose 45-day mark passes while paused are skipped permanently on resume.</div>`;
-  }else if(followups.length===0){
-    html+=`<div style="color:#aaa;text-align:center;padding:16px;">No follow-ups due.</div>`;
-  }else{
-    followups.forEach((c,i)=>{
-      const days=Math.round((new Date(todayStr)-new Date(c.lastOrder+'T00:00:00'))/(864e5));
-      const ph=phoneKey(c.whatsapp||c.shippingPhone||'');
-      const num=vcIntlDigits(c.whatsapp||c.shippingPhone||'')||ph; // v14.71.0: foreign numbers keep their code
-      const msg=getFestivalMessage('followup',c.name);
-      const rCol=rColour[c.religion]||'#888';
-      html+=`<div class="list-row" style="align-items:flex-start;gap:8px;">
-        <div style="flex:1;min-width:0;">
-          <div class="list-main">${esc(c.name)}</div>
-          <div class="list-sub">${esc(c.lastInvNo||'')} · ${fmtDate(c.lastOrder)} · ${days} days ago · <span data-rel-phone="${esc(c.phone)}">${c.religion}</span></div>
-        </div>
-        <div class="out-b">
-          <a href="https://wa.me/${num}?text=${encodeURIComponent(msg)}" target="_blank"
-            onclick="logMsg('${_jsq(c.phone)}','followup',${yr},'');setTimeout(()=>renderOutreachPage(),600);"
-            class="btn btn-p btn-sm">💬 Send</a>
-          <button type="button" class="btn btn-o btn-sm pp-more" style="margin:0;" aria-label="More for ${esc(c.name||'')}" data-k="follow" data-phone="${esc(c.phone)}" data-name="${esc(c.name||'')}" data-rel="${c.religion}" onclick="vcOutMenu(this)">…</button>
-        </div>
-      </div>`;
-    });
-  }
-  html+=`</div>`;
+  // v15.47.0: everyone to write to in one list, the parcels first; the rest is one tap away
+  const send=(num,msg,phone,key)=>`<a href="https://wa.me/${num}?text=${encodeURIComponent(msg)}" target="_blank" onclick="logMsg('${_jsq(phone)}','${_jsq(key)}',${yr},'');setTimeout(()=>renderOutreachPage(),600);" class="btn btn-p btn-sm">Send</a>`;
+  const revRow=({inv,phone,productName,msgKey,trackNo,trackIndex,totalTracks,skipped})=>{
+    const num=vcIntlDigits((inv&&(inv.custWhatsapp||inv.custPhone))||phone)||phone; // v14.71.0: foreign numbers keep their code
+    const msg=getFestivalMessage('delivery_review',inv.custName||'',undefined,inv,trackNo,trackIndex,totalTracks);
+    return vcRow({date:inv.invDate,name:inv.custName||'',sub:[vcBillShort(inv.invNo).replace(/^Bill /,''),'Delivered'+(totalTracks>1?' '+trackIndex+' of '+totalTracks:_isManualReviewKey(trackNo)?', marked by you':'')+(productName?', '+productName:'')].filter(Boolean).join(' · '),
+      btn:send(num,msg,phone,msgKey),more:`data-k="review" data-phone="${esc(phone)}" data-name="${esc(inv.custName||'')}" data-key="${esc(msgKey)}" data-no="${esc(trackNo||inv.invNo)}" data-skip="${skipped?1:''}" onclick="vcOutMenu(this)"`});
+  };
+  const fuRow=c=>{
+    const days=Math.round((new Date(todayStr)-new Date(c.lastOrder+'T00:00:00'))/(864e5)),num=vcIntlDigits(c.whatsapp||c.shippingPhone||'')||phoneKey(c.whatsapp||c.shippingPhone||'');
+    return vcRow({date:c.lastOrder,name:c.name,sub:[vcBillShort(c.lastInvNo).replace(/^Bill /,''),days+' days ago'].filter(Boolean).join(' · '),btn:send(num,getFestivalMessage('followup',c.name),c.phone,'followup'),
+      more:`data-k="follow" data-phone="${esc(c.phone)}" data-name="${esc(c.name||'')}" data-rel="${esc(c.religion||'')}" onclick="vcOutMenu(this)"`});
+  };
+  const every=getPendingDeliveryReviews(_reviewDateFilter,true),deliveryReviews=every.filter(x=>!x.skipped),skipped=every.filter(x=>x.skipped),n=deliveryReviews.length+followups.length,rn=deliveryReviews.length;
+  const older=getPendingDeliveryReviews('all').length-rn;
+  let html=vcHead('To send now',n+' customer'+(n===1?'':'s'))+'<div class="gb" id="out-now">'+(n?deliveryReviews.map(revRow).join('')+followups.map(fuRow).join(''):'<div class="gb-n">Nobody to write to now.</div>')
+    +(rn>1?`<div class="gb-f" style="display:flex;gap:8px;"><button type="button" class="btn btn-p" onclick="bulkSendReviews()">Send all${followups.length?' delivered':''} (${rn})</button><button type="button" class="btn btn-o pp-more" style="width:auto;" aria-label="More for all" data-k="all" data-n="${rn}" onclick="vcOutMenu(this)">…</button></div>`:'')+'</div>';
+  const days={'7':'last 7 days','30':'last 30 days','90':'last 90 days','all':'all time'},fold=(k,t,r,h)=>vcFold('out-'+k,t,r,h,_outOpen.has(k),"_outFold('"+k+"',this.open)");
+  let fest='',folds='';
 
   // Festival sections
   const upcoming=(cache.festivals||[])
@@ -14774,7 +14722,7 @@ async function renderOutreachPage(){
     const filterBtns=allReligions.map(r=>{
       const active=activeFilter.includes(r);
       const col=rColour[r]||'#888';
-      return`<button onclick="toggleFestFilter('${f.key}','${r}',${JSON.stringify(f.defaultFilter)})"
+      return`<button type="button" aria-pressed="${active}" onclick="toggleFestFilter('${_jsq(f.key)}','${r}',${esc(JSON.stringify(f.defaultFilter))})"
         style="padding:4px 10px;border-radius:12px;font-size:11px;font-weight:700;cursor:pointer;border:2px solid ${col};
           background:${active?col:'transparent'};color:${active?'#fff':col};">${r}</button>`;
     }).join('');
@@ -14788,9 +14736,7 @@ async function renderOutreachPage(){
     });
     if(window._sendAllData&&window._sendAllData[f.key])window._sendAllData[f.key].links=[...sendAllLinks];
 
-    html+=`<div class="card">
-      <div class="card-title">🎉 ${esc(f.name)} — ${dayLabel}</div>
-      ${fallbackNote}
+    fest+=fold('f-'+String(f.key).replace(/[^\w-]/g,''),esc(f.name)+', '+dayLabel.toLowerCase(),visible.length+' to send',`${fallbackNote}
       <div style="font-size:12px;color:#888;margin-bottom:10px;">${visible.length} to send · ${sentCount} already sent</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
         <span style="font-size:11px;color:#888;align-self:center;">Show:</span>
@@ -14807,24 +14753,16 @@ async function renderOutreachPage(){
           const num=vcIntlDigits(c.whatsapp||c.shippingPhone||'')||ph; // v14.71.0: foreign numbers keep their code
           const msg=getFestivalMessage(f.key,c.name,f.approx);
           const rCol=rColour[c.religion]||'#888';
-          return`<div class="list-row" style="align-items:flex-start;gap:8px;">
-            <div style="flex:1;min-width:0;">
-              <div class="list-main">${esc(c.name)}</div>
-              <div class="list-sub">${esc(c.state||'—')} · ${fmtDate(c.lastOrder)} · <span data-rel-phone="${esc(c.phone)}">${c.religion}</span></div>
-            </div>
-            <div class="out-b"><a href="https://wa.me/${num}?text=${encodeURIComponent(msg)}" target="_blank"
-              onclick="logMsg('${_jsq(c.phone)}','${f.key}',${yr},'');setTimeout(()=>renderOutreachPage(),600);"
-              class="btn btn-p btn-sm">💬 Send</a>
-            <button type="button" class="btn btn-o btn-sm pp-more" style="margin:0;" aria-label="More for ${esc(c.name||'')}" data-k="fest" data-phone="${esc(c.phone)}" data-name="${esc(c.name||'')}" data-rel="${c.religion}" onclick="vcOutMenu(this)">…</button></div>
-          </div>`;
+          return vcRow({date:c.lastOrder,name:c.name,sub:[c.state,c.religion].filter(Boolean).join(' · '),btn:send(num,msg,c.phone,f.key),more:`data-k="fest" data-phone="${esc(c.phone)}" data-name="${esc(c.name||'')}" data-rel="${esc(c.religion||'')}" onclick="vcOutMenu(this)"`});
         }).join('')
-      }
-    </div>`;
+      }`);
   });
 
-  if(upcoming.length===0){
-    html+=`<div class="card"><div style="color:#aaa;text-align:center;padding:20px;">No festivals in the next 30 days.</div></div>`;
-  }
+  folds+=fest||'<div class="pp-line" style="cursor:default;">Festivals in the next 30 days<span>0</span></div>';
+  folds+=fold('skip','Skipped',skipped.length,skipped.map(revRow).join('')||'<div class="gb-n">Nobody skipped.</div>');
+  folds+=fold('days','Delivered bills from the '+days[_reviewDateFilter],older>0?older+' older':'','<div style="display:flex;gap:6px;flex-wrap:wrap;">'+Object.keys(days).sort((a,b)=>a==='all'?1:b==='all'?-1:a-b).map(v=>`<button type="button" class="btn ${_reviewDateFilter===v?'btn-p':'btn-o'} btn-sm" style="width:auto;margin:0;" aria-pressed="${_reviewDateFilter===v}" onclick="setReviewDateFilter('${v}')">${v==='all'?'All time':v+' days'}</button>`).join('')+'</div>');
+  folds+=`<button type="button" class="pp-line" id="out-pause" onclick="toggleFuPause()"><span style="color:inherit;">${isFuPaused()?'Resume follow-ups':'Pause follow-ups'}<small style="display:block;color:#636366;font-size:12px;">${isFuPaused()?'Paused. Customers whose 45 days pass while paused are left out.':'For customers with no order for 45 days or more'}</small></span><span><i>›</i></span></button>`;
+  html+='<div class="card pp-folds">'+folds+'</div>';
 
   html+=`<div style="height:env(safe-area-inset-bottom);"></div>`;
 
@@ -14840,7 +14778,6 @@ function vcOutMenu(b){
     :d.k==='follow'?[rel,{label:'🚫 Opted out',danger:true,fn:()=>{logMsg(d.phone,'followup_opt_out',yr,'');again();}}]:[rel],b);
 }
 function setReviewDateFilter(v){_reviewDateFilter=v;renderOutreachPage();}
-function toggleReviewShowSkipped(v){_reviewShowSkipped=v;renderOutreachPage();}
 
 // v14.39.1: clear a backlog of delivery messages that were already sent outside the app's records
 function bulkMarkReviewsSent(){
@@ -17610,7 +17547,7 @@ function setSupTab(supId, tab) {
 
 let _dsDateFrom='',_dsDateTo='',_dsSupFilter='all',_dsSelectMode=false,_dsSelected=new Set(),_dsPayDate='';
 let _dsMissOnly=false; // v15.18.0: Missing details list
-let _dsTab='art',_dsdShow='due',_dsdSel=new Set(),_dsdDate=''; // v15.1.0: Shipping dues list
+let _dsdShow='due',_dsdSel=new Set(),_dsdDate=''; // v15.1.0: Shipping dues list
 
 function buildDSReportPage(){
   return `<div id="ds-report-content">
@@ -17813,12 +17750,44 @@ function _dsdMarkPaid(){
   renderDSReport();
 }
 function _dsMoney(v){return'₹'+(parseFloat(v)||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function _dsShowAll(){_dsDateFrom='';_dsDateTo='';_dsSupFilter='all';_dsFilter();}
 function _dsFilter(){_dsdSel.clear();_dsSelected.clear();renderDSReport();}
-function _dsSetTab(t){_dsTab=t;_dsMissOnly=false;_dsdSel.clear();_dsSelectMode=false;_dsSelected.clear();renderDSReport();}
+// v15.47.0: what is open on the page stays open when it is drawn again
+let _dsOpen=new Set(),_dsPaySup='',_dsMore=false;
+function _dsFold(k,on){if(on)_dsOpen.add(k);else _dsOpen.delete(k);}
+// Opens the bill, or ticks the suit while marking as paid
+function _dsRowTap(e,el){
+  if(e.target.closest('button,input,a'))return;
+  const t=el.querySelector('[data-ds-tick]');if(t){if(!t.disabled)t.click();return;}
+  const inv=invoices.find(i=>String(i.id)===el.dataset.inv);if(inv)_openEditInv(inv);
+}
+function _dsSetSuit(invId,idx,to){ // to: 'paid', 'upfront' or ''
+  const inv=invoices.find(i=>String(i.id)===String(invId)),arr=inv&&expandItems(inv.itemsArr),it=arr&&arr[idx];if(!it)return;
+  it.dsPaid=to==='paid';it.dsPaidDate=to==='paid'?today():'';it.dsUpfront=to==='upfront';inv.itemsArr=arr;_dsSaveInvs([inv]);renderDSReport();
+}
+function _dsMenu(b){
+  const id=b.dataset.inv,idx=+b.dataset.ix,x=_dsRows(false).find(q=>String(q.inv.id)===id&&q.idx===idx);if(!x)return;
+  const paid=x.dsPaid||x.dsUpfront,l=[{label:'🧾 Open bill',fn:()=>_openEditInv(x.inv)}];
+  if(!paid)l.push({label:'✓ Suit paid',fn:()=>_dsSetSuit(id,idx,'paid')},{label:'✓ Suit was paid upfront',fn:()=>_dsSetSuit(id,idx,'upfront')});
+  else l.push({label:'↩ Suit not paid',fn:()=>_dsSetSuit(id,idx,'')});
+  if(x.shipState!=='none'||x.shipPaid)l.push({label:x.shipPaid?'↩ Shipping not paid':'✓ Shipping paid',fn:()=>cycleDSShip(id,idx)});
+  uiSheet([x.inv.custName||'',x.inv.invNo||'','cost '+_dsMoney(x.suitCost),x.shipOwed!==null?'shipping '+_dsMoney(x.shipOwed):''].filter(Boolean).join(' · '),l,b);
+}
+// Mark as paid under one supplier: ticks all that can be paid, ready to untick
+function _dsPayStart(sup){
+  _dsSelectMode=true;_dsPaySup=String(sup);_dsMissOnly=false;_dsPayDate='';
+  _dsSelected=new Set(_dsListed().filter(r=>_dsSuitOpen(r)||_dsShipOpen(r)).map(r=>r.inv.id+'_'+r.idx));renderDSReport();
+}
+const _dsNo=inv=>vcBillShort(inv.invNo).replace(/^Bill /,'')||'No bill number';
+function _dsRowHtml(r,o){
+  const id=esc(String(r.inv.id));
+  return vcRow({date:r.dsDate,name:r.inv.custName||'',sub:_dsNo(r.inv)+' · '+(r.desc||'Suit')+(r.qty>1?' ×'+r.qty:'')+(o.sub||''),amt:o.amt,k:o.k,cls:o.cls,kb:o.kb,tick:o.tick,
+    attr:'data-tap data-inv="'+id+'" '+(o.attr||'')+' onclick="_dsRowTap(event,this)"',more:o.tick?'':'data-inv="'+id+'" data-ix="'+r.idx+'" onclick="_dsMenu(this)"'});
+}
 
 // v15.18.0: suits with no cost price or no shipping amount
 const _DS_MISS_BG='#fef3c7';
-function _dsMissToggle(){_dsMissOnly=_dsTab!=='art'||!_dsMissOnly;_dsTab='art';_dsdSel.clear();_dsSelected.clear();renderDSReport();}
+function _dsMissToggle(){_dsMissOnly=!_dsMissOnly;_dsPaySup='';_dsOpen.add('all');_dsdSel.clear();_dsSelected.clear();renderDSReport();}
 function _dsFillBtn(inv,what,idx){
   return `<button type="button" data-ds-fill="${esc(what+'|'+inv.id+'_'+idx)}" onclick="_dsFill('${_jsq(inv.id)}','${what}',${idx})" style="background:#fff;border:1.5px solid #d97706;color:#92400e;border-radius:8px;padding:7px 10px;min-height:36px;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer;">${what==='cost'?'Add cost':'Add shipping'}</button>`;
 }
@@ -17937,16 +17906,16 @@ function renderDSReport(){
         ${box('Suits due',b.suitDue,b.suitPaid)}${box('Shipping due',b.shipDue,b.shipPaid)}${box('Total due',b.suitDue+b.shipDue,b.suitPaid+b.shipPaid)}
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;font-size:13px;">
-        ${_dsTab==='dues'?'':`<div>Articles: <strong>${b.articles}</strong></div>
+        ${`<div>Articles: <strong>${b.articles}</strong></div>
         <div>Total Sale: <strong>${f(b.saleTotal)}</strong></div>
         <div>Ship Collected: <strong>${f(b.shipCollected)}</strong></div>
         <div>Courier Cost: <strong>${b.shipDue+b.shipPaid>0?f(b.shipDue+b.shipPaid):'<span style="color:#777;">not entered</span>'}</strong></div>`}
-        ${_dsTab==='dues'?'':`<div style="grid-column:1/-1;border-top:1px solid #ffe0b2;padding-top:6px;">Total profit (before GST): <span data-ds-profit="${esc(sid)}">${profitTxt(b)}</span>${notCounted(b)}</div>`}
+        ${`<div style="grid-column:1/-1;border-top:1px solid #ffe0b2;padding-top:6px;">Total profit (before GST): <span data-ds-profit="${esc(sid)}">${profitTxt(b)}</span>${notCounted(b)}</div>`}
         ${b.waiting?`<div style="grid-column:1/-1;background:#fef3c7;border-radius:6px;padding:6px 8px;color:#92400e;font-weight:600;">${b.waiting} bill${b.waiting===1?'':'s'} waiting for tariff, not in Shipping due yet</div>`:''}
-        ${b.shortfall>0.004&&_dsTab!=='dues'?`<div style="grid-column:1/-1;background:#fde8e8;border-radius:6px;padding:6px 8px;color:#c0392b;font-weight:600;">⚠️ Shipping shortfall: ${f(b.shortfall)} (courier cost > collected)</div>`:''}
+        ${b.shortfall>0.004?`<div style="grid-column:1/-1;background:#fde8e8;border-radius:6px;padding:6px 8px;color:#c0392b;font-weight:600;">⚠️ Shipping shortfall: ${f(b.shortfall)} (courier cost > collected)</div>`:''}
         ${b.paidNoAmt?`<div style="grid-column:1/-1;background:#fde8e8;border-radius:6px;padding:6px 8px;color:#991b1b;font-weight:600;">⚠️ ${b.paidNoAmt} bill${b.paidNoAmt===1?'':'s'} marked shipping paid with no amount</div>`:''}
         ${b.refundDue>0.004?`<div style="grid-column:1/-1;background:#dbeafe;border-radius:6px;padding:6px 8px;color:#1d4ed8;font-weight:600;">Refund due from supplier: ${f(b.refundDue)}</div>`:''}
-        ${b.voidCount&&_dsTab!=='dues'?`<div style="grid-column:1/-1;color:#666;">${b.voidCount} cancelled or returned, not in Articles or Total Sale</div>`:''}
+        ${b.voidCount?`<div style="grid-column:1/-1;color:#666;">${b.voidCount} cancelled or returned, not in Articles or Total Sale</div>`:''}
         ${b.missingCost>0?`<div style="grid-column:1/-1;color:#b45309;">⚠️ ${b.missingCost} article(s) missing cost price — excluded from Suits due</div>`:''}
       </div>
     </div>`;
@@ -17990,13 +17959,14 @@ function renderDSReport(){
     const lost=voids.reduce((s,r)=>s-(r.profit||0),0);
     return `<div id="ds-profit-line" style="padding:8px 8px 0;font-size:13px;font-weight:600;"><div style="display:flex;justify-content:space-between;gap:10px;"><span>Total profit (before GST)</span><span id="ds-profit-total">${profitTxt(b)}</span></div>${notCounted(b)}${lost>0.004?`<div style="color:#666;font-size:12px;font-weight:400;">${f(lost)} courier cost of cancelled or returned suits taken off</div>`:''}</div>`;
   };
+  const table=_dsSelectMode&&!_dsPaySup; // the ticks are in the table, or under one supplier
   const detailRows=listed.map(r=>{
     const key=r.inv.id+'_'+r.idx,isSelected=_dsSelected.has(key),jid=_jsq(r.inv.id);
     const c=r.shipOwed,owedShow=r.owed,profitShow=r.profit;
     const shortfall=c!==null?Math.max(0,c-r.shipCollected):0;
     const miss=r.missCost||r.missShip;
     return `<tr ${miss?`data-ds-miss="${esc(key)}" onclick="if(!event.target.closest('button,input'))_dsFill('${jid}','${r.missCost?'cost':'ship'}',${r.idx})" `:''}style="border-bottom:1px solid #f0e8da;${miss?'cursor:pointer;background:'+_DS_MISS_BG+';':isSelected?'background:#fff8ee;':''}">
-      ${_dsSelectMode?`<td style="padding:8px 6px;"><input type="checkbox" data-ds-tick="${esc(key)}" aria-label="Select ${esc(r.inv.invNo||r.inv.id)}" ${_dsSuitOpen(r)||_dsShipOpen(r)?'':'disabled'} ${isSelected?'checked':''} onchange="toggleDSSelect('${_jsq(key)}',this.checked)" style="accent-color:#e67e22;width:16px;height:16px;"/></td>`:''}
+      ${table?`<td style="padding:8px 6px;"><input type="checkbox" data-ds-tick="${esc(key)}" aria-label="Select ${esc(r.inv.invNo||r.inv.id)}" ${_dsSuitOpen(r)||_dsShipOpen(r)?'':'disabled'} ${isSelected?'checked':''} onchange="toggleDSSelect('${_jsq(key)}',this.checked)" style="accent-color:#e67e22;width:16px;height:16px;"/></td>`:''}
       ${td(esc(r.inv.invNo||r.inv.id)+(miss?'<div style="color:#92400e;font-size:11px;">Add '+(r.missCost&&r.missShip?'cost, shipping':r.missCost?'cost':'shipping')+' ›</div>':''),'font-weight:600;color:var(--brown);white-space:nowrap;')}
       ${td(esc(fmtDate(r.dsDate)),'white-space:nowrap;')}
       ${td(esc(r.inv.custName||'—'))}
@@ -18020,7 +17990,7 @@ function renderDSReport(){
     const suit=r.refund==='due'?badge('#dbeafe','#1d4ed8','Refund due from supplier'):r.refund==='got'?badge('#d1fae5','#065f46','✓ Refund received '+esc(fmtDate(r.refundDate))):r.released?badge('#f3f4f6','#4b5563','Nothing due'):suitBadge(r)+suitBtn(r,key,jid);
     const line=(t,a,h)=>`<div style="display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:6px;"><span style="color:#666;min-width:58px;">${t}</span>${a?'<strong>'+a+'</strong>':''}<span>${h}</span></div>`;
     return `<div data-ds-void="${k}" ${miss?`data-ds-miss="${k}" `:''}style="border-top:1px solid #f0e8da;padding:10px 8px;font-size:13px;overflow-wrap:anywhere;${miss?'background:'+_DS_MISS_BG+';':''}">
-      <div style="display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;">${_dsSelectMode&&!r.released?`<input type="checkbox" data-ds-tick="${k}" ${_dsSuitOpen(r)||_dsShipOpen(r)?'':'disabled'} aria-label="Select ${esc(r.inv.invNo||r.inv.id)}" ${_dsSelected.has(key)?'checked':''} onchange="toggleDSSelect('${_jsq(key)}',this.checked)" style="accent-color:#e67e22;width:22px;height:22px;margin:0;"/>`:''}<strong>${esc(r.inv.invNo||r.inv.id)}</strong><span style="color:#666;">${esc(fmtDate(r.dsDate))}</span>${badge('#fee2e2','#991b1b',r.unsent?'Cancelled before posting':esc(r.status))}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;">${table&&!r.released?`<input type="checkbox" data-ds-tick="${k}" ${_dsSuitOpen(r)||_dsShipOpen(r)?'':'disabled'} aria-label="Select ${esc(r.inv.invNo||r.inv.id)}" ${_dsSelected.has(key)?'checked':''} onchange="toggleDSSelect('${_jsq(key)}',this.checked)" style="accent-color:#e67e22;width:22px;height:22px;margin:0;"/>`:''}<strong>${esc(r.inv.invNo||r.inv.id)}</strong><span style="color:#666;">${esc(fmtDate(r.dsDate))}</span>${badge('#fee2e2','#991b1b',r.unsent?'Cancelled before posting':esc(r.status))}</div>
       <div>${esc(r.inv.custName||'—')} · ${r.prodNo?'#'+esc(r.prodNo)+' ':''}${esc(r.desc)}${r.qty>1?' × '+r.qty:''}</div>
       <div style="color:#666;font-size:12px;">🏭 ${esc(r.dsSupName||r.dsSupId)}</div>
       ${line('Suit',r.hasCost&&(!r.released||r.refund)?f(r.suitCost):'',suit)}
@@ -18033,57 +18003,56 @@ function renderDSReport(){
   const heads=['Invoice','Date','Customer','Article','Supplier','Suit','Shipping'].map(h=>`<th style="padding:8px 6px;">${h}</th>`).join('')
     +['Cost','Sale','Ship Coll.','Courier','Shortfall','Owed','Profit'].map(h=>`<th style="padding:8px 6px;text-align:right;">${h}</th>`).join('');
   const inp='padding:9px 10px;border-radius:8px;border:1.5px solid var(--border);font-size:13px;width:100%;';
-  const tab=(k,id,t)=>`<button type="button" id="${id}" aria-pressed="${_dsTab===k}" onclick="_dsSetTab('${k}')" class="btn ${_dsTab===k?'btn-p':'btn-o'} btn-sm" style="flex:1;">${t}</button>`;
+  // v15.47.0: what needs the owner, then what is to be paid to each supplier; everything else is one tap away
+  const tot=Object.values(bySup).reduce((t,b)=>({s:t.s+b.suitDue,c:t.c+b.shipDue,p:t.p+b.profit,n:t.n+b.notCounted,ok:t.ok+b.counted}),{s:0,c:0,p:0,n:0,ok:0}),pf=Math.round(tot.p);
+  const byDay=l=>l.sort((a,b)=>String(b.dsDate||'').localeCompare(String(a.dsDate||''))),w=(n,a)=>n+' '+a+(n===1?'':'s');
+  const back=filtered.filter(r=>r.refund==='due'),need=byDay([...missing.filter(r=>r.refund!=='due'),...back]),pay=byDay(filtered.filter(r=>r.owed>0.004)),paid=byDay(filtered.filter(r=>!r.isVoid&&(r.dsPaid||r.dsUpfront)&&!(r.owed>0.004)));
+  const needRow=r=>{const j=_jsq(r.inv.id),what=r.missCost?'cost':'ship';return r.refund==='due'?_dsRowHtml(r,{amt:r.suitCost,k:'Refund due',cls:'way',kb:`onclick="_dsOpen.add('void');renderDSReport();document.getElementById('ds-void-card')?.scrollIntoView({block:'center'})"`})
+    :_dsRowHtml(r,{amt:r.missCost?r.saleAmt:r.suitCost,k:r.missCost&&r.missShip?'Add cost, shipping':r.missCost?'Add cost':'Add shipping',cls:'warn',kb:`data-ds-need="${esc(r.inv.id+'_'+r.idx)}" onclick="_dsFill('${j}','${what}',${r.idx})"`});};
+  const payRow=(r,tick)=>{const key=r.inv.id+'_'+r.idx,suit=!r.released&&!r.dsPaid&&!r.dsUpfront&&r.hasCost;return _dsRowHtml(r,{amt:r.owed,sub:suit&&r.shipOwed>0&&!r.shipPaid?', with shipping':'',k:suit?'Not paid':'Shipping due',cls:'way',attr:'data-ds-pay="'+esc(key)+'"',
+    tick:tick?`<input type="checkbox" data-ds-tick="${esc(key)}" aria-label="Select ${esc(r.inv.invNo||r.inv.id)}" ${_dsSuitOpen(r)||_dsShipOpen(r)?'':'disabled'} ${_dsSelected.has(key)?'checked':''} onchange="toggleDSSelect('${_jsq(key)}',this.checked)"/>`:''});};
+  const cap=(l,fn)=>l.slice(0,_dsMore?l.length:25).map(fn).join('')+(!_dsMore&&l.length>25?`<div class="gb-f"><button type="button" class="btn btn-o" onclick="_dsMore=true;renderDSReport()">Show all ${l.length}</button></div>`:'');
+  const paySups=[...new Set(pay.map(r=>r.dsSupId))].map(id=>{const l=pay.filter(r=>r.dsSupId===id),on=_dsSelectMode&&_dsPaySup===id;
+    return vcHead((l[0].dsSupName||id)+', to pay',vcAmt(l.reduce((t,r)=>t+r.owed,0)))+`<div class="gb" data-ds-paysup="${esc(id)}">${cap(l,r=>payRow(r,on))}<div class="gb-f">${on?_dsPayBar()+'<button type="button" class="btn btn-o" style="margin-top:10px;" onclick="toggleDSSelectMode()">Cancel</button>':l.some(r=>_dsSuitOpen(r)||_dsShipOpen(r))?`<button type="button" class="btn btn-p" data-ds-paygo="${esc(id)}" onclick="_dsPayStart(this.dataset.dsPaygo)">Mark as paid</button>`:'<div class="gb-n" style="padding:0;">Add the cost first, then mark as paid.</div>'}</div></div>`;}).join('');
+  const filt=[_dsDateFrom?'from '+fmtDate(_dsDateFrom):'',_dsDateTo?'to '+fmtDate(_dsDateTo):'',_dsSupFilter!=='all'?supNames.get(_dsSupFilter)||'one supplier':''].filter(Boolean).join(' ');
+  const fold=(k,id,t,n,h)=>vcFold(id,t,n,h,_dsOpen.has(k),"_dsFold('"+k+"',this.open)");
 
   el.innerHTML=`
-    <!-- Filters -->
-    <div class="card" style="margin-bottom:12px;">
-      <div style="display:flex;gap:8px;margin-bottom:12px;">${tab('art','dsd-tab-art','📋 Articles')}${tab('dues','dsd-tab-dues','🚚 Shipping dues')}</div>
-      ${missing.length||_dsMissOnly?`<button type="button" id="ds-miss" aria-pressed="${_dsMissOnly}" onclick="_dsMissToggle()" class="btn ${_dsMissOnly?'btn-p':'btn-o'} btn-sm" style="width:100%;margin-bottom:12px;${_dsMissOnly?'':'background:'+_DS_MISS_BG+';border-color:#d97706;color:#92400e;'}">⚠️ Missing details (${missing.length})${_dsMissOnly?' · tap to show all':''}</button>`:''}
-      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
-        <div class="fg" style="margin-bottom:0;flex:1;min-width:130px;"><label style="font-size:11px;">From</label>
-          <input type="date" value="${esc(_dsDateFrom)}" onchange="_dsDateFrom=this.value;_dsFilter()" style="${inp}"/></div>
-        <div class="fg" style="margin-bottom:0;flex:1;min-width:130px;"><label style="font-size:11px;">To</label>
-          <input type="date" value="${esc(_dsDateTo)}" onchange="_dsDateTo=this.value;_dsFilter()" style="${inp}"/></div>
-        <div class="fg" style="margin-bottom:0;flex:2;min-width:150px;"><label style="font-size:11px;">Supplier</label>
-          <select id="ds-sup" onchange="_dsSupFilter=this.value;_dsFilter()" style="${inp}">${supOpts}</select></div>
-        <button onclick="_dsDateFrom='';_dsDateTo='';_dsSupFilter='all';_dsFilter()" class="btn btn-o btn-sm" style="white-space:nowrap;">Clear</button>
-      </div>
-      ${_dsTab==='art'?`<div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;">
-        <button id="ds-bulk" onclick="toggleDSSelectMode()" class="btn btn-o btn-sm" style="margin-left:auto;">${_dsSelectMode?'✕ Cancel':'☑ Bulk mark suits paid'}</button>
-        <button onclick="exportDSExcel()" class="btn btn-o btn-sm">⬇️ Export Excel</button>
-      </div>${_dsSelectMode?_dsPayBar():''}`:''}
-    </div>
-
+    <div class="pp-boxes two" id="ds-top"><div><small>You owe suppliers</small><b>${vcAmt(tot.s+tot.c)}</b><small>suits ${vcAmt(tot.s)} · shipping ${vcAmt(tot.c)}</small></div><div><small>Profit before GST</small><b>${tot.ok?(pf<0?'-':'')+vcAmt(Math.abs(pf)):'—'}</b><small>${tot.n?w(tot.n,'suit')+' not counted':w(tot.ok,'suit')}</small></div></div>
+    ${filt?`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;color:#636366;padding:0 4px;" id="ds-showing"><span style="min-width:0;overflow-wrap:anywhere;">Showing ${esc(filt)} only</span><button type="button" class="ui-linkbtn" style="flex:none;" onclick="_dsShowAll()">Show all</button></div>`:''}
     ${_dsNoHtml()}
-
-    <!-- Summary cards -->
-    ${summaryHtml?`<div class="card" style="margin-bottom:12px;">
-      <div class="card-title">📊 Summary by Supplier</div>
+    ${need.length?vcHead('Needs you',w(need.length,'suit'))+'<div class="gb" id="ds-need">'+cap(need,needRow)+'</div>':''}
+    ${paySups||`<div class="gb" id="ds-clear"><div class="gb-n">${filtered.length?'Nothing to pay to suppliers.':'No dropship suits'+(filt?' for this choice.':' yet.')}</div></div>`}
+    <div class="card pp-folds">
+    ${fold('paid','ds-f-paid','Paid suits',paid.length,paid.length?'<div>'+cap(paid,r=>_dsRowHtml(r,{amt:r.suitCost,k:r.dsUpfront?'Paid upfront':'Paid'+(r.dsPaidDate?' '+fmtDate(r.dsPaidDate):'')}))+'</div>':'<div class="gb-n">None yet.</div>')}
+    ${fold('dues','dsd-f-dues','Shipping dues by courier','',_dsDuesHtml()+(courierHtml?`<div class="card" style="margin-bottom:12px;"><div class="card-title">🚚 Courier Breakdown</div>${courierHtml}</div>`:''))}
+    ${fold('all','ds-f-all','All suits, sale and profit',filtered.length,`
+      ${missing.length||_dsMissOnly?`<button type="button" id="ds-miss" aria-pressed="${_dsMissOnly}" onclick="_dsMissToggle()" class="btn ${_dsMissOnly?'btn-p':'btn-o'} btn-sm" style="width:100%;margin-bottom:12px;">Missing details (${missing.length})${_dsMissOnly?' · tap to show all':''}</button>`:''}
       ${summaryHtml}
-    </div>`:''}
-
-    ${_dsTab==='dues'?_dsDuesHtml():`<!-- Detail table -->
-    <div class="card" style="margin-bottom:12px;">
-      <div class="card-title">${_dsMissOnly?'⚠️ Missing details':'📋 DS Articles'} (${listed.length})</div>
+      <div style="display:flex;gap:10px;margin:10px 0;flex-wrap:wrap;">
+        <button id="ds-bulk" onclick="_dsPaySup='';toggleDSSelectMode()" class="btn btn-o btn-sm">${table?'✕ Cancel':'☑ Bulk mark suits paid'}</button>
+        <button onclick="exportDSExcel()" class="btn btn-o btn-sm">⬇️ Export Excel</button>
+      </div>${table?_dsPayBar():''}
+      <div class="card-title" style="margin-top:12px;">${_dsMissOnly?'Missing details':'Each suit'} (${listed.length})</div>
       ${listed.length?`<div class="ds-scroll" style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;min-width:900px;">
-        <thead><tr style="background:var(--goldp);text-align:left;">${_dsSelectMode?'<th style="padding:8px 6px;"></th>':''}${heads}</tr></thead>
+        <thead><tr style="background:var(--goldp);text-align:left;">${table?'<th style="padding:8px 6px;"></th>':''}${heads}</tr></thead>
         <tbody>${detailRows}</tbody>
-      </table></div>${owedSum('ds-owed-total',listed)}${_dsMissOnly?'':profitSum()}`:'<div style="text-align:center;color:#666;padding:20px;">'+(voids.length?'Only cancelled or returned suits here, listed below':_dsMissOnly?'✅ Nothing missing: every suit here has its cost and shipping':'No DS articles found for selected filters')+'</div>'}
-    </div>
-
-    ${voids.length?`<div class="card" id="ds-void-card" style="margin-bottom:12px;">
-      <div class="card-title">↩ Cancelled / returned (${voids.length})</div>
-      <div style="color:#666;font-size:12px;margin-bottom:6px;">Not counted as sale or profit.</div>
+      </table></div>${owedSum('ds-owed-total',listed)}${_dsMissOnly?'':profitSum()}`:'<div style="text-align:center;color:#666;padding:20px;">'+(voids.length?'Only cancelled or returned suits here, listed below':_dsMissOnly?'✅ Nothing missing: every suit here has its cost and shipping':'No DS articles found for selected filters')+'</div>'}`)}
+    ${voids.length?fold('void','ds-f-void','Cancelled or returned',voids.length,`<div id="ds-void-card">
+      <div style="color:#636366;font-size:13px;margin-bottom:6px;">Not counted as sale or profit.</div>
       ${voidRows}
-      ${owedSum('ds-void-owed-total',voids)}
-    </div>`:''}
-
-    <!-- Courier breakdown -->
-    ${courierHtml?`<div class="card" style="margin-bottom:12px;">
-      <div class="card-title">🚚 Courier Breakdown</div>
-      ${courierHtml}
-    </div>`:''}`}
+      ${owedSum('ds-void-owed-total',voids)}</div>`):''}
+    ${fold('filt','ds-f-filt','Dates, supplier and Excel',filt?'On':'',`<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
+        <div class="fg" style="margin-bottom:0;flex:1;min-width:130px;"><label style="font-size:12px;">From</label>
+          <input type="date" value="${esc(_dsDateFrom)}" onchange="_dsDateFrom=this.value;_dsFilter()" style="${inp}"/></div>
+        <div class="fg" style="margin-bottom:0;flex:1;min-width:130px;"><label style="font-size:12px;">To</label>
+          <input type="date" value="${esc(_dsDateTo)}" onchange="_dsDateTo=this.value;_dsFilter()" style="${inp}"/></div>
+        <div class="fg" style="margin-bottom:0;flex:2;min-width:150px;"><label style="font-size:12px;">Supplier</label>
+          <select id="ds-sup" onchange="_dsSupFilter=this.value;_dsFilter()" style="${inp}">${supOpts}</select></div>
+        <button onclick="_dsShowAll()" class="btn btn-o btn-sm" style="white-space:nowrap;width:auto;">Clear</button>
+        <button onclick="exportDSExcel()" class="btn btn-o btn-sm" style="white-space:nowrap;width:auto;">⬇️ Excel</button>
+      </div>`)}
+    </div>
   `;
   const newScroll=keepX?el.querySelector('.ds-scroll'):null;if(newScroll)newScroll.scrollLeft=keepX;
 }
@@ -18108,7 +18077,7 @@ function toggleDSSelect(key,checked){
 }
 
 function toggleDSSelectMode(){
-  _dsSelectMode=!_dsSelectMode;_dsPayDate='';
+  _dsSelectMode=!_dsSelectMode;_dsPayDate='';if(!_dsSelectMode)_dsPaySup='';
   _dsSelected.clear();
   renderDSReport();
 }
@@ -18116,7 +18085,7 @@ function toggleDSSelectMode(){
 // v15.33.0: which suits a bulk mark can touch. Paid, Upfront and taken-back suits keep their marks; no cost price = nothing to pay yet.
 const _dsSuitOpen=r=>r.hasCost&&!r.released&&!r.dsPaid&&!r.dsUpfront;
 const _dsShipOpen=r=>r.hasCost&&!r.released&&r.shipOwed!==null&&!r.shipPaid;
-function _dsListed(){return _dsRows().filter(r=>!_dsMissOnly||r.missCost||r.missShip);}
+function _dsListed(){return _dsRows().filter(r=>(!_dsMissOnly||r.missCost||r.missShip)&&(!_dsPaySup||r.dsSupId===_dsPaySup));}
 function _dsPayAll(){
   const can=_dsListed().filter(_dsSuitOpen).map(r=>r.inv.id+'_'+r.idx),every=can.every(k=>_dsSelected.has(k));
   _dsSelected=new Set(every?[]:can);renderDSReport();
@@ -18134,7 +18103,7 @@ function _dsPayBar(){
     <button type="button" id="ds-all" onclick="_dsPayAll()" ${can.length?'':'disabled'} class="btn btn-o btn-sm">${every?'☐ Clear all':'☑ Select all'}</button>
     <div class="fg" style="margin:0;"><label for="ds-paid-on" style="font-size:11px;">Paid on</label>
       <input type="date" id="ds-paid-on" value="${_dsPayOn()}" onchange="_dsPayDate=this.value" style="padding:8px 10px;border-radius:8px;border:1.5px solid var(--border);font-size:13px;"/></div>
-    ${x.nSuits?`<button type="button" id="ds-mark-suits" onclick="bulkDSMarkPaid()" class="btn btn-p btn-sm">✓ Mark ${w(x.nSuits)} paid · ${f(x.suitAmt)}</button>`:''}
+    ${x.nSuits?`<button type="button" id="ds-mark-suits" onclick="bulkDSMarkPaid()" class="btn ${x.nShips?'btn-o':'btn-p'} btn-sm">✓ Mark ${w(x.nSuits)} paid · ${f(x.suitAmt)}</button>`:''}
     ${x.nShips?`<button type="button" id="ds-mark-both" onclick="bulkDSMarkPaid(true)" class="btn btn-p btn-sm">✓ Mark ${x.nSuits?'suits + shipping':'shipping'} paid · ${f(x.suitAmt+x.shipAmt)}</button>`:''}
     ${can.length?'':'<div style="font-size:12px;color:#666;">No unpaid suits in this list</div>'}
     ${noCost?`<div style="flex-basis:100%;font-size:12px;color:#92400e;">${w(noCost)} with no cost price cannot be ticked until the cost is added</div>`:''}
@@ -18151,7 +18120,7 @@ function bulkDSMarkPaid(withShip){
     y.suits.forEach(r=>{const arr=pick(r);if(!arr)return;arr[r.idx].dsPaid=true;arr[r.idx].dsPaidDate=day;r.inv.itemsArr=arr;changed.add(r.inv);});
     if(withShip)y.ships.forEach(r=>{if(_dsSetShip(r.inv,[r.idx],true,day))changed.add(r.inv);});
     _dsSaveInvs([...changed]);
-    _dsSelected.clear();_dsSelectMode=false;_dsPayDate='';
+    _dsSelected.clear();_dsSelectMode=false;_dsPaySup='';_dsPayDate='';
     toast('✓ Marked paid · '+_dsMoney(y.suitAmt+(withShip?y.shipAmt:0)));
     renderDSReport();
   });

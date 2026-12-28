@@ -10,7 +10,7 @@ const INVS=()=>[inv('A',[P()]),inv('B',[P({qty:2,splitKey:'k1'}),it(),P({costPri
 const tests=[];const T=(n,f,o)=>tests.push({n,f,o:o||{}});
 async function start(o){
   const l=(o.l||INVS)(),sup=o.sup||[S1,S2],be=makeBackend();be.sheets.Invoices=JSON.parse(JSON.stringify(l));be.sheets.Suppliers=sup;
-  const p=await openApp(be,o.empty?{}:{vc_inv:l,vc_sup:sup});if(o.vp)await p.setViewportSize(o.vp);await p.waitForTimeout(1500);await waitIdle(p,60000);await p.waitForTimeout(600);await p.evaluate(()=>showSubPage('dsreport'));return{p,be};
+  const p=await openApp(be,o.empty?{}:{vc_inv:l,vc_sup:sup});if(o.vp)await p.setViewportSize(o.vp);await p.waitForTimeout(1500);await waitIdle(p,60000);await p.waitForTimeout(600);await p.evaluate(()=>{showSubPage('dsreport');_dsOpen=new Set(['paid','dues','all','void','filt']);renderDSReport();});return{p,be};
 }
 const line=(p,id,i)=>p.evaluate(([id,i])=>{const x=expandItems(invoices.find(v=>v.id===id).itemsArr)[i||0];return[x.dsSupId,x.dsSupName];},[id,i]);
 const sheet=(be,id)=>{const r=be.sheets.Invoices.find(x=>x.id===id);return{r,a:typeof r.itemsArr==='string'?JSON.parse(r.itemsArr):r.itemsArr};};
@@ -31,7 +31,7 @@ T('Two suppliers: nothing is guessed; all are listed with a count, whatever the 
   assert.equal((await line(p,'A'))[0],'__pending__');assert.equal(sheet(be,'A').r.invUpdatedAt,T0);
   const c=p.locator('#ds-nosup');assert.match(await c.innerText(),/No supplier chosen \(4\)/);assert.match(await c.innerText(),/INV-F[\s\S]*Returned/);
   await p.evaluate(()=>{_dsDateTo='2020-01-01';_dsSupFilter='S2';renderDSReport();});assert.match(await c.innerText(),/\(4\)/);
-  await p.click('#dsd-tab-dues');assert.equal(await c.count(),1);
+  assert.equal(await c.count(),1);
 });
 T('Pick the supplier for one, then for all the rest',async(p,be)=>{
   assert.equal(await p.locator('#ds-nosup-save').isDisabled(),true);
@@ -59,7 +59,7 @@ for(const [n,vp] of [['phone',{width:390,height:844}],['small phone',{width:320,
 },{vp});
 const X='"><img src=x onerror="window.__x=1">',Q="');window.__x=2;//\\";
 T('Security: hostile ids, names and supplier text run nothing and still save',async p=>{
-  await p.evaluate(()=>{window.__x=undefined;showSubPage('dsreport');});await p.click('#ds-nosup-all');await p.selectOption('#ds-nosup-pick',{index:1});await p.click('#ds-nosup-save');await p.waitForTimeout(300);
+  await p.evaluate(()=>{window.__x=undefined;showSubPage('dsreport');_dsOpen=new Set(['paid','dues','all','void','filt']);renderDSReport();});await p.click('#ds-nosup-all');await p.selectOption('#ds-nosup-pick',{index:1});await p.click('#ds-nosup-save');await p.waitForTimeout(300);
   assert.equal(await p.locator('#ds-nosup').count(),0);assert.equal(await p.evaluate(()=>window.__x),undefined);assert.equal(await p.locator('#ds-report-content img').count(),0);
 },{sup:[{id:X,name:X,updatedAt:T0},{id:Q,name:Q,updatedAt:T0}],l:()=>[inv(Q,[P({desc:X})],{invNo:X,custName:X}),inv("a_b'c",[P(),null,5])]});
 (async()=>{let p=0,f=0;const only=process.env.ONLY;for(const t of tests){if(only&&!t.n.includes(only))continue;let x;try{x=await start(t.o);await t.f(x.p,x.be);assert.deepEqual(x.p.errors,[]);p++;console.log('PASS '+t.n);}catch(e){f++;console.log('FAIL '+t.n+'\n   '+String(e.message).slice(0,500));}finally{if(x)await x.p.close2();}}console.log(p+' passed, '+f+' failed');process.exit(f?1:0);})();

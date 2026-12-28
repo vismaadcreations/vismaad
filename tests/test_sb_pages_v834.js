@@ -10,7 +10,7 @@ const OLD=n=>INV().slice(0,n===undefined?5:n).map((v,i)=>({id:'INV:'+v.id,key:'I
 const tests=[];
 const run=(n,f,o)=>tests.push({n,f:async()=>{
   o=o||{};const be=makeBackend();be.sheets.Invoices=INV();be.sheets.SalesBook=OLD(o.old);be.sheets.Settings[0].legalName='Test Name';
-  const p=await openApp(be,{vc_inv:INV(),vc_s:{address:'A',phone:'9999999999',legalName:'Test Name'}});if(o.vp)await p.setViewportSize(o.vp);
+  const p=await openApp(be,{vc_inv:INV(),vc_s:{address:'A',phone:'9999999999',legalName:'Test Name',gstin:'03ABCDE1234F1Z5',gstEnabled:true,gstStartDate:'2026-11-01'}});if(o.vp)await p.setViewportSize(o.vp);
   await ready(p);await p.evaluate(()=>showSubPage('salesbook'));await p.waitForTimeout(300);
   try{await f(p,be);assert.deepEqual(p.errors,[]);}finally{await p.close2();}
 }});
