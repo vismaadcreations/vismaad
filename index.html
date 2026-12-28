@@ -3,10 +3,15 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.62.0
+APP: Vismaad Creations v15.63.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 29-Dec-2026 - v15.62.0: THE ROW YOU CAME FROM. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner approved it.
+LAST_CHANGE: 29-Dec-2026 - v15.63.0: THE OTHER PHONE IS CHECKED BEFORE THE SALES BOOK PRINTS. Nothing to set up. Code.gs unchanged. No calculation is changed. The owner agreed.
+(TP1) Two phones printing the Sales Book at the same moment could use the same page numbers. Now new pages print only after a sync and a "hold" in the PrintLog sheet (_sbClaim: status claim, or tap on an iPhone; write it, read again, give way if another phone has one). If the sheet cannot be reached the book is not printed; invoices and labels still can be.
+(TP2) Print page: "Checking the other phone…", then it prints. iPhone prints only straight from a tap, so there it shows Print now, good for 90 seconds. A hold ends by itself: claim after 3 minutes, tap after 30, sooner when the app is opened there.
+(TP3) The Sales Book page uses the same hold when it prepares pages, and keeps it (status ask, 30 minutes) until "Did all pages print?" is answered.
+TESTS: test_sb_two_phones_v863.js.
+PREV_CHANGE: 29-Dec-2026 - v15.62.0: THE ROW YOU CAME FROM. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner approved it.
 (RM1) Going back to a list, the row you opened glows soft blue for about 2 seconds and stands near the middle of the screen (a row already there is not moved). A thin blue line on its left stays until another row of that list is opened. mkOpened, mkBack, mkDraw; style rules in #mk-style, so a sync that redraws the list keeps them.
 (RM2) Lists: Sales, Home, Tracking, Inventory (and Dropship articles), Payments, Customers, Dropship Report (MK_LISTS). A new list needs a line there and a data attribute on its rows.
 TESTS: test_came_from_row_v862.js.
@@ -23340,16 +23345,47 @@ function vcSbSaveLegal(){
 }
 async function vcSbPrepare(){
   showLoading('Syncing before printing…');
-  let ok=false;
-  try{
-    ok=await scSyncFirst();
-    if(ok)ok=await vcxPush();
-    if(ok)ok=await vcxPull(true);
-  }catch(e){ok=false;}
+  const r=await _sbClaim(); // v15.63.0: also holds the page numbers, so the other phone waits
   hideLoading();
-  _sbReady=!!ok;
-  if(!ok)toast('⚠️ Sync did not finish. Nothing can be printed until it does, so the book stays correct on every device.',6000);
+  _sbReady=r.ok;
+  if(!r.ok)toast('⚠️ '+r.msg,7000);
   vcSbRender();
+}
+// ── v15.63.0: ONE PHONE AT A TIME ──
+// A hold is a PrintLog record of its own: 'claim' while a phone checks and prints, 'ask' while the Sales Book page waits for its
+// answer, 'done' when given back. Each phone writes its hold first and reads the sheet after that, so of two phones at least one
+// sees the other's hold; whoever sees one gives way.
+const SB_HOLD_MS={claim:180000,tap:1800000,ask:1800000}; // tap: an iPhone, which can send nothing while Safari prints
+let _sbHold=null; // {rec, until, kind}: this phone may print new pages until then
+function _sbOther(mine){
+  const now=Date.now(),t=r=>Date.parse(r.updatedAt||'');
+  return printLog.find(r=>r&&String(r.id)!==mine&&SB_HOLD_MS[r.status]&&now-t(r)<SB_HOLD_MS[r.status]&&t(r)-now<600000)
+    ||printLog.find(r=>r&&String(r.id)!==mine&&r.status==='printed'&&Math.abs(now-t(r))<180000&&_apArr(r.sb).some(p=>p&&!sbRows.some(x=>x.fy===p.fy&&parseInt(x.page)===parseInt(p.page)))); // printed, its pages still on the way
+}
+function _sbGive(rec){if(!rec)return;rec.status='done';vcxStore('pr',rec);vcxPush();}
+function _sbDrop(){const h=_sbHold;_sbHold=null;_sbReady=false;if(h)_sbGive(h.rec);}
+function _sbHoldCheck(){ // not used in time: given back
+  if(!_sbHold||Date.now()<_sbHold.until)return;
+  _sbDrop();vcApDash();if(document.getElementById('vc-sb')&&!_sbAsking())vcSbRender();
+}
+async function _sbSent(id){for(let i=0;i<3;i++){await vcxPush();if(!(_vcxDirty().pr||[]).map(String).includes(id))return true;}return false;} // a push already running may not carry it
+async function _sbClaim(){
+  const no='Could not check the other phone, so the Sales Book was not printed. Try again when the internet is working.';
+  const busy=o=>({ok:false,msg:o.status==='ask'?'The other phone has printed Sales Book pages. Open the Sales Book there and answer "Did all pages print properly?" first.':'The other phone is printing the Sales Book. Try again in '+(o.status==='tap'?'a while, or open the app there.':'3 minutes.')});
+  if(_sbHold)_sbDrop();
+  {const old=String(lsGet('vc_sb_hold','')),r=old&&printLog.find(x=>String(x.id)===old&&(x.status==='claim'||x.status==='tap'));if(r)_sbGive(r);} // left when this app was closed
+  let rec=null,o;
+  try{
+    if(!(await scSyncFirst())||!(await vcxPush())||!(await vcxPull(true)))return{ok:false,msg:no};
+    if((o=_sbOther('')))return busy(o);
+    rec=_apNewRec(_vcUsePdf()?'tap':'claim');lsSet('vc_sb_hold',String(rec.id));vcxStore('pr',rec);
+    if(!(await _sbSent(String(rec.id)))||!(await vcxPull(true))){_sbGive(rec);return{ok:false,msg:no};}
+    if((o=_sbOther(String(rec.id)))){_sbGive(rec);return busy(o);}
+  }catch(e){console.warn('hold',e);if(rec)_sbGive(rec);return{ok:false,msg:no};}
+  const until=Math.min(Date.now()+90000,Date.parse(rec.updatedAt)+SB_HOLD_MS[rec.status]-10000); // slow internet: never past the hold itself
+  if(!(until>Date.now())){_sbGive(rec);return{ok:false,msg:no};}
+  _sbHold={rec,until,kind:''};setTimeout(_sbHoldCheck,Math.max(500,until-Date.now()+500));
+  return{ok:true};
 }
 const _SB_CSS='*{box-sizing:border-box;margin:0;padding:0;}@page{size:A4 landscape;margin:8mm;}'
   +'body{font-family:Arial,Helvetica,sans-serif;color:#111;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact;}'
@@ -23387,14 +23423,18 @@ function vcSbPrint(){
   const pending=sbPending(vcSbEntries(),sbRows);
   if(!pending.length)return;
   const pages=sbPaginate(pending,sbRows,_vcFirstFy());
-  _sbBatch={pages,id:uid()};_sbAskSave('new',_sbBatch); // v15.34.0
-  if(!vcOpenPrintDoc('Sales Book',_SB_CSS,pages.map(p=>sbPageHtml(p,{legal})).join(''))){_sbBatch=null;_sbAskSave();return;}
+  if(!_sbHold||Date.now()>=_sbHold.until){_sbDrop();vcSbRender();toast('⚠️ Too much time has passed. Sync and prepare the pages again.',5000);return;} // v15.63.0
+  const hold=_sbHold;_sbHold=null;
+  _sbBatch={pages,id:String(hold.rec.id)};_sbAskSave('new',_sbBatch); // v15.34.0; v15.63.0: the hold's own id
+  if(!vcOpenPrintDoc('Sales Book',_SB_CSS,pages.map(p=>sbPageHtml(p,{legal})).join(''))){_sbBatch=null;_sbAskSave();_sbGive(hold.rec);return;}
+  hold.rec.status='ask';vcxStore('pr',hold.rec);vcxPush();
   vcSbRender();
 }
 async function vcSbConfirm(yes){
   if(_sbBusy)return;
   const b=_sbBatch;_sbReady=false;
-  if(!yes||!b){_sbBatch=null;_sbAskSave();vcSbRender();return;}
+  const free=()=>{if(b)_sbGive(printLog.find(r=>String(r.id)===String(b.id)&&r.status==='ask'));}; // v15.63.0
+  if(!yes||!b){_sbBatch=null;_sbAskSave();free();vcSbRender();return;}
   _sbBusy=true;showLoading('Adding to the book…');
   const read=await vcxPull(true).catch(()=>false);
   _sbBusy=false;
@@ -23404,13 +23444,14 @@ async function vcSbConfirm(yes){
   if(clash){
     hideLoading();
     toast('⚠️ Another device printed these entries first. Discard these pages and prepare again.',7000);
-    vcSbRender();return;
+    free();vcSbRender();return;
   }
   const at=new Date().toISOString();
   b.pages.forEach(p=>p.rows.forEach(r=>{
     vcxStore('sb',{id:r.key,key:r.key,type:r.type,rank:r.rank,date:r.date,fy:p.fy,vol:p.vol,page:p.page,serial:r.serial,docNo:r.docNo,cust:r.cust,pos:r.pos,items:r.items,qty:r.qty,tax5:r.tax5,tax18:r.tax18,cgst:r.cgst,sgst:r.sgst,igst:r.igst,total:r.total,remarks:r.remarks,printedAt:at,batch:b.id});
   }));
   const ok=await vcxPush();
+  free(); // after the pages are in the sheet
   hideLoading();
   toast(ok?'✅ Added to the book. File the pages and sign the last one.':'⚠️ Added here, sheet upload will retry on the next sync.',5000);
   vcSbRender();
@@ -26133,8 +26174,15 @@ function _apSbKeep(rec,pages,re){ // after the print has started
   const seen=new Set();re.forEach(x=>{if(seen.has(x.rec.id))return;seen.add(x.rec.id);x.rec.sbRedoDone=true;vcxStore('pr',x.rec);});
 }
 // One batch, started inside the tap. kind: 'all' | 'lbl' | 'inv' | 'sb' | 'sbre'
+let _apBusy='';
 function vcApPrint(kind){
-  const rec=_apNewRec('printed');let started=false;
+  if(_apBusy)return;
+  // v15.63.0: new Sales Book pages only after the other phone was checked
+  const book=(kind==='all'||kind==='sb')&&!_sbAsking()&&_apSbPending().length>0;
+  if(book&&(!_sbHold||Date.now()>=_sbHold.until)){_apCheck(kind);return;}
+  const rec=book?_sbHold.rec:_apNewRec('printed');let started=false;
+  if(book){_sbHold=null;_sbReady=false;rec.status='printed';rec.createdAt=new Date().toISOString();}
+  const stop=()=>{if(book)_sbGive(rec);};
   try{
     if(kind==='all'){ // v15.61.0
       const a=_apAll(),book=a.sb.map(p=>sbPageHtml(p,{legal:S.legalName||''})).concat(_apRedoPages(a.re));
@@ -26168,11 +26216,22 @@ function vcApPrint(kind){
       started=vcOpenPrintDoc('Sales Book',_SB_CSS,html)!==false;
       if(started)_apSbKeep(rec,[],re);
     }else return;
-  }catch(e){console.warn('print',e);toast('⚠️ Could not print: '+((e&&e.message)||e),6000);return;}
-  if(!started)return;
+  }catch(e){console.warn('print',e);toast('⚠️ Could not print: '+((e&&e.message)||e),6000);stop();return;}
+  if(!started){stop();return;}
   vcxStore('pr',rec);vcxPush();
   setTimeout(vcApDash,300);
 }
+async function _apCheck(kind){
+  _apBusy=kind;vcApDash();
+  let r;try{r=await _sbClaim();}catch(e){r={ok:false,msg:'Could not check the other phone. Please try again.'};}
+  _apBusy='';
+  if(!r.ok){toast('⚠️ '+r.msg+(kind==='all'&&vcApPending().inv.length?' Invoices can be printed with their own button.':''),8000);vcApDash();return;}
+  if(!_apSbPending().length){_sbDrop();toast('The other phone has already printed the Sales Book',5000);vcApDash();return;} // the rest stays for the next tap
+  _sbHold.kind=kind;
+  if(_vcUsePdf()){vcApDash();const b=document.getElementById('vc-ap-now');if(b)b.scrollIntoView({block:'nearest'});else toast('Checked. Open Print and tap Print now.',5000);return;} // iPhone opens a print only straight from a tap
+  vcApPrint(kind);
+}
+
 function _apSbRow(r,p,at,batch){
   return{id:r.key,key:r.key,type:r.type,rank:r.rank,date:r.date,fy:p.fy,vol:p.vol,page:p.page,serial:r.serial,docNo:r.docNo,cust:r.cust,pos:r.pos,items:r.items,qty:r.qty,tax5:r.tax5,tax18:r.tax18,cgst:r.cgst,sgst:r.sgst,igst:r.igst,total:r.total,remarks:r.remarks,printedAt:at,batch,layout:2};
 }
@@ -26230,13 +26289,16 @@ function _apAppUrl(){const u=location.href.split('#')[0].split('?')[0];return /^
 function vcApRender(){
   const el=document.getElementById('vc-ap-page');if(!el)return;
   const a=_apAll(),lbl=vcApPending().lbl,ask=_sbAsking(),n=a.inv.length+a.sb.length+a.re.length,url=_apAppUrl()+'#print',rem=!!el.querySelector('#pw-rem[open]');
+  const now=_sbHold&&Date.now()<_sbHold.until&&a.sb.length?_sbHold.kind:''; // 'all' | 'sb' | ''
   const pg=x=>x+(x===1?' page':' pages'),no=i=>String(i.invNo||'').split('/').pop();
   const row=(id,t,s,b,fn)=>'<div class="pw-r"><div><b>'+t+'</b><small>'+esc(s||'Nothing waiting')+'</small></div>'+(s?'<button type="button" class="btn btn-o btn-sm" id="vc-ap-'+id+'" onclick="'+(fn||'vcApPrint(\''+id+'\')')+'">'+(b||'Print')+'</button>':'')+'</div>';
   const step=(n,t)=>'<div style="display:flex;gap:10px;margin:10px 0;"><div style="flex:0 0 24px;height:24px;border-radius:12px;background:#0071E3;color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;">'+n+'</div><div style="min-width:0;flex:1;font-size:14px;line-height:1.55;">'+t+'</div></div>';
   el.innerHTML=_apOpen().map(r=>'<div class="card"><div class="card-title">Did it print properly?</div><div class="list-sub" style="overflow-wrap:anywhere;">'+esc(_apWhen(r.createdAt))+' · '+esc(_apSummary(r))+'</div>'
       +'<div class="pw-q"><button type="button" class="btn btn-p" data-ap="'+esc(String(r.id))+'" onclick="vcApYes(this.dataset.ap)">Yes</button><button type="button" class="btn btn-o" data-ap="'+esc(String(r.id))+'" onclick="vcApNo(this.dataset.ap)">No</button></div></div>').join('')
     +'<div class="card"><div class="card-title">Waiting to print</div>'
-    +(n?'<button type="button" class="btn btn-p pw-all" id="vc-ap-all" onclick="vcApPrint(\'all\')">🖨 Print all pending ('+pg(n)+')</button>':'')
+    +(_apBusy?'<button type="button" class="btn btn-p pw-all" id="vc-ap-all" disabled>Checking the other phone…</button>'
+      :now?'<div class="list-sub" style="margin-bottom:4px;">Checked. These page numbers are yours for a minute.</div><button type="button" class="btn btn-p pw-all" id="vc-ap-now" onclick="vcApPrint(\''+now+'\')">🖨 Print now ('+pg(now==='sb'?a.sb.length:n)+')</button>'
+      :n?'<button type="button" class="btn btn-p pw-all" id="vc-ap-all" onclick="vcApPrint(\'all\')">🖨 Print all pending ('+pg(n)+')</button>':'')
     +row('inv','Invoices, supplier copy',a.inv.length?a.inv.length+' waiting, '+(a.inv.length>1?no(a.inv[0])+' to '+no(a.inv[a.inv.length-1]):no(a.inv[0])):'')
     +(ask?row('ask','Sales Book','Did the last print come out properly?','Answer',"showSubPage('salesbook')"):row('sb','Sales Book',a.sb.length?pg(a.sb.length)+' waiting':''))
     +(a.re.length?row('sbre','Sales Book, again',pg(a.re.length)+' that did not come out'):'')
