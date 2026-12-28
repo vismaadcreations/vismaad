@@ -34,7 +34,7 @@ A('1. Unit: types, blanks, delivered mark, payments, parcels, junk',()=>({}),asy
 });
 // 2. Profit & Loss
 A('2. A credit note after the last bill of the period counts; one outside the period does not',()=>({vc_inv:[bill()],vc_cn:[{id:'c1',cnNo:'CN1',refInvId:'1',cnDate:'2026-08-28',creditAmount:200,updatedAt:iso(3)},{id:'c2',cnNo:'CN2',refInvId:'1',cnDate:'2026-09-01',creditAmount:50,updatedAt:iso(3)}]}),async p=>{
-  const r=await p.evaluate(()=>{const g=getDateRange;getDateRange=()=>({from:'2026-08-01',to:'2026-08-31'});const d=_plPeriodData('lastmonth','all');getDateRange=g;const e=document.createElement('div');e.id='pl-content';document.body.prepend(e);renderPLContent(d.inv,d.pur,d.opts);return{o:d.opts,t:e.innerText};});
+  const r=await p.evaluate(()=>{const g=getDateRange;getDateRange=()=>({from:'2026-08-01',to:'2026-08-31'});const d=_plPeriodData('lastmonth','all');getDateRange=g;const e=document.createElement('div');e.id='pl-content';document.body.prepend(e);renderPLContent(d.inv,d.pur,d.opts);e.querySelectorAll('details').forEach(x=>{x.open=true});return{o:d.opts,t:e.innerText};});
   assert.deepEqual([r.o.from,r.o.to],['2026-08-01','2026-08-31']);assert.match(r.t,/₹800/);assert.ok(!/₹750/.test(r.t));
   assert.ok(await p.evaluate(()=>{const d=_plPeriodData('all','all');return d.opts.from==='2026-03-02'&&d.opts.to===today()}));
 });
