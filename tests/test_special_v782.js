@@ -104,7 +104,7 @@ for(const vp of [{width:390,height:844},{width:1280,height:800}]){
     const {be,page}=await start({vp});
     try{
       await page.evaluate(()=>showSubPage('coupons'));await page.waitForTimeout(500);
-      await page.fill('#vc-cust-q','asha');await page.waitForTimeout(500);
+      await page.evaluate(()=>{document.getElementById('cpn-cust').open=true});await page.fill('#vc-cust-q','asha');await page.waitForTimeout(500);
       const rows=await page.locator('#vc-cust-list .list-row').count();assert.equal(rows,1);
       await page.locator('#vc-cust-list button',{hasText:'Open'}).first().click();
       await page.waitForSelector('#vc-cust-modal.open');
@@ -180,7 +180,7 @@ T('Security: a name with HTML/script on a bill is shown as text, not run',async(
   const bad=Object.assign({},INVS[3],{id:'I9',invNo:'VC/9',custName:'<img src=x onerror="window.__x=1">',custPhone:'9000000009'});
   const {page}=await start({inv:INVS.concat([bad])});
   try{
-    await page.evaluate(()=>{showSubPage('coupons');});await page.fill('#vc-cust-q','9000000009');await page.waitForTimeout(500);
+    await page.evaluate(()=>{showSubPage('coupons');});await page.evaluate(()=>{document.getElementById('cpn-cust').open=true});await page.fill('#vc-cust-q','9000000009');await page.waitForTimeout(500);
     await page.evaluate(()=>vcCustOpen('9000000009'));await page.waitForTimeout(300);
     assert.equal(await page.evaluate(()=>document.querySelectorAll('#vc-cust-modal img,#vc-cust-list img').length),0);
     assert.equal(await page.evaluate(()=>window.__x),undefined);

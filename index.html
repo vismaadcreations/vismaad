@@ -3,10 +3,16 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.40.0
+APP: Vismaad Creations v15.41.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 28-Dec-2026 - v15.40.0: SALES, TRACKING AND HOME SHOW A BILL THE SAME SIMPLE WAY. Nothing to set up. Code.gs unchanged. Display only: no saved data is changed. The owner approved it from pictures (design audit, 1 to 3 of 8).
+LAST_CHANGE: 28-Dec-2026 - v15.41.0: SUPPLIERS, PROFIT AND LOSS, COUPONS: WHAT MATTERS FIRST. Nothing to set up. Code.gs unchanged. Display only: no saved data and no calculation is changed. The owner approved it from pictures (design audit, 4 to 6 of 8).
+(DM1) Suppliers: You owe and Overdue on top, late suppliers first. Record payment asks which bill (supPay); + Bill beside it. A tap on the name, or "…", opens bills, payments, ledger, credit, return, edit and delete. A supplier paid in full by a payment not tied to a bill is not called late (supUnpaidBills, supNetOutstanding).
+(DM2) Profit and loss: period buttons in one row, profit first, then the lines that make it (without the GST inside, so they add up exactly). Full statement with GST and Sales by channel open with a tap and stay open when the period changes.
+(DM3) Coupons: Give a coupon? first, then Ready to use with the ones not sent yet on top. Used, Expired or skipped, Customers, and Rules and margin are folded lines. Search looks in every group. Other actions are under "…" (vcCpnMenu).
+(DM4) SAFETY FIX: a sales channel name with code in it is shown as text on Profit and loss.
+TESTS: test_design_money_v842.js.
+PREV_CHANGE: 28-Dec-2026 - v15.40.0: SALES, TRACKING AND HOME SHOW A BILL THE SAME SIMPLE WAY. Nothing to set up. Code.gs unchanged. Display only: no saved data is changed. The owner approved it from pictures (design audit, 1 to 3 of 8).
 (DR1) One row for a bill: suit photo (the colour sold, vcBillPic), customer name, suit, day, short bill number (vcBillShort), then where the parcel is in plain words: "Left Ambala today" (vcSay, vcPlace, vcDayWord). vcShState decides the words for Sales, Home and Tracking alike. The tap-open details keep the courier's own office names.
 (DR2) Sales: a tap on the row opens the bill. View, Share, Edit and the religion label are in the "…" menu. "Select" shows the tick boxes (vcSelMode).
 (DR3) Tracking: Needs you (late, not checked for days, no number), On the way, then Delivered folded. One search box for name, bill, number, city, PIN (vcTrkFinds) and one row of buttons in place of six filters. Import, download, page link and Clear All are behind "…" and open by themselves while a file is out for checking. A bill with two parcels is one row. Undelivered bills from before June 2026 are in their own folded line.
@@ -1545,7 +1551,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 #trk-chips{display:flex;gap:6px;margin-bottom:12px;}
 #trk-chips button{min-height:36px;border-radius:18px;padding:0 13px;font:600 13px var(--font);background:#fff;color:#3a3a3c;border:1px solid #d9dde5;cursor:pointer;white-space:nowrap;}
 #trk-chips button.late{color:#b3261e;}#trk-chips button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff;}
-#trk-q{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:12px;border:1px solid #cfd3dc;background:#fff;font-size:16px;margin-bottom:10px;}
+#trk-q,#vc-cpn-q{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:12px;border:1px solid #cfd3dc;background:#fff;font-size:16px;margin-bottom:10px;}
 #ipt-card .trk-top{display:flex;gap:8px;}#ipt-card .trk-top .btn-p{flex:1;}#trk-tools-btn{width:48px;flex:none;padding-left:0;padding-right:0;}
 .trk-when{font-size:13px;color:#636366;margin:7px 4px 12px;}#trk-tools{margin-bottom:14px;}#trk-tools[hidden]{display:none;}
 #sales-chips{display:flex;gap:6px;margin-bottom:8px;}
@@ -1580,6 +1586,19 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 @media(hover:hover){.ui-sheet-item:hover{background:rgba(0,0,0,.05);}}
 .ui-sheet-cancel{min-height:54px;border-radius:16px;border:none;background:#fff;font-family:var(--font);font-size:17px;font-weight:600;color:var(--accent-text);cursor:pointer;
   box-shadow:0 10px 40px rgba(0,0,0,.2);animation:uiUp .34s cubic-bezier(.2,.9,.3,1);}
+/* v15.41.0: Suppliers, Profit and loss, Coupons */
+.pp-boxes.two{grid-template-columns:1fr 1fr;}.pp-boxes .bad{color:#B3261E;}
+.sup-h{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;width:100%;padding:0;background:none;border:0;text-align:left;font-family:var(--font);color:var(--label);cursor:pointer;}
+.sup-h>b{font-size:17px;font-weight:600;overflow-wrap:anywhere;}.sup-h>.a{font-family:"Playfair Display",Georgia,serif;font-variant-numeric:lining-nums;font-size:20px;font-weight:700;white-space:nowrap;}.sup-h>small{grid-column:1/-1;font-size:13px;color:#636366;}.sup-h>small.bad{color:#B3261E;}
+.sup-x{margin-top:14px;padding-top:12px;border-top:.5px solid var(--sep);}
+.sup-ds{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:#7a4a00;margin-top:8px;}
+.pl-chips{display:flex;gap:6px;margin-bottom:12px;}.pl-chips button{min-height:36px;border-radius:18px;padding:0 14px;font:600 13px var(--font);background:#fff;color:#3a3a3c;border:1px solid #d9dde5;cursor:pointer;white-space:nowrap;}.pl-chips button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff;}
+.pl-big{font-family:"Playfair Display",Georgia,serif;font-variant-numeric:lining-nums;font-size:30px;font-weight:700;margin:2px 0;}
+.pl-l{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-top:.5px solid var(--sep);font-size:15px;}.card-title+.pl-l{border-top:0;}.pl-l b{white-space:nowrap;font-variant-numeric:tabular-nums;}
+.pp-fold .card{box-shadow:none!important;padding:8px 0!important;margin:0!important;border-radius:0;}
+.cp-row{padding:12px 0;border-top:.5px solid var(--sep);}.card-title+.cp-row,.pp-fold>div>.cp-row:first-child{border-top:0;}
+.cp-row .t{display:flex;justify-content:space-between;gap:12px;font-size:16px;font-weight:600;overflow-wrap:anywhere;}.cp-row .t b{white-space:nowrap;}.cp-row .s{font-size:13px;color:#636366;margin-top:1px;overflow-wrap:anywhere;}.cp-row .s.o{color:#8F5E00;}.cp-row.nb{position:relative;}.cp-row.nb>.s{padding-right:58px;}.cp-row.nb>.pp-b{position:absolute;right:0;bottom:8px;margin:0;}
+@media(min-width:1000px){#sup-list{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;align-items:start;}#sup-list>.open{grid-column:1/-1;}#pl-content,.pl-chips,#pl-era-row{max-width:760px;}}
 /* v15.39.0 Payments page */
 .pp-top{display:flex;gap:12px;align-items:center;margin-bottom:12px;}.pp-top>.btn{flex:1;max-width:320px;}
 .pp-ck{margin-left:auto;min-height:44px;background:none;border:0;padding:0;font-family:var(--font);font-size:12px;line-height:1.4;color:var(--label2);text-align:right;white-space:nowrap;cursor:pointer;}.pp-ck span,.pp-ck b{display:block;}.pp-ck b{color:var(--accent-text);font-weight:600;font-size:13px;}
@@ -12211,19 +12230,9 @@ function buildPLPage(){
   const now=new Date(),y=now.getFullYear(),m=now.getMonth();
   const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const fyStart=m>=3?y:y-1;
-  return`<div class="card" style="margin-bottom:0;">
-    <div class="card-title">📊 Profit & Loss</div>
-    <div style="font-size:12px;color:#888;margin-bottom:10px;">Select a period to view your P&L statement:</div>
-    <div style="display:flex;flex-direction:column;gap:8px;">
-      <button class="btn btn-o" onclick="setPLPeriod('thismonth')">📅 This Month (${MONTHS[m]} ${y})</button>
-      <button class="btn btn-o" onclick="setPLPeriod('lastmonth')">📅 Last Month (${m===0?MONTHS[11]+' '+(y-1):MONTHS[m-1]+' '+y})</button>
-      <button class="btn btn-o" onclick="setPLPeriod('thisquarter')">📅 This FY Quarter</button>
-      <button class="btn btn-o" onclick="setPLPeriod('thisfy')">📅 Full Financial Year (${fyStart}–${fyStart+1})</button>
-      <button class="btn btn-o" onclick="setPLPeriod('all')">📅 All Time</button>
-    </div>
-    <div id="pl-era-row" style="margin-top:14px;padding-top:12px;border-top:.5px solid var(--sep,#e5e5ea);">${plEraRowHTML()}</div>
-  </div>
-  <div id="pl-content" style="margin-top:14px;"><div style="color:#aaa;text-align:center;padding:30px;">Select a period above</div></div>`;
+  const chip=(k,l,t)=>'<button type="button" data-p="'+k+'" title="'+t+'" aria-pressed="false" onclick="setPLPeriod(\''+k+'\')">'+l+'</button>';
+  return'<div class="ui-scrollrow pl-chips" role="group" aria-label="Period">'+chip('thismonth','This month',MONTHS[m]+' '+y)+chip('lastmonth','Last month',m===0?MONTHS[11]+' '+(y-1):MONTHS[m-1]+' '+y)+chip('thisquarter','Quarter','This FY quarter')+chip('thisfy','Year','Financial year '+fyStart+'–'+(fyStart+1))+chip('all','All time','All bills')+'</div>'
+    +'<div id="pl-era-row">'+plEraRowHTML()+'</div><div id="pl-content"></div>';
 }
 // v14.47.0: which sales the P&L covers. 'all' (default) = every bill in the period, with a
 // pre-GST / GST era split when the period spans the GST start date; 'pre' = bills before it;
@@ -12232,10 +12241,9 @@ function buildPLPage(){
 let _plEra='all',_plPeriod='thismonth';
 function plEraRowHTML(){
   const c=gstEraStart();
-  if(!c)return '<div style="font-size:12px;color:#888;">Sales included: all bills. The Pre-GST / GST era choice appears once your first Tax Invoice sets the GST start date.</div>';
+  if(!c)return ''; // the choice appears once the first Tax Invoice sets the GST start date
   const opt=(v,l)=>'<div class="chip'+(_plEra===v?' active':'')+'" role="button" tabindex="0" onclick="setPLEra(\''+v+'\')">'+l+'</div>';
-  return '<div style="font-size:12px;color:#888;margin-bottom:6px;">Sales included (GST bills from '+fmtDate(c)+'):</div>'
-    +'<div class="channel-chips" style="margin-top:0;">'+opt('all','All bills')+opt('pre','Pre-GST only')+opt('gst','GST era only')+'</div>';
+  return '<div class="channel-chips" style="margin:0 0 12px;" title="GST bills started '+fmtDate(c)+'">'+opt('all','All bills')+opt('pre','Pre-GST only')+opt('gst','GST era only')+'</div>';
 }
 function setPLEra(v){
   _plEra=v;
@@ -12254,6 +12262,7 @@ function _plPeriodData(p,eraSel){
 }
 function setPLPeriod(p){
   _plPeriod=p||'thismonth';
+  document.querySelectorAll('.pl-chips button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.p===_plPeriod)));
   const d=_plPeriodData(_plPeriod,_plEra);
   renderPLContent(d.inv,d.pur,d.opts);
 }
@@ -12506,13 +12515,17 @@ function renderPLContent(filtInv,filtPur,plOpts){
       <button type="button" class="btn btn-o btn-sm" data-vc-cost="${esc(String(_estShow[0].id))}" onclick="vcOpenBulkCost(this.dataset.vcCost)">✏️ Enter real cost in Bulk Edit</button>
     </div>`:'';
   const el=document.getElementById('pl-content');if(!el)return;
+  // v15.41.0: the answer first, then the lines that make it. Without the GST inside, so they add up to the profit exactly.
+  const _w=n=>(n<0?'− ':'')+'₹'+(Math.round(Math.abs(n)*100)/100).toLocaleString('en-IN'),_r=n=>Math.round(n*100)/100;
+  const _sal=_r(grossRev+_voidShipCharged),_gst=_r((anyGST||totalCreditGST||totalDebitGST?gstOnSuits:0)+gstOnShipPL),_n=_cos.estBills.length,_keep=_sal>0?Math.round(Math.abs(netProfit)/_sal*100):0;
+  const _ln=(l,v,b)=>'<div class="pl-l"><span>'+l+'</span><b data-v="'+v+'"'+(b?' style="color:'+(v>=0?'#1A6E37':'#B3261E')+';"':'')+'>'+_w(v)+'</b></div>';
+  const _per=_plPeriod==='all'?'all time':(getDateRange(_plPeriod).label||'this period'),_had=['pl-full','pl-ch'].filter(i=>document.getElementById(i)?.open);
   el.innerHTML=`
-    ${plOpts.era!=='all'?'<div class="sync-banner" style="margin-bottom:14px;">🧾 Showing <strong>'+_eraLbl+'</strong> sales (GST bills from '+fmtDate(plOpts.cutoff)+'). Purchases and ITC follow the period.</div>':''}
-    <div class="stat-grid" style="margin-bottom:14px;">
-      <div class="stat-card"><div class="stat-val">₹${grossRev.toLocaleString('en-IN')}</div><div class="stat-lbl">Total Revenue</div></div>
-      <div class="stat-card"><div class="stat-val" style="color:${netProfit>=0?'#27ae60':'#c0392b'};">₹${netProfit.toLocaleString('en-IN')}</div><div class="stat-lbl">Net Profit</div></div>
-    </div>
-
+    <div class="card"><div class="list-sub" style="font-size:13px;">${netProfit>=0?'Profit':'Loss'}, ${esc(_per)}${plOpts.era!=='all'?' · '+_eraLbl:''}</div><div class="pl-big" style="color:${netProfit>=0?'#1A6E37':'#B3261E'};">${_w(Math.abs(netProfit))}</div><div class="list-sub" style="font-size:13px;">${!filtInv.length?'No sales in this period':_sal>0?'₹'+_keep+(netProfit>=0?' kept from':' lost on')+' every ₹100 of sales':''}</div></div>
+    <div class="card" id="pl-sum"><div class="card-title">How it adds up</div>${_ln('Sales, '+filtInv.length+' bill'+(filtInv.length===1?'':'s'),_sal)}${_gst?_ln('GST in those sales',-_gst):''}${_ln('Cost of suits'+(itcSuitsPL>0?', without GST':''),-cogs)}${_ln('Paid to couriers'+(ipCostIncl>0&&itcOnIP>0?', without GST':''),-_r(shipNetCost))}${packCost>0?_ln('Packaging',-packCost):''}${_ln('<b>'+(netProfit>=0?'Profit':'Loss')+'</b>',netProfit,1)}</div>
+    ${_n?`<div class="card pp-warn" style="display:flex;align-items:center;justify-content:space-between;gap:12px;"><span>${_n===1?'1 bill has':_n+' bills have'} no cost price, so this profit is partly a guess</span><button type="button" class="ui-linkbtn" style="white-space:nowrap;" data-vc-cost="${esc(String(_estShow[0].id))}" onclick="vcOpenBulkCost(this.dataset.vcCost)">Add costs ›</button></div>`:''}
+    <div class="card pp-folds"><details class="pp-fold" id="pl-full"><summary>Full statement with GST<span><i>›</i></span></summary><div>
+    ${splitHTML}
     ${splitHTML}
     <div class="card">
       <div class="card-title">📊 P&L Statement — ${filtInv.length} invoice(s)${plOpts.era!=='all'?' · '+_eraLbl:''}${_voidCount>0?' · '+_voidCount+' cancelled/returned excluded':''}</div>
@@ -12600,19 +12613,19 @@ function renderPLContent(filtInv,filtPur,plOpts){
         Turn GST Mode ON in Settings when you re-register.
       </div>
     </div>`:''}
-
-    <div class="card">
-      <div class="card-title">📱 Sales by Channel</div>
+    </div></details>
+    <details class="pp-fold" id="pl-ch"><summary>Sales by channel<span>${chEntries.length}<i>›</i></span></summary><div>
       ${chEntries.length?chEntries.map(([ch,amt])=>{
         const p=grossRev>0?((amt/grossRev)*100).toFixed(1):0;
         return`<div style="margin-bottom:12px;">
           <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px;">
-            <span>${chIcons[ch]||'📌'} ${ch}</span>
+            <span>${chIcons[ch]||'📌'} ${esc(ch)}</span>
             <strong>${f(amt)} <span style="font-size:11px;color:#888;">${p}%</span></strong>
           </div>
           <div style="background:#e2d4bc;border-radius:3px;height:6px;"><div style="background:var(--gold);border-radius:3px;height:6px;width:${p}%;"></div></div>
-        </div>`;}).join(''):'<div style="color:#aaa;text-align:center;padding:16px;">No sales data</div>'}
-    </div>`;
+        </div>`;}).join(''):'<div style="color:#636366;text-align:center;padding:16px;">No sales data</div>'}
+    </div></details></div>`;
+  _had.forEach(i=>{document.getElementById(i).open=true;});
 }
 
 function buildLabelPage(){
@@ -17451,7 +17464,28 @@ function _rtsUndo(t){
 
 // ── SUPPLIER TAB STATE ──
 const _supTab = {}; // supId -> 'bills'|'txns'|'ledger'
+let _supOpen=new Set(); // v15.41.0: suppliers whose bills are showing
+function supToggle(sid){if(!_supOpen.delete(sid))_supOpen.add(sid);renderSuppliersPage2();[...document.querySelectorAll('[data-sup]')].find(x=>x.dataset.sup===sid)?.querySelector('.sup-h')?.focus({preventScroll:true});}
+// Bills not fully paid, most urgent first: {b, paid, left, iso (due date or ''), late (days)}
+function supUnpaidBills(sid){
+  return bills.filter(b=>String(b.supId)===String(sid)).map(b=>{
+    const paid=(Array.isArray(b.payments)?b.payments:[]).reduce((a,p)=>a+(parseFloat(p.amount)||0),0),d=_salesIso(b.dueDate),ok=/^\d{4}-\d{2}-\d{2}$/.test(d);
+    return{b,paid,left:Math.round(((parseFloat(b.amount)||0)-paid)*100)/100,iso:ok?d:'',late:ok?Math.max(0,_shDays(d,_shIst())):0};
+  }).filter(x=>x.left>0.01).sort((a,b)=>(a.iso||'9')<(b.iso||'9')?-1:(a.iso||'9')>(b.iso||'9')?1:0);
+}
+function supPay(sid,btn){
+  const l=supNetOutstanding(sid)>0.01?supUnpaidBills(sid):[];
+  if(!l.length){openStxnPayModal(sid);return;}
+  uiSheet('Which bill is this payment for?',l.slice(0,6).map(x=>({label:'Bill '+(x.b.billNo||'#'+x.b.id)+', ₹'+x.left.toLocaleString('en-IN')+' left',fn:()=>openPayModal(String(x.b.id))})).concat({label:'Not for one bill',fn:()=>openStxnPayModal(sid)}),btn);
+}
+function supMenu(sid,btn){
+  const s=suppliers.find(x=>String(x.id)===sid);if(!s)return;
+  const n=bills.filter(b=>String(b.supId)===sid).length,t=supplierTxns.filter(x=>String(x.supplierId)===sid).length,go=k=>()=>setSupTab(sid,k);
+  uiSheet([s.name,s.phone,s.gstin?'GSTIN '+s.gstin:'',s.address].filter(Boolean).join('\n'),[{label:'🧾 Bills ('+n+')',fn:go('bills')},{label:'💳 Payments, credits and returns ('+t+')',fn:go('txns')},{label:'📒 Ledger',fn:go('ledger')},
+    {label:'🏷 Add a credit',fn:()=>openStxnCreditModal(sid)},{label:'↩ Return suits',fn:()=>openStxnReturnModal(sid)},{label:'✏️ Edit supplier',fn:()=>openEditSupplier(sid)},{label:'🗑 Delete supplier',danger:true,fn:()=>deleteSupplier(sid)}],btn);
+}
 function setSupTab(supId, tab) {
+  _supOpen.add(String(supId));
   _supTab[supId] = tab;
   renderSuppliersPage2();
 }
@@ -18095,8 +18129,6 @@ function _buildSuppliersPageHTML() {
   };
 
   // ── Overall summary ──
-  let totalOutstanding = 0;
-  suppliers.forEach(s => { totalOutstanding += supNetOutstanding(s.id); });
   const totalBillPaid = (() => {
     let p = 0;
     bills.forEach(b => { (b.payments||[]).forEach(pay => { p += parseFloat(pay.amount)||0; }); });
@@ -18104,28 +18136,29 @@ function _buildSuppliersPageHTML() {
     return p;
   })();
 
-  let html = '';
-
-  // Summary cards
-  html += '<div class="stat-grid cols3" style="margin-bottom:14px;">'
-    + '<div class="stat-card"><div class="stat-val">' + suppliers.length + '</div><div class="stat-lbl">Suppliers</div></div>'
-    + '<div class="stat-card"><div class="stat-val" style="color:' + (totalOutstanding>0?'#c0392b':'#27ae60') + ';">' + f(Math.abs(totalOutstanding)) + '</div><div class="stat-lbl">' + (totalOutstanding>0?'You Owe':'They Owe') + '</div></div>'
-    + '<div class="stat-card"><div class="stat-val" style="color:#27ae60;">' + f(totalBillPaid) + '</div><div class="stat-lbl">Total Paid</div></div>'
-    + '</div>';
-
-  // v15.30.0: dropship dues are kept in the Dropship Report; shown here on their own line, not added to the figures above
+  // v15.41.0: what is owed and what is late first. A payment not tied to a bill counts too, so a settled supplier is never late.
+  const w = n => '₹' + (Math.round((parseFloat(n)||0)*100)/100).toLocaleString('en-IN'), pl = (n, t) => n + ' ' + t + (n === 1 ? '' : 's');
   const dsBy = _dsTotals(_dsRows(false)), dsDue = id => { const b = dsBy[id]; return b ? Math.round((b.suitDue + b.shipDue) * 100) / 100 : 0; };
   const dsAll = Object.keys(dsBy).reduce((a, k) => a + dsDue(k), 0);
-  if (dsAll > 0.004) html += '<div id="sup-ds-total" style="background:#fff8ee;border:1px solid #ffe0b2;border-radius:10px;padding:10px 12px;margin-bottom:14px;font-size:13px;color:#7a4a00;">📦 Dropship dues: <strong>' + f(dsAll) + '</strong>, not included in the amount above</div>';
-
-  html += '<button class="btn btn-p" style="margin-bottom:14px;" onclick="openAddSupplier()">➕ Add Supplier</button>';
+  const view = suppliers.map(s => {
+    const net = supNetOutstanding(s.id), due = net > 0.01 ? supUnpaidBills(s.id) : [], late = due.filter(b => b.late > 0);
+    return { s, net, due, late, lateAmt: Math.min(Math.max(net, 0), late.reduce((a, b) => a + b.left, 0)) };
+  }).sort((a, b) => (b.late.length > 0) - (a.late.length > 0) || (b.late[0] ? b.late[0].late : 0) - (a.late[0] ? a.late[0].late : 0) || b.net - a.net);
+  const owe = view.filter(v => v.net > 0.01), owed = view.reduce((a, v) => a + Math.max(0, -v.net), 0), lateN = view.reduce((a, v) => a + v.late.length, 0), lateMax = Math.max(0, ...view.map(v => v.late[0] ? v.late[0].late : 0));
+  let html = '<div class="pp-boxes two"><div><small>You owe</small><b>' + w(owe.reduce((a, v) => a + v.net, 0)) + '</b><small>' + (owe.length ? pl(owe.length, 'supplier') : 'Nothing to pay') + (owed > 0.01 ? ' · ' + w(owed) + ' owed to you' : '') + '</small></div>'
+    + '<div><small>Overdue</small><b' + (lateN ? ' class="bad"' : '') + '>' + w(view.reduce((a, v) => a + v.lateAmt, 0)) + '</b><small>' + (lateN ? pl(lateN, 'bill') + ', ' + pl(lateMax, 'day') + ' late' : 'Nothing late') + '</small></div></div>';
+  // v15.30.0: dropship dues are kept in the Dropship Report; shown on their own line, not added to the figures above
+  const foot = '<div class="card pp-folds">' + (dsAll > 0.004 ? '<button type="button" class="pp-line" id="sup-ds-total" onclick="showSubPage(\'dsreport\')"><span style="color:inherit;">📦 Dropship dues, not included above</span><span>' + w(dsAll) + '<i>›</i></span></button>' : '')
+    + '<button type="button" class="pp-line" onclick="openAddSupplier()"><span style="color:inherit;">➕ Add supplier</span><span><i>›</i></span></button></div>'
+    + (suppliers.length ? '<div class="list-sub" style="text-align:center;padding-bottom:12px;">' + pl(suppliers.length, 'supplier') + ' · ' + w(totalBillPaid) + ' paid so far</div>' : '');
 
   if (!suppliers.length) {
     html += '<div class="card"><div style="text-align:center;color:#aaa;padding:24px;">No suppliers added yet.</div></div>';
-    return html;
+    return html + foot;
   }
 
-  suppliers.forEach(s => {
+  html += '<div id="sup-list">';
+  view.forEach(({ s, due, late }) => {
     const sid = String(s.id), sidJs = _jsq(sid); // v15.31.0: sidJs is the id as plain text inside an onclick
     const net = supNetOutstanding(sid);
     const tab = _supTab[sid] || 'bills';
@@ -18133,49 +18166,24 @@ function _buildSuppliersPageHTML() {
     const stxns = supplierTxns.filter(t => String(t.supplierId) === sid);
 
     const netColor = net > 0.01 ? '#c0392b' : net < -0.01 ? '#27ae60' : '#888';
-    const netLabel = net > 0.01 ? 'You owe' : net < -0.01 ? 'They owe' : 'Settled';
     const netBg    = net > 0.01 ? '#fde8e8' : net < -0.01 ? '#f0fff4' : '#f5f5f5';
 
-    html += '<div class="card" style="margin-bottom:14px;">';
-
-    // ── Supplier header ──
-    html += '<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;">'
-      + '<div style="flex:1;">'
-        + '<div style="font-family:\'Playfair Display\',serif;font-size:16px;font-weight:700;color:var(--brown);">' + esc(s.name) + '</div>'
-        + (s.phone   ? '<div style="font-size:12px;color:#888;">📞 ' + esc(s.phone) + '</div>' : '')
-        + (s.gstin   ? '<div style="font-size:12px;color:#888;">GSTIN: ' + esc(s.gstin) + '</div>' : '')
-        + (s.address ? '<div style="font-size:12px;color:#888;">' + esc(s.address) + '</div>' : '')
-      + '</div>'
-      + '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">'
-        + '<div style="background:' + netBg + ';border-radius:8px;padding:6px 10px;text-align:right;">'
-          + '<div style="font-size:11px;color:#888;">' + netLabel + '</div>'
-          + '<div style="font-size:16px;font-weight:700;color:' + netColor + ';">' + f(Math.abs(net)) + '</div>'
-        + '</div>'
-        + '<div style="display:flex;gap:6px;">'
-          + '<button class="btn btn-o btn-sm" onclick="openEditSupplier(\'' + sidJs + '\')">✏️</button>'
-          + '<button class="btn btn-o btn-sm" style="color:#c0392b;" onclick="deleteSupplier(\'' + sidJs + '\')">🗑</button>'
-        + '</div>'
-      + '</div>'
-    + '</div>';
-
-    if (dsDue(sid) > 0.004) html += '<div data-sup-ds="' + esc(sid) + '" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:#fff8ee;border:1px solid #ffe0b2;border-radius:8px;padding:8px 10px;margin-bottom:12px;font-size:13px;color:#7a4a00;"><span>📦 Dropship dues, separate: <strong>' + f(dsDue(sid)) + '</strong></span><button type="button" class="btn btn-o btn-sm" onclick="showSubPage(\'dsreport\')">Open report</button></div>';
-
-    // ── Action buttons ──
-    html += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">'
-      + '<button class="btn btn-o btn-sm" onclick="openAddBill(\'' + sidJs + '\')">🧾 + Bill</button>'
-      + '<button class="btn btn-g btn-sm" onclick="openStxnPayModal(\'' + sidJs + '\')">💸 + Payment</button>'
-      + '<button class="btn btn-o btn-sm" onclick="openStxnCreditModal(\'' + sidJs + '\')">🏷️ + Credit</button>'
-      + '<button class="btn btn-o btn-sm" onclick="openStxnReturnModal(\'' + sidJs + '\')">↩️ + Return</button>'
-    + '</div>';
+    const b0 = due[0], open = _supOpen.has(sid);
+    const say = net < -0.01 ? 'They owe you' : !b0 ? (net > 0.01 ? 'Balance from before' : 'Nothing to pay') : 'Bill ' + (b0.b.billNo || '#' + b0.b.id) + (b0.late > 0 ? ' was due ' + vcDayWord(b0.b.dueDate) : b0.iso ? ' due ' + vcDayWord(b0.b.dueDate) : ', no due date') + (b0.paid > 0.01 ? ' · ' + w(b0.paid) + ' paid of ' + w(b0.b.amount) : '') + (due.length > 1 ? ' · ' + pl(due.length - 1, 'more bill') : '');
+    html += '<div class="card' + (open ? ' open' : '') + '" data-sup="' + esc(sid) + '"><button type="button" class="sup-h" aria-expanded="' + open + '" onclick="supToggle(\'' + sidJs + '\')"><b>' + (esc(s.name) || 'No name') + '</b><span class="a">' + w(Math.abs(net)) + '</span><small' + (late.length ? ' class="bad"' : '') + '>' + esc(say) + '</small></button>';
+    if (dsDue(sid) > 0.004) html += '<div class="sup-ds" data-sup-ds="' + esc(sid) + '"><span>📦 Dropship dues, separate: <strong>' + w(dsDue(sid)) + '</strong></span><button type="button" class="btn btn-o btn-sm" onclick="showSubPage(\'dsreport\')">Report</button></div>';
+    html += '<div class="pp-b"><button type="button" class="btn ' + (net > 0.01 ? 'btn-p' : 'btn-o') + ' btn-sm" onclick="supPay(\'' + sidJs + '\',this)">Record payment</button><button type="button" class="btn btn-o btn-sm" onclick="openAddBill(\'' + sidJs + '\')">+ Bill</button>' + _ppMore('supMenu(\'' + sidJs + '\',this)') + '</div>';
+    if (!open) { html += '</div>'; return; }
+    html += '<div class="sup-x">';
 
     // ── Tabs ──
     const tabBtn = (id, label) =>
       '<button onclick="setSupTab(\'' + sidJs + '\',\'' + id + '\')" style="padding:7px 14px;border-radius:20px;border:none;font-size:12px;font-weight:600;cursor:pointer;'
       + (tab===id ? 'background:var(--brown);color:#fff;' : 'background:var(--cream);color:var(--ink);')
       + '">' + label + '</button>';
-    html += '<div style="display:flex;gap:6px;margin-bottom:12px;">'
+    html += '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">'
       + tabBtn('bills','🧾 Bills (' + supBills.length + ')')
-      + tabBtn('txns', '💳 Txns (' + stxns.length + ')')
+      + tabBtn('txns', '💳 Payments (' + stxns.length + ')')
       + tabBtn('ledger','📒 Ledger')
     + '</div>';
 
@@ -18336,10 +18344,9 @@ function _buildSuppliersPageHTML() {
       + '</div>';
     }
 
-    html += '</div>'; // end supplier card
+    html += '</div></div>'; // end supplier card
   });
-
-  html += '<div style="height:env(safe-area-inset-bottom);"></div>';
+  html += '</div>' + foot + '<div style="height:env(safe-area-inset-bottom);"></div>';
   return html;
 }
 
@@ -24706,7 +24713,7 @@ VCX.cpn={sheet:'Coupons',ls:'vc_coupons',get:()=>coupons,set:v=>{coupons=v;},gua
 var CPN_SCAN_TS='2000-01-01T00:00:00.000Z';
 function _vcCpnAutoTs(c){const n=c&&c.updatedAt?new Date(c.updatedAt).getTime():NaN;return new Date((isFinite(n)?n:Date.parse(CPN_SCAN_TS))+1).toISOString();}
 _VC_NUM.cpn=['amount','extra','profit','grand','avg','base','days'];_VC_DATE.cpn=['expDate','invDate','start'];
-let _vcCpnForm=null,_vcCpnFormOff='',_vcTakeCpn=null,_vcTakeCpnOff='',_vcCpnTimer=null,_vcCpnTakeTimer=null,_vcCpnFilter='active';
+let _vcCpnForm=null,_vcCpnFormOff='',_vcTakeCpn=null,_vcTakeCpnOff='',_vcCpnTimer=null,_vcCpnTakeTimer=null;
 function vcCpnList(){return coupons.filter(c=>c&&typeof c==='object'&&c.id!=='cfg');}
 function vcCpnCfg(){return coupons.find(c=>c&&c.id==='cfg')||{id:'cfg',on:false,start:'',base:''};}
 function vcCpnOn(){return _cpnB(vcCpnCfg().on);}
@@ -24913,61 +24920,68 @@ function vcCpnRelease(id){
 // ── Coupons page ──
 function _vcCpnRefreshPage(){if(document.getElementById('vc-cpn-page'))vcCpnRenderPage();}
 function buildCouponsPage(){return'<div id="vc-cpn-page"></div>';}
-function vcCpnSetFilter(f){_vcCpnFilter=['active','expired','reserved','used','skipped','all'].indexOf(f)>=0?f:'active';vcCpnRenderPage();}
+const _cpnFold=(id,label,right,html)=>'<details class="pp-fold" id="'+id+'"><summary>'+label+'<span>'+right+'<i>›</i></span></summary><div>'+html+'</div></details>';
+let _vcCpnMax=20;
 function vcCpnRenderPage(){
   const box=document.getElementById('vc-cpn-page');if(!box)return;
   vcCpnScan();
   const t=today(),n=vcCpnNums(),cfg=vcCpnCfg(),al=cpnAlert(invoices,n.ap,parseFloat(cfg.base),t),wk=cpnWeekly(invoices,n.ap,t,8);
-  const list=vcCpnList(),pend=list.filter(x=>x.status==='offered');
-  const q=String(document.getElementById('vc-cpn-q')?.value||'').trim().toLowerCase().slice(0,40);
-  const groups={active:[],expired:[],reserved:[],used:[],skipped:[]};
-  list.forEach(c=>{const s=cpnState(c,t);if(groups[s])groups[s].push(c);});
-  let rows=_vcCpnFilter==='all'?[].concat(groups.active,groups.reserved,groups.expired,groups.used,groups.skipped):groups[_vcCpnFilter]||[];
-  if(q)rows=rows.filter(c=>[c.code,c.name,c.invNo,c.phones,c.note].some(v=>String(v||'').toLowerCase().includes(q)));
-  rows.sort((a,b)=>String(b.activeAt||b.createdAt||'').localeCompare(String(a.activeAt||a.createdAt||'')));
-  const chip=(k,lab)=>'<button class="btn '+(_vcCpnFilter===k?'btn-p':'btn-o')+' btn-sm" aria-pressed="'+(_vcCpnFilter===k?'true':'false')+'" onclick="vcCpnSetFilter(\''+k+'\')">'+lab+(k!=='all'?' ('+groups[k].length+')':'')+'</button>';
-  box.innerHTML='<div class="card"><div class="card-title">Scheme</div>'
-    +'<div class="list-row"><span>New coupons</span><strong>'+(vcCpnOn()?'On since '+esc(vcCpnDmy(cfg.start)):'Off')+'</strong></div>'
-    +'<div class="list-row"><span>Average margin, GST bills</span><strong>'+vcCpnPct(n.avg)+'</strong></div>'
-    +'<div class="list-row"><span>Last 30 days</span><strong>'+(al.enough?vcCpnPct(al.cur):'not enough bills ('+al.bills+')')+'</strong></div>'
-    +'<div class="list-row"><span>Level when switched on</span><strong>'+vcCpnPct(al.base)+'</strong></div>'
-    +(al.alert?'<div role="alert" style="background:#FFF4E5;border-radius:10px;padding:10px 12px;margin-top:8px;font-size:13px;color:#8F5E00;line-height:1.5;"><strong>⚠️ Margin dropping 2 points or more.</strong> Consider turning new coupons off in Settings.</div>':'')
-    +'<div class="list-sub" style="margin-top:8px;line-height:1.5;">Every ₹1,500+ order earns ₹50. ₹100 / ₹150 / ₹200 more profit than average earns ₹50 / ₹75 / ₹100. Valid '+CPN_DAYS+' days on orders of ₹1,500 or more, one per order. Missing postage uses your average ('+esc(cpnInr(Math.round(n.ap)))+').</div>'
-    +'<button class="btn btn-o btn-sm" style="margin-top:10px;" onclick="toggleCpnSettingsHint()">Change in Settings</button></div>'
-    +(pend.length?'<div class="card"><div class="card-title">Waiting for your decision ('+pend.length+')</div>'+pend.map(_vcCpnPendRow).join('')+'</div>':'')
-    +_vcCustCard() // v14.82.0
-    +'<div class="card"><div class="card-title">Coupons</div>'
-    +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">'+chip('active','Active')+chip('expired','Expired')+chip('reserved','Held')+chip('used','Used')+chip('skipped','Skipped')+chip('all','All')+'</div>'
-    +'<input id="vc-cpn-q" type="search" maxlength="40" placeholder="Search code, name, bill or number" value="'+esc(q)+'" oninput="clearTimeout(_vcCpnTimer);_vcCpnTimer=setTimeout(vcCpnRenderPage,250)" style="margin-bottom:8px;"/>'
-    +(rows.length?rows.map(c=>_vcCpnRow(c,t)).join(''):'<div class="list-sub" style="padding:10px 0;">None here.</div>')+'</div>'
-    +'<div class="card"><div class="card-title">Margin history (30 days to each week end)</div>'
-    +wk.map(w=>'<div class="list-row"><span>'+esc(vcCpnDmy(w.end))+'</span><span>'+(w.bills?vcCpnPct(w.margin)+' · '+w.bills+' bill'+(w.bills>1?'s':''):'no bills')+'</span></div>').join('')+'</div>';
-  const qi=document.getElementById('vc-cpn-q');if(qi&&q){qi.focus();try{qi.setSelectionRange(q.length,q.length);}catch(e){}}
+  const list=vcCpnList(),raw=String(document.getElementById('vc-cpn-q')?.value||'').slice(0,40),q=raw.trim().toLowerCase(),had=[...box.querySelectorAll('details[id]')].filter(d=>d.open).map(d=>d.id);
+  const by=(a,b)=>String(b.activeAt||b.createdAt||'').localeCompare(String(a.activeAt||a.createdAt||'')),g={offered:[],active:[],expired:[],reserved:[],used:[],skipped:[]};
+  list.slice().sort(by).forEach(c=>{const s=c.status==='offered'?'offered':cpnState(c,t);if(g[s])g[s].push(c);});
+  // v15.41.0: first what needs a decision, then what is not sent yet; the rest is folded away
+  const ready=g.active.filter(c=>!c.sentAt).concat(g.reserved,g.active.filter(c=>c.sentAt)),old=g.expired.concat(g.skipped),R=l=>l.map(c=>_vcCpnRow(c,t)).join(''),none=x=>'<div class="list-sub" style="padding:6px 0 10px;">'+x+'</div>';
+  const some=l=>R(l.slice(0,_vcCpnMax))+(l.length>_vcCpnMax?'<button type="button" class="vc-ln" onclick="_vcCpnMax+=20;vcCpnRenderPage()"><span>Show more</span><span>'+(l.length-_vcCpnMax)+' left ›</span></button>':'');
+  const hits=q?list.slice().sort(by).filter(c=>[c.code,c.name,c.invNo,c.phones,c.note,c.usedInvNo].some(v=>String(v||'').toLowerCase().includes(q))):[];
+  box.innerHTML=(al.alert?'<div class="card pp-warn" role="alert"><strong>⚠️ Margin dropping 2 points or more.</strong> Consider turning new coupons off in Settings.</div>':'')
+    +(list.length>4?'<input id="vc-cpn-q" type="search" maxlength="40" aria-label="Search coupons" placeholder="Search code, name, bill or number" value="'+esc(raw)+'" oninput="clearTimeout(_vcCpnTimer);_vcCpnTimer=setTimeout(vcCpnRenderPage,250)"/>':'')
+    +(q?'<div class="card"><div class="card-title">Found ('+hits.length+')</div>'+(hits.length?some(hits):none('No coupon found.'))+'</div>'
+      :(g.offered.length?'<div class="card"><div class="card-title">Give a coupon? ('+g.offered.length+')</div>'+R(g.offered)+'</div>':'')
+      +'<div class="card"><div class="card-title">Ready to use'+(ready.length?' ('+ready.length+')':'')+'</div>'+(ready.length?some(ready):none('No coupons to send.'))+'</div>')
+    +(q?'':'<div class="card pp-folds">'+_cpnFold('cpn-used','Used',g.used.length,g.used.length?some(g.used):none('None yet.'))+_cpnFold('cpn-old','Expired or skipped',old.length,old.length?some(old):none('None.'))+'</div>')
+    +'<div class="card pp-folds">'+_cpnFold('cpn-cust','Customers: paid, profit, special coupon','',_vcCustCard())
+    +_cpnFold('cpn-rules','Coupon rules and margin',vcCpnOn()?'On':'Off','<div class="list-row"><span>New coupons</span><strong>'+(vcCpnOn()?'On since '+esc(vcCpnDmy(cfg.start)):'Off')+'</strong></div>'
+      +'<div class="list-row"><span>Average margin, GST bills</span><strong>'+vcCpnPct(n.avg)+'</strong></div>'
+      +'<div class="list-row"><span>Last 30 days</span><strong>'+(al.enough?vcCpnPct(al.cur):'not enough bills ('+al.bills+')')+'</strong></div>'
+      +'<div class="list-row"><span>Level when switched on</span><strong>'+vcCpnPct(al.base)+'</strong></div>'
+      +'<div class="list-sub" style="margin-top:8px;line-height:1.5;">Every ₹1,500+ order earns ₹50. ₹100 / ₹150 / ₹200 more profit than average earns ₹50 / ₹75 / ₹100. Valid '+CPN_DAYS+' days on orders of ₹1,500 or more, one per order. Missing postage uses your average ('+esc(cpnInr(Math.round(n.ap)))+').</div>'
+      +'<button class="btn btn-o btn-sm" style="margin:10px 0 14px;" onclick="toggleCpnSettingsHint()">Change in Settings</button><div class="list-main">Margin history (30 days to each week end)</div>'
+      +wk.map(w=>'<div class="list-row"><span>'+esc(vcCpnDmy(w.end))+'</span><span>'+(w.bills?vcCpnPct(w.margin)+' · '+w.bills+' bill'+(w.bills>1?'s':''):'no bills')+'</span></div>').join(''))+'</div>';
+  had.forEach(i=>{const d=document.getElementById(i);if(d)d.open=true;});
+  const qi=document.getElementById('vc-cpn-q');if(qi&&raw){qi.focus();try{qi.setSelectionRange(raw.length,raw.length);}catch(e){}}
   vcCustRenderList();
 }
 function toggleCpnSettingsHint(){try{closeSubPage();}catch(e){}const c=document.getElementById('settings-card');if(c&&c.style.display==='none')toggleSettings();setTimeout(()=>{const b=document.getElementById('vc-cpn-settings');if(b)b.scrollIntoView({behavior:'smooth',block:'center'});},300);}
 function _vcCpnRow(c,t){
-  const st=cpnState(c,t),id=_vcIdArg(c.id);
-  const lab={active:c.sentAt?'Active till '+vcCpnDmy(c.expDate):'Active · 30 days start when shared',expired:'Expired '+vcCpnDmy(c.expDate),reserved:'Held for a payment QR',used:'Used'+(c.usedInvNo?' on '+c.usedInvNo:''),skipped:'Skipped'}[st]||st;
-  const btns=[];
-  if(st==='active'){btns.push('<button class="btn btn-o btn-sm" onclick="vcCpnSend(\''+id+'\')">'+(c.sentAt?'Resend':'💬 Send')+'</button>');}
-  if(st==='expired')btns.push('<button class="btn btn-o btn-sm" onclick="vcCpnReactivate(\''+id+'\')">Reactivate</button>');
-  if(st==='skipped'&&!c.code)btns.push('<button class="btn btn-o btn-sm" onclick="vcCpnReactivateSkipped(\''+id+'\')">Reactivate</button>'); // v14.73.0
-  if(st==='reserved')btns.push('<button class="btn btn-o btn-sm" onclick="vcCpnRelease(\''+id+'\')">Release</button>');
-  if(st==='active'||st==='expired')btns.push('<button class="btn btn-o btn-sm" onclick="vcCpnCopyMsg(\''+id+'\')">Copy</button>');
-  const sp=cpnIsSpecial(c); // v14.82.0
-  return'<div class="list-row" style="align-items:flex-start;gap:10px;"><div style="min-width:0;"><div class="list-main">'+(sp?'⭐ ':'')+esc(c.code||'(no code)')+' · '+esc(cpnInr(c.amount))+'</div>'
-    +'<div class="list-sub">'+esc(c.name||'')+(c.phones?' · '+esc(vcCpnMask(c.phones)):'')+(sp?' · Special'+(c.note?': '+esc(String(c.note).slice(0,80)):''):' · from '+esc(c.invNo||''))+'</div>'
-    +(c.activeAt&&_cpnIso(c.activeAt)?'<div class="list-sub">Made '+esc(vcCpnDmy(_cpnIso(c.activeAt)))+'</div>':'') // v14.80.0
-    +'<div class="list-sub">'+esc(lab)+(c.sentAt?' · sent '+esc(vcCpnDmy(_cpnIso(c.sentAt))):(st==='active'?' · <span style="color:#C0392B;">not sent yet</span>':''))+(_cpnB(c.estPost)?' · postage estimated':'')+'</div></div>'
-    +'<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex-shrink:0;">'+btns.join('')+'</div></div>';
+  const st=c.status==='offered'?'offered':cpnState(c,t),id=_vcIdArg(c.id),sp=cpnIsSpecial(c),b=(l,fn,k)=>'<button type="button" class="btn '+(k||'btn-o')+' btn-sm" onclick="'+fn+'(\''+id+'\')">'+l+'</button>';
+  let say='',o='',btn='';
+  if(st==='offered'){say=_vcCpnWhy(c)+(c.phones?'':' · <span style="color:#B3261E;">no phone number on the bill</span>')+(c.laterAt?' · set for later':'');btn=b('Give '+esc(cpnInr(c.amount)),'vcCpnCreate','btn-p')+b('Skip','vcCpnSkip');}
+  else if(st==='active'&&!c.sentAt){say='Not sent yet';o=' o';btn=b('💬 Send','vcCpnSend','btn-p');}
+  else if(st==='active')say='Sent '+esc((w=>/^[TY]/.test(w)?w.toLowerCase():w)(vcDayWord(_cpnIso(c.sentAt))))+' · valid till '+esc(vcDayWord(c.expDate));
+  else if(st==='expired'){say='Expired '+esc(vcDayWord(c.expDate));btn=b('Reactivate','vcCpnReactivate');}
+  else if(st==='reserved')say='Held for a payment QR';
+  else if(st==='used')say='Used'+(c.usedInvNo?' on '+esc(c.usedInvNo):'');
+  else{say='Skipped';if(!c.code)btn=b('Give after all','vcCpnReactivateSkipped');}
+  const more=_ppMore('vcCpnMenu(\''+id+'\',this)'),made=c.activeAt&&_cpnIso(c.activeAt);
+  return'<div class="cp-row'+(btn?'':' nb')+'"><div class="t"><span>'+(sp?'⭐ ':'')+(esc(c.name)||'Customer')+'</span><b>'+esc(cpnInr(c.amount))+'</b></div><div class="s'+o+'">'+say+'</div>'
+    +(c.code?'<div class="s">'+esc(c.code)+(made?' · Made '+esc(vcCpnDmy(made)):'')+(sp&&c.note?' · '+esc(String(c.note).slice(0,80)):'')+'</div>':'')+'<div class="pp-b">'+btn+more+'</div></div>';
+}
+// Everything else about a coupon
+function vcCpnMenu(id,btn){
+  const c=vcCpnGet(id);if(!c)return;const st=c.status==='offered'?'offered':cpnState(c,today()),ph=String(c.phones||'').split(',')[0],it=[];
+  if(st==='offered'&&!c.laterAt)it.push({label:'⏳ Decide later',fn:()=>vcCpnLater(id)});
+  if(st==='active'&&c.sentAt)it.push({label:'💬 Send again',fn:()=>vcCpnSend(id)});
+  if(st==='active'||st==='expired')it.push({label:'📋 Copy message',fn:()=>vcCpnCopyMsg(id)});
+  if(st==='reserved')it.push({label:'Release the coupon',fn:()=>vcCpnRelease(id)});
+  if(ph)it.push({label:'👤 See customer',fn:()=>vcCustOpen(ph)});
+  uiSheet([c.code||'No code yet',(c.name||'Customer')+(ph?' · '+vcCpnMask(ph):''),cpnIsSpecial(c)?'Special'+(c.note?': '+String(c.note).slice(0,80):''):c.invNo?'From bill '+c.invNo:'',_cpnB(c.estPost)?'Postage estimated':''].filter(Boolean).join('\n'),it,btn);
 }
 // ═══ v14.82.0 CUSTOMER RECORD + SPECIAL COUPONS ═══ Calculations in COUPON CORE (cpnCustomers, cpnBillProfit).
 let _vcCustQ='',_vcCustTimer=null,_vcCustKey='',_vcSpcBusy=false;
 function vcCustAll(){return cpnCustomers(invoices,vcCpnList(),cpnAvgPostage(invoices));}
 function _vcMoney(v,est){return'<span class="money-val" style="'+(_moneyVisible?'':'filter:blur(6px);user-select:none;')+'">'+(v<0?'−':'')+esc(cpnInr(Math.abs(v)))+'</span>'+(est?' <span style="color:#8F5E00;font-size:11px;">est.</span>':'');}
 function _vcCustCard(){
-  return'<div class="card"><div class="card-title">Customers</div>'
+  return'<div>'
     +'<div class="list-sub" style="margin-bottom:8px;line-height:1.5;">What each customer has paid and the profit. Open one to see every order or give a ⭐ special coupon.</div>'
     +'<input id="vc-cust-q" type="search" maxlength="40" placeholder="Search name or number" value="'+esc(_vcCustQ)+'" oninput="_vcCustQ=this.value;clearTimeout(_vcCustTimer);_vcCustTimer=setTimeout(vcCustRenderList,250)" style="margin-bottom:8px;"/>'
     +'<div id="vc-cust-list"></div></div>';
