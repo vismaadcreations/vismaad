@@ -3,13 +3,17 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.59.0
+APP: Vismaad Creations v15.60.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 29-Dec-2026 - v15.59.0: BACK BUTTON VISIBLE ON IPHONE. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner reported it with a picture.
+LAST_CHANGE: 29-Dec-2026 - v15.60.0: BACK BUTTON VISIBLE ON IPHONE. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner reported it with a picture.
 (BI1) BUGFIX: #bill-page and #sub-page-container (all More pages) were inside #scroll-area. On iPhone -webkit-overflow-scrolling:touch makes that a layer of its own, so both were drawn under the app's header and their Back button was hidden. Both now sit outside it. A computer does not show this fault: the test makes the same layer with isolation.
 (BI2) The tab bar stays in view on a bill and on the More pages, as it already did on iPhone.
-TESTS: test_back_iphone_v859.js.
+TESTS: test_back_iphone_v860.js.
+PREV_CHANGE: 29-Dec-2026 - v15.59.0: THREE SMALL FLAWS ON THE BILL. Nothing to set up. Code.gs unchanged. No amount is changed. The owner saw them on the iPhone and approved the fixes.
+(SF1) The invoice number and every amount stay on one line (the minus sign no longer sits apart from its amount).
+(SF2) The brown strip is as wide as the lines and boxes: the app's 500px table rule was wider than the bill on a phone. Layout and text sizes are the same.
+TESTS: test_bill_look_v855.js.
 PREV_CHANGE: 29-Dec-2026 - v15.58.0: GOING BACK, BILLS ON THEIR OWN PAGE, MESSAGES OFF THE BUTTONS. Nothing to set up. Code.gs unchanged. No saved data and no calculation is changed. The owner chose "Build all".
 (GB1) A saved bill opens on its own page (#bill-page, vcBillOpen) with its number, name and ‹ Back. A bill just generated opens there too, with + New Invoice. BUGFIX: the heading could name the bill before. The Invoice page holds only the bill being made.
 (GB2) Going back: every move notes the page, its place and what was open (nvLeave, _nvStack); vcBack returns there. The five tabs remember their place (vcNavTab); a tap on the open tab goes to the top. A page left for another is kept as it was and drawn again where that is safe (NV_REDRAW).
@@ -1551,7 +1555,7 @@ body{
 #sub-page-title{font-family:var(--font)!important;font-size:17px!important;font-weight:600!important;color:var(--label);}
 #sub-sync-label{color:var(--label2);opacity:1!important;}
 
-/* v15.59.0: the tabs stay in reach on a bill and on the More pages (150, 151); windows start at 200 */
+/* v15.60.0: the tabs stay in reach on a bill and on the More pages (150, 151); windows start at 200 */
 .bnav{z-index:155;}
 /* v15.58.0: the page of one bill */
 #bill-page{display:none;position:fixed;inset:0;z-index:151;flex-direction:column;background:radial-gradient(1100px 650px at 0% 0%,rgba(0,113,227,.08),transparent 60%),var(--bg-grouped);}
@@ -2797,7 +2801,7 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
 
 </div><!-- end scroll-area -->
 
-<!-- v15.59.0: these two pages must stay OUTSIDE the scrolling area: on iPhone it is a layer of its own, and inside it they
+<!-- v15.60.0: these two pages must stay OUTSIDE the scrolling area: on iPhone it is a layer of its own, and inside it they
      were drawn under the app's header, which hid their Back button -->
 <div id="sub-page-container" style="display:none;position:fixed;inset:0;background:var(--cream);z-index:150;flex-direction:column;">
   <div style="background:var(--brown);color:#fff;display:flex;align-items:center;padding:0 16px;padding-top:env(safe-area-inset-top);min-height:calc(var(--header-h) + env(safe-area-inset-top));gap:12px;flex-shrink:0;position:relative;z-index:10;">
@@ -8448,7 +8452,7 @@ function buildInvoiceHTML(data){
   let _lineDiscSum=Math.round(_lineDisc.reduce((s,x)=>s+x,0)*100)/100;
   if(_itemsLost||_lineDiscSum>storedDiscount-_qrAdj0+0.005){_lineDisc=_lineDisc.map(()=>0);_lineDiscSum=0;}
   const _showDisc=_lineDiscSum>0;
-  const _discTd=v=>_showDisc?'<td style="font-size:12px;padding:6px 8px;text-align:right;color:#c0392b;">'+(v>0?'−'+f(v):'-')+'</td>':'';
+  const _discTd=v=>_showDisc?'<td style="font-size:12px;padding:6px 8px;text-align:right;white-space:nowrap;color:#c0392b;">'+(v>0?'−'+f(v):'-')+'</td>':'';
   const _suitInclTotal=validItems.reduce((s,it,i)=>s+(it.qty||1)*(it.unitPrice||0)-_lineDisc[i],0);
   let _taxAllocated=0;
   const itemRows=validItems.map((it,i)=>{
@@ -8467,15 +8471,15 @@ function buildInvoiceHTML(data){
       +'<td style="font-size:12px;padding:6px 8px;"><strong>'+esc(it.desc||'Unstitched Suit')+'</strong>'+(_itemVarLabel(it)?' ('+esc(_itemVarLabel(it))+')':'')+(it.prodNo?'<span style="font-size:10px;color:#777;"> #'+it.prodNo+'</span>':'')+'</td>'
       +(_full?'<td style="font-size:12px;padding:6px 8px;">'+esc(it.hsn||'540754')+'</td>':'')
       +'<td style="font-size:12px;padding:6px 8px;text-align:center;">'+(it.qty||1)+'</td>'
-      +'<td style="font-size:12px;padding:6px 8px;text-align:right;">'+f(it.unitPrice||0)+'</td>'
+      +'<td style="font-size:12px;padding:6px 8px;text-align:right;white-space:nowrap;">'+f(it.unitPrice||0)+'</td>'
       +_discTd(_lineDisc[i])
-      +(_full?'<td style="font-size:12px;padding:6px 8px;text-align:right;">'+f(lineTax)+'</td>':'')
-      +'<td style="font-size:12px;padding:6px 8px;text-align:right;font-weight:600;">'+f(lineIncl)+'</td>'
+      +(_full?'<td style="font-size:12px;padding:6px 8px;text-align:right;white-space:nowrap;">'+f(lineTax)+'</td>':'')
+      +'<td style="font-size:12px;padding:6px 8px;text-align:right;white-space:nowrap;font-weight:600;">'+f(lineIncl)+'</td>'
       +'</tr>';
   }).join('');
   const discColspan=(_full?6:4)+(_showDisc?1:0);
   // v15.55.0: shipping is not a suit, so it has no serial number and no quantity. Its SAC and tax stay (tax line, or the full layout's columns).
-  const _sumRow=(name,amt,col)=>'<tr><td colspan="'+discColspan+'" style="font-size:12px;padding:5px 8px;text-align:right;'+(col||'')+'">'+name+'</td><td style="font-size:12px;padding:5px 8px;text-align:right;'+(col||'')+'">'+amt+'</td></tr>';
+  const _sumRow=(name,amt,col)=>'<tr><td colspan="'+discColspan+'" style="font-size:12px;padding:5px 8px;text-align:right;'+(col||'')+'">'+name+'</td><td style="font-size:12px;padding:5px 8px;text-align:right;white-space:nowrap;'+(col||'')+'">'+amt+'</td></tr>';
   const _shipName='Shipping'+(data.tracking?'<br/><span style="font-size:10px;color:#777;">'+esc(data.tracking)+'</span>':'');
   const shipRow=!(storedShipping>0)?''
     :_full
@@ -8485,8 +8489,8 @@ function buildInvoiceHTML(data){
       +'<td style="font-size:12px;padding:6px 8px;">9965</td>'
       +'<td style="font-size:12px;"></td><td style="font-size:12px;"></td>'
       +_discTd(0)
-      +'<td style="font-size:12px;padding:6px 8px;text-align:right;">'+f(displayShipTaxable)+'</td>'
-      +'<td style="font-size:12px;padding:6px 8px;text-align:right;font-weight:600;">'+f(storedShipping)+'</td>'
+      +'<td style="font-size:12px;padding:6px 8px;text-align:right;white-space:nowrap;">'+f(displayShipTaxable)+'</td>'
+      +'<td style="font-size:12px;padding:6px 8px;text-align:right;white-space:nowrap;font-weight:600;">'+f(storedShipping)+'</td>'
       +'</tr>'
     :_sumRow(_shipName,f(storedShipping));
   // H3: discount shown above GST summary (pre-tax deduction)
@@ -8536,19 +8540,20 @@ function buildInvoiceHTML(data){
     +(storedShipping>0?' · Shipping (SAC 9965) taxable '+f(displayShipTaxable)+' · '+_tx(displayShipTaxable,18,displayShipGST):'')
     +' · HSN '+hsnSuit+' · Place of supply: '+_pos+' · Reverse charge: No</div>';
 
-  return`<div style="font-family:'DM Sans',sans-serif;font-size:12px;color:#1a1208;background:#fff;padding:20px;">
+  // v15.59.0: the bill is never narrower than its table, so the brown strip ends where the boxes end; on a phone vcFitInvPreview shrinks the whole bill
+  return`<div style="box-sizing:border-box;width:fit-content;min-width:max(100%,540px);font-family:'DM Sans',sans-serif;font-size:12px;color:#1a1208;background:#fff;padding:20px;">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;">
       <div>
         ${data.logoB64?'<img src="'+data.logoB64+'" style="height:44px;object-fit:contain;display:block;margin-bottom:5px;"/>' :''}
         <div style="font-family:'Playfair Display',serif;font-size:20px;font-weight:700;color:#5c3d1e;">Vismaad Creations</div>
-        ${gstMode?'<div style="font-size:12px;color:#555;line-height:1.6;margin-top:4px;"><strong>GSTIN:</strong> '+esc(data.gstin||S.gstin||'—')+' &nbsp;|&nbsp; <strong>State Code:</strong> 03 (Punjab)</div>':''}
+        ${gstMode?'<div style="font-size:12px;color:#555;line-height:1.6;margin-top:4px;"><strong>GSTIN:</strong> '+esc(data.gstin||S.gstin||'—')+' &nbsp;|&nbsp; <strong>State Code:</strong> 03&nbsp;(Punjab)</div>':''}
         <div style="font-size:12px;color:#555;line-height:1.6;">${esc(data.bizAddress||S.address||'')}</div>
         <div style="font-size:12px;color:#555;line-height:1.6;">${esc(data.bizPhone||S.phone||'')}${(data.bizEmail||S.email)?' | '+esc(data.bizEmail||S.email):''}</div>
       </div>
       <div style="text-align:right;">
         <div style="font-size:14px;font-weight:700;color:#5c3d1e;text-transform:uppercase;letter-spacing:1.5px;">${data.slip?'Order Slip':(gstMode?'Tax Invoice':'Bill of Supply')}</div>${!data.slip&&gstMode&&data.copyLabel?'<div style="font-size:10px;font-weight:700;letter-spacing:.5px;margin-top:2px;">'+esc(data.copyLabel)+'</div>':''}
-        ${data.slip?'':'<div style="font-size:12px;color:#555;line-height:1.6;margin-top:3px;"><strong>'+(gstMode?'Invoice No.':'Bill No.')+':</strong> '+esc(data.invNo)+'</div>'}
-        <div style="font-size:12px;color:#555;line-height:1.6;${data.slip?'margin-top:3px;':''}"><strong>Date:</strong> ${fd(data.invDate)}</div>
+        ${data.slip?'':'<div style="font-size:12px;color:#555;line-height:1.6;margin-top:3px;white-space:nowrap;"><strong>'+(gstMode?'Invoice No.':'Bill No.')+':</strong> '+esc(data.invNo)+'</div>'}
+        <div style="font-size:12px;color:#555;line-height:1.6;${data.slip?'margin-top:3px;':''}white-space:nowrap;"><strong>Date:</strong> ${fd(data.invDate)}</div>
         ${data.slip||!_full?'':'<div style="font-size:12px;color:#555;line-height:1.6;"><strong>FY:</strong> '+esc(data.fy||'')+'</div>'}
         ${_full?'<div style="font-size:12px;color:#555;line-height:1.6;margin-top:4px;"><strong>Place of Supply:</strong> '+esc(data.custState||'—')+' ('+getStateCode(data.custState||'')+')</div>':''}
         ${_full?'<div style="font-size:12px;color:#555;line-height:1.6;"><strong>Reverse Charge:</strong> No</div>':''}
@@ -8566,7 +8571,7 @@ function buildInvoiceHTML(data){
       <div>${dispatchHtml}</div>
     </div>
     <hr style="border:none;border-top:1px solid #e2d4bc;margin:10px 0;"/>
-    <table style="width:100%;border-collapse:collapse;margin-bottom:14px;">
+    <table style="width:100%;min-width:0;border-collapse:collapse;margin-bottom:14px;">
       <thead><tr style="background:#5c3d1e;color:#fff;">
         <th style="padding:7px 8px;font-size:10px;text-align:left;">#</th>
         <th style="padding:7px 8px;font-size:10px;text-align:left;">Description</th>
@@ -8580,8 +8585,8 @@ function buildInvoiceHTML(data){
       <tbody>${itemRows}${shipRow}${discRow}</tbody>
       ${_full?`<tfoot><tr style="background:#f5e6c8;">
         <td colspan="${5+(_showDisc?1:0)}" style="font-size:12px;padding:7px 8px;text-align:right;font-weight:700;">Grand Total</td>
-        <td style="font-size:12px;padding:7px 8px;text-align:right;color:#777;">${f(displayTaxable)}</td>
-        <td style="padding:7px 8px;text-align:right;font-weight:700;font-size:14px;color:#5c3d1e;">${f(displayGrand)}</td>
+        <td style="font-size:12px;padding:7px 8px;text-align:right;white-space:nowrap;color:#777;">${f(displayTaxable)}</td>
+        <td style="padding:7px 8px;text-align:right;white-space:nowrap;font-weight:700;font-size:14px;color:#5c3d1e;">${f(displayGrand)}</td>
       </tr></tfoot>`:''}
     </table>
     ${_full?`<div style="background:#f5e6c8;border-radius:5px;padding:7px 10px;font-size:12px;color:#5c3d1e;font-weight:600;margin-bottom:12px;">
@@ -8591,7 +8596,7 @@ function buildInvoiceHTML(data){
     ${_simple?_taxLine:''}
     ${_full?`<div style="background:#f9f5ee;border:1px solid #e2d4bc;border-radius:5px;padding:9px 12px;margin-bottom:12px;">
       <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#777;margin-bottom:6px;">GST Summary</div>
-      <table style="width:100%;font-size:12px;border-collapse:collapse;">
+      <table style="width:100%;min-width:0;font-size:12px;border-collapse:collapse;">
         <tr><th style="text-align:left;padding:2px 8px;color:#777;font-size:10px;">Tax</th><th style="text-align:left;padding:2px 8px;color:#777;font-size:10px;">HSN/SAC</th><th style="text-align:left;padding:2px 8px;color:#777;font-size:10px;">Taxable</th><th style="text-align:left;padding:2px 8px;color:#777;font-size:10px;">Rate</th><th style="text-align:left;padding:2px 8px;color:#777;font-size:10px;">Tax Amt</th></tr>
         ${gstRows}
       </table>
