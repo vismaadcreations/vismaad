@@ -128,7 +128,7 @@ U('Bad input stays harmless: code in phone, WhatsApp, coupon and tracking is sho
   assert.ok(!/<img src="?x|<i>/.test(b.html));
 });
 
-// ── v15.56.0: CGST and SGST in whole paise ──
+// ── v15.57.0: CGST and SGST in whole paise ──
 U('Half paise: every rupee figure has two decimals; CGST equals SGST and is the same on both layouts',async p=>{
   const r=await p.evaluate(base=>{const out=[];const get=(o)=>{const d=document.createElement('div');d.innerHTML=buildInvoiceHTML(Object.assign({},base,o));return d;};
     for(let k=0;k<300;k++){const price=1+k*7.01,ship=k%3?0:50+k*0.37,o={shipping:ship,discount:0,qrAdj:0,grandTotal:Math.round((price+ship)*100)/100,itemsArr:[Object.assign({},base.itemsArr[0],{qty:1,unitPrice:Math.round(price*100)/100})]};
