@@ -3,10 +3,16 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.50.0
+APP: Vismaad Creations v15.51.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 28-Dec-2026 - v15.50.0: SHORT TRACKING LINK WITH THE CUSTOMER'S NAME. Nothing to set up. Needs Code.gs v19. The owner chose the name only, with 2, 3... when the name is already used.
+LAST_CHANGE: 29-Dec-2026 - v15.51.0: SIMPLER ONLINE BILL FORM. Nothing to set up. Code.gs unchanged. No calculation and no saved data is changed. The owner approved it from pictures and asked for the shipping to stay closed, because Rs 50 for each suit is standard.
+(OF1) Online shows only phone, name, address, PIN, the suits and the payment (class vc-onl; vc-oh = hidden until its link is tapped, vc-lk = the links). A box that holds a value opens by itself (vcOnlSync). Show all fields shows the rest, Sale Channel included. Walk-in looks as before.
+(OF2) Shipping is one closed line: amount, courier, tracking number. India Post is chosen at the start (a blank was already saved as India Post).
+(OF3) The state comes from the PIN and shows as words. BUGFIX: a PIN changed to one the app does not know kept the old state, so the GST could be wrong. Now the state is cleared and asked for (onPinInput).
+(OF4) Prepaid / Cash on delivery are two buttons in the Payment card. A suit is as short as in Walk-in; cost and dropship open with one link, and by themselves for a suit typed by hand.
+TESTS: test_online_simple_v852.js
+PREV_CHANGE: 28-Dec-2026 - v15.50.0: SHORT TRACKING LINK WITH THE CUSTOMER'S NAME. Nothing to set up. Needs Code.gs v19. The owner chose the name only, with 2, 3... when the name is already used.
 (TN1) vcTrackLink gives https://vismaadcreations.github.io/?harpreet2. The name is made at the first message (vcTrackName), saved on the bill as trkName (n-harpreet2) and never changes. Links already sent keep working. Coupon links stay signed.
 (TN2) A name can be guessed. The owner was told, and chose that the page shows everything and never closes.
 TESTS: test_name_links_v851.js; test_links_app_v801.js follows the new link.
@@ -1005,17 +1011,41 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--ink);f
 #page-invoice.vc-walk .vc-on-walk{display:inline;}
 #page-invoice.vc-walk .vc-on-online{display:none;}
 #page-invoice.vc-walk:not(.vc-all) .vc-ow{display:none!important;}
-#page-invoice.vc-walk:not(.vc-all) .item-row:not(.vc-hand) .vc-hd{display:none!important;}
-#page-invoice.vc-walk:not(.vc-all) .item-row:not(.vc-ns-open) .vc-ns{display:none!important;}
-#page-invoice.vc-walk:not(.vc-all) .vc-r1{grid-template-columns:1fr;}
+#page-invoice:not(.vc-all) .item-row:not(.vc-hand) .vc-hd{display:none!important;}
+#page-invoice:not(.vc-all) .item-row:not(.vc-ns-open) .vc-ns{display:none!important;}
+#page-invoice:not(.vc-all) .vc-r1{grid-template-columns:1fr;}
 .vc-prodwrap{display:flex;gap:6px;align-items:stretch;}
 .vc-nsbtn{display:none;min-width:44px;border:1.5px solid #d1d1d6;border-radius:10px;background:#fff;font-size:17px;cursor:pointer;align-items:center;justify-content:center;padding:0;}
-#page-invoice.vc-walk:not(.vc-all) .vc-nsbtn{display:inline-flex;}
+#page-invoice:not(.vc-all) .vc-nsbtn{display:inline-flex;}
 .item-row:not(.vc-disc-open) .vc-dg{display:none;}
 .item-row.vc-disc-open .vc-dlink{display:none!important;}
 .vc-dlink{display:block;background:none;border:0;color:#007AFF;font-size:13px;font-weight:600;padding:10px 0 2px;cursor:pointer;font-family:inherit;min-height:36px;text-align:left;}
 .vc-showall{display:none;width:100%;background:none;border:0;color:#007AFF;font-size:14px;font-weight:600;padding:8px 0 14px;cursor:pointer;min-height:44px;font-family:inherit;}
-#page-invoice.vc-walk .vc-showall{display:block;}
+.vc-showall{display:block;}
+/* v15.51.0 simpler Online form: vc-oh = hidden until opened, vc-lk = the links and lines that open them */
+.vc-lk{display:none;}
+#page-invoice.vc-onl:not(.vc-all) .vc-oh:not(.vc-open){display:none!important;}
+#page-invoice.vc-onl:not(.vc-all) .item-row:not(.vc-more) .vc-rm{display:none!important;}
+#page-invoice.vc-onl:not(.vc-all) .vc-lk:not(.vc-off){display:block;}
+#page-invoice.vc-onl:not(.vc-all) .vc-lks:not(.vc-off){display:flex;flex-wrap:wrap;column-gap:22px;}
+#page-invoice.vc-onl:not(.vc-all) .vc-more .vc-morelk,#page-invoice.vc-onl:not(.vc-all) .vc-more .da-note{display:none;}
+.vc-lkb{background:none;border:0;color:var(--accent-text);font:600 14px var(--font);padding:0;min-height:44px;cursor:pointer;text-align:left;}
+.vc-lkb.vc-off,body:not(.gst-mode) #vc-lk-gst{display:none;}
+#page-invoice.vc-onl:not(.vc-all) #vc-bill-line{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:14px;font-weight:600;color:#3a3a3c;padding:0 4px;margin:-8px 0 4px;}
+#vc-paste-row{margin-bottom:14px;}#vc-paste-btn{width:100%;}
+.vc-pinrow{display:grid;grid-template-columns:minmax(120px,150px) minmax(0,1fr);gap:0 14px;align-items:end;}
+#page-invoice.vc-onl:not(.vc-all) #vc-st-line:not(.vc-off){display:flex;flex-wrap:wrap;align-items:center;column-gap:10px;min-height:48px;margin-bottom:14px;font-size:15px;font-weight:600;color:#1c1c1e;}
+#vc-st-line.wait #vc-st-txt{font-size:13px;font-weight:400;color:#636366;}
+#vc-st-note{display:none;font-size:13px;font-weight:600;color:#A65300;margin:-6px 0 10px;}
+#page-invoice.vc-onl #vc-st-note.on{display:block;}
+#page-invoice.vc-onl:not(.vc-all) #vc-ship-line{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;border:0;background:none;min-height:48px;padding:0;font:600 15px var(--font);color:#1c1c1e;text-align:left;cursor:pointer;}
+#vc-ship-line span{min-width:0;overflow-wrap:anywhere;}#vc-ship-line small{display:block;font-size:13px;font-weight:400;color:#636366;margin-top:2px;}
+#page-invoice.vc-onl:not(.vc-all) #vc-ship-more{border-top:1px solid #E5E5EA;margin-top:10px;padding-top:14px;}
+#page-invoice.vc-onl:not(.vc-all) #vc-ship-lks:not(.vc-off){border-top:1px solid #E5E5EA;margin-top:8px;padding-top:4px;}
+#page-invoice.vc-onl:not(.vc-all) #vc-ship-ttl{display:none;}
+#page-invoice.vc-onl .vc-pmsel{display:none;}
+.vc-pmseg{display:none;margin-bottom:14px;}#page-invoice.vc-onl .vc-pmseg:not(.vc-off){display:flex;}
+@media(min-width:768px){#page-invoice.vc-onl:not(.vc-all) #vc-who{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:dense;gap:0 12px;}#vc-addr-box{grid-column:1/-1;}}
 /* v15.46.0 Inventory tabs */
 .inv-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;}#inv-add-btn{width:auto;white-space:nowrap;}
 .inv-tabs{display:flex;gap:2px;background:#e1e6ef;border-radius:12px;padding:3px;margin-bottom:12px;}
@@ -1027,7 +1057,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--ink);f
 #da-list{background:#fff;border-radius:16px;padding:2px 16px;box-shadow:0 1px 3px rgba(20,40,80,.06);}
 /* v15.44.0 Dropship articles */
 .da-note{display:none;margin-top:10px;font-size:13px;font-weight:600;color:#A65300;overflow-wrap:anywhere;}
-#page-invoice.vc-walk:not(.vc-all) .da-note{display:block;}
+#page-invoice:not(.vc-all) .da-note{display:block;}
 .da-row{display:flex;width:100%;gap:10px;align-items:center;justify-content:space-between;text-align:left;border:0;border-top:1px solid #E5E5EA;background:none;padding:11px 0;min-height:52px;cursor:pointer;font-family:inherit;color:#1c1c1e;}
 .da-row:first-child{border-top:0;}
 .da-row>span:first-child{min-width:0;overflow-wrap:anywhere;font-size:15px;font-weight:600;}
@@ -2104,7 +2134,8 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
     </div>
 
   <!-- Invoice details -->
-  <div class="card vc-ow">
+  <div class="vc-lk" id="vc-bill-line"><span id="vc-bill-txt"></span><button type="button" class="vc-lkb" onclick="vcOnlOpen('bill')">Change</button></div><!-- v15.51.0 -->
+  <div class="card vc-ow vc-oh" id="vc-bill-card">
     <div class="card-title" id="inv-form-title">🧾 Bill Details</div>
     <div class="row2">
       <div class="fg"><label id="inv-no-label">Bill No.</label><input id="inv-no" readonly/></div>
@@ -2114,18 +2145,21 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
 
   <!-- Customer -->
   <div class="card">
-    <div class="card-title">👤 Customer
-      <button id="vc-paste-btn" class="btn btn-o btn-sm vc-ow" style="float:right;margin-top:-4px;" onclick="openPasteModal()">📋 Paste Details</button>
-    </div>
-    <div class="fg"><label><span class="vc-on-online">Name *</span><span class="vc-on-walk">Name <span style="font-weight:400;color:#aaa;">(optional)</span></span></label><input id="c-name" placeholder="Customer full name"/></div>
-    <div class="row2 vc-r1">
-      <div class="fg"><label><span class="vc-on-online">Shipping Phone</span><span class="vc-on-walk">Phone</span></label><input id="c-phone" type="tel" placeholder="For shipping label" oninput="vcAddrSoon();vcCpnFormSoon()"/></div>
-      <div class="fg vc-ow"><label>WhatsApp Number</label><input id="c-whatsapp" type="tel" placeholder="For messages (if different)" oninput="vcAddrSoon();vcCpnFormSoon()"/></div>
+    <div class="card-title">👤 Customer</div>
+    <div id="vc-paste-row" class="vc-ow"><button id="vc-paste-btn" class="btn btn-o" onclick="openPasteModal()">📋 Paste Details</button></div>
+    <div id="vc-who"><!-- Online: phone first (vcFormMode) -->
+    <div class="fg" id="vc-f-name"><label><span class="vc-on-online">Name *</span><span class="vc-on-walk">Name <span style="font-weight:400;color:#aaa;">(optional)</span></span></label><input id="c-name" placeholder="Customer full name"/></div>
+    <div class="row2 vc-r1" id="vc-f-phone">
+      <div class="fg"><label>Phone</label><input id="c-phone" type="tel" placeholder="Customer mobile number" oninput="vcAddrSoon();vcCpnFormSoon()"/></div>
+      <div class="fg vc-ow vc-oh" id="vc-f-wa"><label>WhatsApp Number</label><input id="c-whatsapp" type="tel" placeholder="For messages (if different)" oninput="vcAddrSoon();vcCpnFormSoon()"/></div>
     </div>
     <div id="vc-addr-box" role="status" style="display:none;"></div><!-- v14.66.0: saved address for this number -->
-    <div class="row2 vc-ow">
-      <div class="fg"><label>State *</label>
-        <select id="c-state" onchange="updateTaxType()">
+    </div>
+    <div class="fg vc-ow"><label>Address</label><textarea id="c-address" placeholder="House No, Street, City" rows="2"></textarea></div>
+    <div class="vc-pinrow vc-ow">
+      <div class="fg"><label>PIN Code</label><input id="c-pin" type="tel" inputmode="numeric" maxlength="6" placeholder="6 digits" oninput="onPinInput(this.value,true)"/></div>
+      <div class="fg vc-oh" id="vc-f-state"><label>State *</label>
+        <select id="c-state" onchange="vcStatePicked()">
           <option value="">Select state</option>
           <option value="Punjab">Punjab (Intra)</option>
           <option>Andhra Pradesh</option><option>Arunachal Pradesh</option><option>Assam</option>
@@ -2142,11 +2176,12 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
           <option>Dadra & Nagar Haveli and Daman & Diu</option><option>Lakshadweep</option>
         </select>
       </div>
+      <div class="vc-lk" id="vc-st-line"><span id="vc-st-txt"></span><button type="button" class="vc-lkb" id="vc-st-btn" onclick="vcOnlOpen('state')">Change</button></div>
     </div>
-    <div class="fg vc-ow"><label>Address</label><textarea id="c-address" placeholder="House No, Street, City" rows="2"></textarea></div>
-    <div class="fg vc-ow"><label>PIN Code</label><input id="c-pin" type="tel" inputmode="numeric" maxlength="6" placeholder="6-digit PIN code" oninput="onPinInput(this.value)"/></div>
-    <div class="fg gst-only vc-ow"><label>Buyer GSTIN <span style="font-weight:400;color:#aaa;">(only for B2B — leave blank for retail customers)</span></label>
+    <div id="vc-st-note" role="status">This PIN is not known. Please pick the state.</div>
+    <div class="fg gst-only vc-ow vc-oh" id="vc-f-gst"><label>Buyer GSTIN <span style="font-weight:400;color:#aaa;">(only for B2B — leave blank for retail customers)</span></label>
       <input id="c-gstin" placeholder="Leave blank for B2C retail" style="text-transform:uppercase"/></div>
+    <div class="vc-lk vc-lks"><button type="button" class="vc-lkb" id="vc-lk-wa" onclick="vcOnlOpen('wa')">+ Different WhatsApp number</button><button type="button" class="vc-lkb" id="vc-lk-gst" onclick="vcOnlOpen('gst')">+ Buyer GSTIN</button></div>
   </div>
 
   <!-- Items -->
@@ -2159,13 +2194,11 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
 
   <!-- Shipping -->
   <div class="card vc-ow" id="vc-ship-card">
-    <div class="card-title">🚚 Shipping & Extras</div>
-    <div class="row2">
-      <div class="fg"><label>Shipping charged to customer (₹)</label><input type="number" id="shipping" value="0" oninput="_shipManual=true;recalc()"/></div>
-      <div class="fg"><label>Overall discount (₹)</label><input type="number" id="discount" value="0" min="0" oninput="recalc()"/></div>
-    </div>
-    <div id="vc-cpn-home"><div id="vc-cpn-form"></div></div>
-    <div class="fg"><label>Actual shipping cost paid (₹) <span style="font-weight:400;color:#aaa;">(for P&L only)</span></label><input type="number" id="shipping-cost" value="0" placeholder="What courier charged you"/><button type="button" id="vc-tariff-new" class="btn btn-o btn-sm" style="margin-top:8px;width:auto;" onclick="vcTariffOpen('shipping-cost','tracking')">🧮 Calculate from base tariff</button></div>
+    <div class="card-title" id="vc-ship-ttl">🚚 Shipping & Extras</div>
+    <button type="button" class="vc-lk" id="vc-ship-line" aria-expanded="false" aria-controls="vc-ship-more" onclick="vcShipFold()"><span><b id="vc-ship-txt" style="font-weight:600;"></b><small id="vc-ship-sub"></small></span><span id="vc-ship-ar" aria-hidden="true">▾</span></button>
+    <div id="vc-ship-more" class="vc-oh">
+    <div class="fg"><label>Shipping charged to customer (₹)</label><input type="number" id="shipping" value="0" oninput="_shipManual=true;recalc()"/></div>
+    <div class="fg"><label>Actual shipping cost paid (₹) <span style="font-weight:400;color:#aaa;">(for P&L only)</span></label><input type="number" id="shipping-cost" value="0" placeholder="What courier charged you" oninput="vcOnlSync()"/><button type="button" id="vc-tariff-new" class="btn btn-o btn-sm" style="margin-top:8px;width:auto;" onclick="vcTariffOpen('shipping-cost','tracking')">🧮 Calculate from base tariff</button></div>
     <div class="fg">
       <label>Dispatch Method</label>
       <select id="dispatch-method" onchange="updateDispatchFields()">
@@ -2179,15 +2212,19 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
       </select>
     </div>
     <div id="dispatch-tracking-row" class="row2" style="display:none;">
-      <div class="fg"><label>Tracking No. <span style="font-weight:400;color:#aaa;">(comma-separate for multiple)</span></label><div style="display:flex;gap:8px;align-items:stretch;"><input id="tracking" placeholder="EE123456789IN" style="flex:1;"/><button type="button" class="btn btn-o" onclick="openTrackScanner('tracking')" title="Scan the barcode or printed number on the receipt" style="flex:0 0 auto;min-height:48px;padding:0 14px;font-size:18px;">📷</button></div></div>
+      <div class="fg"><label>Tracking No. <span style="font-weight:400;color:#aaa;">(comma-separate for multiple)</span></label><div style="display:flex;gap:8px;align-items:stretch;"><input id="tracking" oninput="vcOnlSync()" placeholder="EE123456789IN" style="flex:1;"/><button type="button" class="btn btn-o" onclick="openTrackScanner('tracking')" title="Scan the barcode or printed number on the receipt" style="flex:0 0 auto;min-height:48px;padding:0 14px;font-size:18px;">📷</button></div></div>
       <div class="fg"><label>Dispatch Date</label><input type="date" id="dispatch-date"/></div>
     </div>
     <div id="dispatch-courier-row" class="fg" style="display:none;">
       <label>Courier Name</label>
-      <input id="courier-name" placeholder="e.g. Delhivery, DTDC, BlueDart"/>
+      <input id="courier-name" oninput="vcOnlSync()" placeholder="e.g. Delhivery, DTDC, BlueDart"/>
     </div>
-    <div class="fg"><label>Payment</label><select id="pay-mode"><option value="Prepaid">Prepaid</option><option value="COD">Cash on delivery</option></select></div>
-    <div class="fg">
+    </div>
+    <div class="vc-lk vc-lks" id="vc-ship-lks"><button type="button" class="vc-lkb" id="vc-lk-disc" onclick="vcOnlOpen('disc')">+ Discount</button><button type="button" class="vc-lkb" id="vc-lk-cpn" onclick="vcOnlOpen('cpn')">+ Coupon code</button></div>
+    <div class="fg vc-oh" id="vc-f-disc"><label>Overall discount (₹)</label><input type="number" id="discount" value="0" min="0" oninput="recalc()"/></div>
+    <div id="vc-cpn-home" class="vc-oh"><div id="vc-cpn-form"></div></div>
+    <div class="fg vc-pmsel"><label>Payment</label><select id="pay-mode"><option value="Prepaid">Prepaid</option><option value="COD">Cash on delivery</option></select></div>
+    <div class="fg vc-oh">
       <label>Sale Channel <span style="font-weight:400;color:#aaa;">(optional)</span></label>
       <div class="channel-chips" id="sale-channel-chips">
         <div class="chip" onclick="setChannel(this,'WhatsApp')">WhatsApp</div>
@@ -7059,8 +7096,10 @@ function setInvNumber(){
     }
     if(el)el.value='INV-'+String(invCtr+1).padStart(3,'0');
   }
+  vcOnlSync();
 }
 function onInvDateChange(){
+  vcOnlSync();
   const d=document.getElementById('inv-date')?.value;
   const fy=document.getElementById('inv-fy');if(fy)fy.value=getFY(d);
   const dd=document.getElementById('dispatch-date');if(dd)dd.value=nextDispatch(d);
@@ -7107,21 +7146,72 @@ function removeItem(id){
 let _vcWalk=true,_vcShowAll=false;
 function _vcIsHand(it){return !_prodByNo(it&&it.prodNo)&&((parseFloat(it&&it.unitPrice)||0)>0||!!(it&&it.dsArt));}
 function _vcDiscTyped(it){return it.discVal!==''&&it.discVal!=null&&(parseFloat(it.discVal)||0)>0&&(it.afterPrice===''||it.afterPrice==null);}
+// v15.51.0: cost and dropship boxes of a suit, Online. Open when asked for, when typed by hand, or when the supplier is still to be chosen.
+function _vcRowMore(it){return !!(it._more||(_vcIsHand(it)&&!it.dsArt)||(it.dsSupId&&(it.dsSupId==='__pending__'||!it.dsArt)));}
+function _vcShowName(it){return _vcIsHand(it)||!!(it._more&&!_prodByNo(it.prodNo));} // the link opens the name and HSN too when no product is chosen
+function vcMoreOpen(id){
+  const it=items.find(i=>i.id===id);if(!it)return;it._more=true;vcRowFlags();
+  const c=document.getElementById('icost-'+id);if(c)try{c.focus();}catch(e){}
+}
 function _vcRowCls(it){
   let c='';
-  if(_vcIsHand(it))c+=' vc-hand'; // typed by hand: Description and HSN must be seen
+  if(_vcShowName(it))c+=' vc-hand'; // typed by hand: Description and HSN must be seen
   if(it._nsOpen)c+=' vc-ns-open';
   if(it._discOpen||_vcDiscTyped(it))c+=' vc-disc-open';
+  if(_vcRowMore(it))c+=' vc-more';
   return c;
 }
 function vcRowFlags(){
-  (Array.isArray(items)?items:[]).forEach(it=>{const r=document.getElementById('irow-'+it.id);if(r)r.classList.toggle('vc-hand',_vcIsHand(it));const n=document.getElementById('ihsnn-'+it.id);if(n)n.textContent=_hsnNote(it);});
+  (Array.isArray(items)?items:[]).forEach(it=>{const r=document.getElementById('irow-'+it.id);if(r){r.classList.toggle('vc-hand',_vcShowName(it));r.classList.toggle('vc-more',_vcRowMore(it));}const n=document.getElementById('ihsnn-'+it.id);if(n)n.textContent=_hsnNote(it);});
   const w=document.getElementById('vc-cpn-walk'),f=document.getElementById('vc-cpn-form');
   if(w)w.style.display=(_vcWalk&&f&&w.contains(f)&&f.innerHTML.trim())?'block':'none';
 }
+// ── v15.51.0 SIMPLER ONLINE FORM ── a box marked vc-oh waits behind a link. It opens when tapped, or by itself when it holds a value.
+const _VC_ONL={bill:['vc-bill-card','inv-date'],wa:['vc-f-wa','c-whatsapp'],gst:['vc-f-gst','c-gstin'],state:['vc-f-state','c-state'],disc:['vc-f-disc','discount'],cpn:['vc-cpn-home','form-cpn-code'],ship:['vc-ship-more','']};
+let _vcStHand=false,_vcPinSt=''; // state picked by hand; state that came from the PIN
+function _vcOnlEl(k){return document.getElementById(_VC_ONL[k][0]);}
+function vcOnlOpen(k){
+  const el=_vcOnlEl(k);if(!el)return;el.classList.add('vc-open');
+  if(k==='cpn'){const d=el.querySelector('details');if(d)d.open=true;}
+  vcOnlSync();
+  const f=document.getElementById(_VC_ONL[k][1]);if(f)try{f.focus();if(k==='disc')f.select();}catch(e){}
+}
+function vcShipFold(){const el=_vcOnlEl('ship');if(el)el.classList.toggle('vc-open');vcOnlSync();}
+function vcOnlReset(){Object.keys(_VC_ONL).forEach(k=>{const e=_vcOnlEl(k);if(e)e.classList.remove('vc-open');});_vcStHand=false;_vcPinSt='';}
+function vcStatePicked(){_vcStHand=true;updateTaxType();}
+function vcPayModeSet(v){const p=document.getElementById('pay-mode');if(p)p.value=v;vcOnlSync();try{vcTabSaveSoon();}catch(e){}}
+function vcOnlSync(){
+  if(_vcWalk)return;
+  const $=id=>document.getElementById(id),v=id=>String($(id)?.value||'').trim(),off=(id,x)=>{const e=$(id);if(e)e.classList.toggle('vc-off',!!x);},txt=(id,t)=>{const e=$(id);if(e&&e.textContent!==t)e.textContent=t;};
+  const open=k=>{const e=_vcOnlEl(k);return !!e&&e.classList.contains('vc-open');},show=k=>{const e=_vcOnlEl(k);if(e)e.classList.add('vc-open');};
+  txt('vc-bill-txt',[v('inv-no'),v('inv-date')?fmtDate(v('inv-date')):''].filter(Boolean).join(' · '));off('vc-bill-line',open('bill'));
+  if(v('c-whatsapp'))show('wa');if(v('c-gstin'))show('gst');if(parseFloat(v('discount')))show('disc');
+  const st=v('c-state'),bad=!st&&v('c-pin').length===6;
+  if(bad)show('state');
+  const note=$('vc-st-note');if(note)note.classList.toggle('on',bad);
+  off('vc-st-line',open('state'));txt('vc-st-txt',st||'State fills from the PIN');txt('vc-st-btn',st?'Change':'Pick');
+  const sl=$('vc-st-line');if(sl)sl.classList.toggle('wait',!st);
+  // the customer's own coupon shows by itself; with none, only the link for a code
+  const cf=$('vc-cpn-form'),any=!!(cf&&cf.innerHTML.trim());
+  if(any&&Array.from(cf.querySelectorAll('.fg>*')).some(e=>!/^(LABEL|DETAILS)$/.test(e.tagName)))show('cpn');
+  ['wa','gst','disc'].forEach(k=>off('vc-lk-'+k,open(k)));off('vc-lk-cpn',!any||open('cpn'));
+  off('vc-ship-lks',open('disc')&&(!any||open('cpn')));
+  const dm=v('dispatch-method')||'indiapost',cost=parseFloat(v('shipping-cost'))||0,so=open('ship');
+  const who={indiapost:'India Post',dtdc:'DTDC',bluedart:'Blue Dart',courier:v('courier-name')||'Other courier',hand:'Hand delivery',walkin:'Collected in person'}[dm]||dm;
+  txt('vc-ship-txt','Shipping ₹'+fmtNum(parseFloat(v('shipping'))||0)+' · '+who);
+  txt('vc-ship-sub',[v('tracking')?'Tracking '+v('tracking'):'',cost?'Cost ₹'+fmtNum(cost):''].filter(Boolean).join(' · ')
+    ||((!_shipManual&&autoShipEligible()?'₹50 per suit. ':'')+'Tap to change it'+(dm==='hand'||dm==='walkin'?'.':', or to add tracking.')));
+  txt('vc-ship-ar',so?'▴':'▾');const l=$('vc-ship-line');if(l)l.setAttribute('aria-expanded',so?'true':'false');
+  const cod=v('pay-mode')==='COD',a=$('vc-pm-pre'),b=$('vc-pm-cod');
+  if(a)a.setAttribute('aria-pressed',cod?'false':'true');if(b)b.setAttribute('aria-pressed',cod?'true':'false');
+  off('vc-pm-seg',!cod&&!!_vcPayLink); // paid by UPI already
+}
 function vcFormMode(mode,opts){
   const walk=mode!=='online';_vcWalk=walk;_vcShowAll=false;
-  const pg=document.getElementById('page-invoice');if(pg)pg.classList.toggle('vc-walk',walk);
+  const pg=document.getElementById('page-invoice');if(pg){pg.classList.toggle('vc-walk',walk);pg.classList.toggle('vc-onl',!walk);}
+  vcOnlReset();
+  const wn=document.getElementById('vc-f-name'),wp=document.getElementById('vc-f-phone'),wb=document.getElementById('vc-addr-box'); // Online: phone first, so that a saved address is offered at once
+  if(wn&&wp&&wb){if(walk){if(wn.nextElementSibling!==wp)wp.before(wn);}else if(wb.nextElementSibling!==wn)wb.after(wn);}
   const bw=document.getElementById('vc-mode-walk'),bo=document.getElementById('vc-mode-online');
   if(bw)bw.setAttribute('aria-pressed',walk?'true':'false');if(bo)bo.setAttribute('aria-pressed',walk?'false':'true');
   const f=document.getElementById('vc-cpn-form'),home=document.getElementById(walk?'vc-cpn-walk':'vc-cpn-home');
@@ -7134,12 +7224,12 @@ function vcFormMode(mode,opts){
     if(pm)pm.value='Prepaid';
     const d=document.getElementById('inv-date');if(d){d.value=today();onInvDateChange();}
   }else{
-    if(dm&&dm.value==='walkin')dm.value='';
+    if(dm&&(!dm.value||dm.value==='walkin'))dm.value='indiapost'; // v15.51.0: the usual courier
     const sc=document.getElementById('sale-channel');
     if(sc&&sc.value==='Offline'){sc.value='';selChannel='';document.querySelectorAll('#sale-channel-chips .chip').forEach(c=>c.classList.remove('active'));}
     if(cs&&cs.value==='Punjab'&&!(document.getElementById('c-address')?.value||'').trim())cs.value='';
   }
-  const ph=document.getElementById('c-phone');if(ph)ph.placeholder=walk?'Mobile number (optional)':'For shipping label';
+  const ph=document.getElementById('c-phone');if(ph)ph.placeholder=walk?'Mobile number (optional)':'Customer mobile number';
   vcShowAllApply();
   updateDispatchFields(); // walk-in: ₹0 shipping and Punjab; recalc
   renderItems();
@@ -7207,7 +7297,7 @@ function renderItems(){
           <input type="number" id="iafter-${it.id}" min="0" step="any" inputmode="decimal" value="${it.afterPrice!=null&&it.afterPrice!==''?esc(String(it.afterPrice)):''}" placeholder="e.g. 1450"
             oninput="updateItem(${it.id},'afterPrice',this.value)" style="padding:11px 12px;"/>
         </div>
-      <button type="button" class="vc-dlink vc-ow" id="vc-dlink-${it.id}" onclick="vcDiscOpen(${it.id})">+ Other discount</button>
+      <button type="button" class="vc-dlink vc-ow vc-oh" id="vc-dlink-${it.id}" onclick="vcDiscOpen(${it.id})">+ Other discount</button>
       <div class="vc-dg">
       <div class="row2" style="margin-top:10px;">
         <div class="fg" style="margin-bottom:0;"><label>Discount on this suit</label>
@@ -7223,18 +7313,19 @@ function renderItems(){
       </div>
       <div id="idiscamt-${it.id}" style="font-size:12px;color:#c0392b;margin-top:4px;min-height:0;">${_itemDiscNote(it)}</div>
       </div>`:''}
-      <div class="fg vc-ow" style="margin-bottom:0;margin-top:10px;"><label>Cost Price (₹ incl.GST) <span style="font-weight:400;color:#aaa;text-transform:none;letter-spacing:0;">— for P&amp;L</span></label>
+      <div class="fg vc-ow vc-rm" style="margin-bottom:0;margin-top:10px;"><label>Cost Price (₹ incl.GST) <span style="font-weight:400;color:#aaa;text-transform:none;letter-spacing:0;">— for P&amp;L</span></label>
         <input type="number" id="icost-${it.id}" value="${esc(String(parseFloat(it.costPrice)||''))}" placeholder="0 (optional)"
           oninput="updateItem(${it.id},'costPrice',this.value)" style="padding:11px 12px;${it.costPrice?'background:#f0faf4;':''}"/>
       </div>
       <div id="idsb-${it.id}">${_dsRowBox(it)}</div>
+      <button type="button" class="vc-lk vc-lkb vc-morelk" onclick="vcMoreOpen(${it.id})">+ Dropship or cost price</button>
     </div>`).join('');
   recalc();
 }
 // v15.44.0: the dropship part of a bill row, drawn apart so that it can change while a box of the row is being typed in
 function _dsRowBox(it){
   return `${it.dsSupId?`<div class="da-note">📦 Dropship · ${it.dsSupId==='__pending__'?'supplier not chosen':esc(it.dsSupName||'Supplier')}</div>`:''}
-      <div class="vc-ow" style="margin-top:10px;">
+      <div class="vc-ow vc-rm" style="margin-top:10px;">
         <button type="button" onclick="toggleDSItem(${it.id})" style="background:${it.dsSupId?'#fff3e0':'#f5f5f5'};border:1.5px solid ${it.dsSupId?'#e67e22':'#ddd'};border-radius:${it.dsSupId?'8px 8px 0 0':'8px'};padding:7px 12px;font-size:12px;font-weight:600;color:${it.dsSupId?'#e67e22':'#999'};cursor:pointer;width:100%;text-align:left;">
           📦 ${it.dsSupId?'Dropship: '+esc(it.dsSupName||'Supplier'):'Mark as Dropship (DS)'}
         </button>
@@ -7385,7 +7476,7 @@ function _lpUndoAuto(it,rowId){
   it.variantId=null;it.variantLabel=null;
   const tot=document.getElementById('itot-'+rowId);if(tot)tot.textContent=_itemNetTxt(it);
 }
-function _invCleanItem(it){const o=Object.assign({},it);delete o._autoPrice;delete o._autoDesc;delete o._autoCost;delete o._nsOpen;delete o._discOpen;delete o._hsnHand;return o;} // v14.69.0: form-only flags never saved
+function _invCleanItem(it){const o=Object.assign({},it);delete o._autoPrice;delete o._autoDesc;delete o._autoCost;delete o._nsOpen;delete o._more;delete o._discOpen;delete o._hsnHand;return o;} // v14.69.0: form-only flags never saved
 function lookupProduct(rowId,val,quiet,keepPrice){
   const num=parseInt(val);const it=items.find(i=>i.id===rowId);if(!it)return;
   if(it.dsArt){_dsClear(it);const b=document.getElementById('idsb-'+rowId);if(b)b.innerHTML=_dsRowBox(it);} // v15.44.0: the mark came with the article, so it goes with it
@@ -7791,6 +7882,7 @@ function recalc(){
     <strong>${isGSTEnabled()?'Grand Total':'Total Amount'}</strong><strong style="color:var(--brown);">${f(grandIncl)}</strong></div>`;
   const sb=document.getElementById('summary-box');if(sb)sb.innerHTML=h;
   try{vcCpnFormRender();}catch(e){console.warn('coupon box',e);} // v14.67.0
+  try{vcOnlSync();}catch(e){console.warn('online form',e);} // v15.51.0
   try{vcRowFlags();}catch(e){} // v14.69.0
 }
 function setChannel(el,val){
@@ -7841,10 +7933,10 @@ async function generateInvoice(){
   if(!custName&&document.getElementById('dispatch-method')?.value==='walkin')custName='Walk-in customer'; // v14.69.0: name only if the buyer asks (under ₹50,000)
   const custState=document.getElementById('c-state')?.value;
   if(!custName){toast('⚠️ Enter customer name');return;}
-  if(!custState){toast('⚠️ Select customer state');return;}
+  if(!custState){toast('⚠️ Select customer state');if(!_vcWalk)vcOnlOpen('state');return;}
   if(isGSTEnabled()&&!S.gstin){toast('⚠️ Enter your GSTIN in Settings first');return;}
   if(items.every(i=>!i.unitPrice)){toast('⚠️ Add at least one suit with price');return;}
-  {const _sc=document.getElementById('shipping-cost');if(_sc&&!_sc.offsetParent&&parseFloat(_sc.value)<0)_sc.value='0';} // walk-in bill: the box is not on screen, so it cannot be corrected there
+  {const _sc=document.getElementById('shipping-cost');if(_sc&&parseFloat(_sc.value)<0){if(!_vcWalk)_vcOnlEl('ship').classList.add('vc-open');else if(!_sc.offsetParent)_sc.value='0';}vcOnlSync();} // walk-in bill: the box is not on screen, so it cannot be corrected there
   if(vcShipCostMinus('shipping-cost'))return;
   if(!_invSyncedThisSession){ // v14.52.0: never number a bill before this phone has the latest bills
     toast('⏳ Getting latest bills, please wait. Tap Generate again in a moment.',6000);
@@ -10411,20 +10503,15 @@ function cleanAddressForLabel(raw,name,phone,whatsapp,pin){
   return addr;
 }
 
-function onPinInput(val){
+function onPinInput(val,typed){
   // Auto-detect state from PIN and set state dropdown
-  const pin=(val||'').trim();
-  if(pin.length===6){
-    const state=getStateFromPin(pin);
-    if(state){
-      const stEl=document.getElementById('c-state');
-      if(stEl){
-        const opts=Array.from(stEl.options);
-        const match=opts.find(o=>o.value===state||o.text===state||o.text.startsWith(state));
-        if(match){stEl.value=match.value||match.text;updateTaxType();}
-      }
-    }
-  }
+  const pin=(val||'').trim(),stEl=document.getElementById('c-state');if(!stEl)return;
+  const state=/^\d{6}$/.test(pin)?getStateFromPin(pin):null;
+  const match=state&&Array.from(stEl.options).find(o=>o.value===state||o.text===state||o.text.startsWith(state));
+  if(match){stEl.value=match.value||match.text;_vcPinSt=stEl.value;_vcStHand=false;updateTaxType();return;}
+  // v15.51.0 BUGFIX: the state of the PIN typed before must not stay for a PIN the app does not know (CGST/SGST or IGST depends on it)
+  if(typed&&!_vcWalk&&!_vcStHand&&stEl.value&&(pin.length===6||stEl.value===_vcPinSt)){stEl.value='';_vcPinSt='';}
+  updateTaxType();
 }
 
 function applyParsedDetails(){
@@ -24709,10 +24796,12 @@ function vcPayLinkCard(){
   }
   const _lc=_vcPayLink?payCashAmt(_vcPayLink.cash):0; // v14.83.0: cash taken with the QR
   const _cashBox='<div class="fg" style="margin:14px 0 0;"><label for="vc-pay-cash">💵 Cash received ₹ (if paid part or all in cash)</label><input id="vc-pay-cash" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0" style="max-width:220px;width:100%;" value="'+(payCashAmt(_vcPayCash)||'')+'" oninput="vcPayCashInput(this)"/></div>';
-  if(_vcPayLink)c.innerHTML='<div class="card-title">💳 Paid by UPI'+(_lc?' + Cash':'')+'</div><div style="font-size:15px;font-weight:600;">'+esc(_payInr(_vcPayLink.paid))+'</div>'
+  const _seg='<div class="vc-mode-sw vc-pmseg" id="vc-pm-seg" role="group" aria-label="Payment"><button type="button" class="vc-mode-b" id="vc-pm-pre" onclick="vcPayModeSet(\'Prepaid\')">Prepaid</button><button type="button" class="vc-mode-b" id="vc-pm-cod" onclick="vcPayModeSet(\'COD\')">Cash on delivery</button></div>'; // v15.51.0: Online
+  if(_vcPayLink)c.innerHTML='<div class="card-title">💳 Paid by UPI'+(_lc?' + Cash':'')+'</div>'+_seg+'<div style="font-size:15px;font-weight:600;">'+esc(_payInr(_vcPayLink.paid))+'</div>'
     +(_lc?'<div class="list-sub">UPI '+esc(_payInr(Math.max(0,_vcPayLink.paid-_lc)))+' + Cash '+esc(_payInr(_lc))+' (taken with the QR)</div>':'')
     +'<div class="list-sub" style="margin-bottom:10px;">'+(_vcPayLink.utrs.length?'Ref '+esc(_vcPayLink.utrs.join(', ')):'No UPI reference')+'</div><button class="btn btn-o btn-sm" onclick="vcPayUnlinkBill()">Remove link</button>'+_cashBox;
-  else c.innerHTML='<div class="card-title">💳 Payment</div><div class="list-sub" style="margin-bottom:10px;">Paid by UPI? Link the payment so the bill matches the money received.</div><button class="btn btn-o btn-sm" onclick="vcPayLinkPick(this)">Link a received payment</button>'+_cashBox;
+  else c.innerHTML='<div class="card-title">💳 Payment</div>'+_seg+'<div class="list-sub" style="margin-bottom:10px;">Paid by UPI? Link the payment so the bill matches the money received.</div><button class="btn btn-o btn-sm" onclick="vcPayLinkPick(this)">Link a received payment</button>'+_cashBox;
+  vcOnlSync();
 }
 function vcPayCashInput(el){_vcPayCash=payCashAmt(el&&el.value);try{recalc();}catch(e){}try{vcTabSaveSoon();}catch(e){}}
 function _payAsk(title,body){
@@ -25443,7 +25532,7 @@ function _vcTabName(t){
 }
 function vcTabSnap(){
   const f={};_VC_TAB_FIELDS.forEach(k=>{const e=document.getElementById(k);if(e)f[k]=e.value;});
-  return{f,items:(Array.isArray(items)?items:[]).map(i=>{const c={...i};delete c._nsOpen;return c;}),walk:!!_vcWalk,shipManual:!!_shipManual,
+  return{f,items:(Array.isArray(items)?items:[]).map(i=>{const c={...i};delete c._nsOpen;delete c._more;return c;}),walk:!!_vcWalk,shipManual:!!_shipManual,
     cpn:(typeof _vcCpnForm!=='undefined'&&_vcCpnForm)?{..._vcCpnForm}:null,cpnOff:(typeof _vcCpnFormOff!=='undefined')?_vcCpnFormOff:'',
     slip:(typeof _vcActiveSlip!=='undefined'&&_vcActiveSlip)?String(_vcActiveSlip):'',payLink:(typeof _vcPayLink!=='undefined'&&_vcPayLink)?JSON.parse(JSON.stringify(_vcPayLink)):null,payCash:(typeof _vcPayCash!=='undefined')?payCashAmt(_vcPayCash):0};
 }
@@ -25467,6 +25556,7 @@ function vcTabApply(s){
     const ch=String(f['sale-channel']||'');selChannel=ch;
     document.querySelectorAll('#sale-channel-chips .chip').forEach(c=>c.classList.toggle('active',!!ch&&c.textContent.trim()===ch));
     _shipManual=!!s.shipManual;
+    {const dm=document.getElementById('dispatch-method');if(s.walk===false&&dm&&!dm.value)dm.value='indiapost';} // v15.51.0
     updateDispatchFields();
     const sh=document.getElementById('shipping');if(sh)sh.value=f.shipping!=null?String(f.shipping):'0';
     if(s.walk===false){try{onInvDateChange();}catch(e){}}
