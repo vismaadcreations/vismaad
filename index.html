@@ -3,10 +3,17 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.56.0
+APP: Vismaad Creations v15.57.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 29-Dec-2026 - v15.56.0: SHIPPING CHARGED REFUSES A MINUS AMOUNT. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner said yes.
+LAST_CHANGE: 29-Dec-2026 - v15.57.0: GOING BACK, BILLS ON THEIR OWN PAGE, MESSAGES OFF THE BUTTONS. Nothing to set up. Code.gs unchanged. No saved data and no calculation is changed. The owner chose "Build all".
+(GB1) A saved bill opens on its own page (#bill-page, vcBillOpen) with its number, name and ‹ Back. A bill just generated opens there too, with + New Invoice. BUGFIX: the heading could name the bill before. The Invoice page holds only the bill being made.
+(GB2) Going back: every move notes the page, its place and what was open (nvLeave, _nvStack); vcBack returns there. The five tabs remember their place (vcNavTab); a tap on the open tab goes to the top. A page left for another is kept as it was and drawn again where that is safe (NV_REDRAW).
+(GB3) The browser's history has one step for each page, window and menu (nvSync), so the iPhone swipe, Android's back button and the browser's Back all call vcBack: the top window first, then the page. After typing in a window the first back only warns.
+(GB4) A bill tapped on Home or Tracking opens over that page. A bill opened from a product returns to the product. The locked fields of a Tax Invoice are now also locked when it is opened from the Dropship Report.
+(GB5) toast and the UNDO bar never cover an open window (vcMsgPlace).
+TESTS: test_going_back_v857.js.
+PREV_CHANGE: 29-Dec-2026 - v15.56.0: SHIPPING CHARGED REFUSES A MINUS AMOUNT. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner said yes.
 (MS1) A minus typed in Shipping charged made the bill too low. New bill, Order Slip, Edit bill and Bulk edit now stop before saving anything, say so, and go to the box (vcShipMinus). Blank and 0 are fine. Locked GST bills are not touched.
 TESTS: test_minus_ship_v824.js
 PREV_CHANGE: 29-Dec-2026 - v15.55.0: BILL TEXT KEEPS ITS SIZE ON IPHONE, CALMER BILL. Nothing to set up. Code.gs unchanged. No saved data and no calculation is changed. The owner approved the seven points and the dispatch date.
@@ -1536,12 +1543,27 @@ body{
 #sub-page-title{font-family:var(--font)!important;font-size:17px!important;font-weight:600!important;color:var(--label);}
 #sub-sync-label{color:var(--label2);opacity:1!important;}
 
+/* v15.57.0: the page of one bill */
+#bill-page{display:none;position:fixed;inset:0;z-index:151;flex-direction:column;background:radial-gradient(1100px 650px at 0% 0%,rgba(0,113,227,.08),transparent 60%),var(--bg-grouped);}
+#bill-page.open{display:flex;}
+.bp-top{position:absolute;top:0;left:0;right:0;z-index:10;display:flex;align-items:center;gap:12px;padding:env(safe-area-inset-top) 16px 0;min-height:calc(var(--header-h) + env(safe-area-inset-top));background:var(--glass);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border-bottom:.5px solid rgba(0,0,0,.08);}
+#bill-back{background:transparent;border:none;color:var(--accent-text);font-family:var(--font);font-size:17px;font-weight:500;padding:10px;margin-left:-10px;min-height:44px;border-radius:999px;cursor:pointer;flex-shrink:0;}
+@media(hover:hover){#bill-back:hover{background:var(--fill);}}
+#bill-page-title{flex:1;min-width:0;font-size:17px;font-weight:600;color:var(--label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#bill-page-scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-top:calc(var(--header-h) + env(safe-area-inset-top));}
+.bp-in{max-width:900px;margin:0 auto;padding:16px 16px calc(env(safe-area-inset-bottom) + 40px);}
+/* A message moves to the top when a window is open below it; a tall window gives it room */
+body.msg-up .toast,body.msg-up #undo-toast{top:calc(env(safe-area-inset-top) + 8px)!important;bottom:auto!important;}
+body.msg-tight .modal-bg.open,body.msg-tight .ui-sheet-bg:not(.pop){box-sizing:border-box;padding-top:var(--msg-b);}
+body.msg-tight .modal-bg.open>.modal{max-height:calc(100vh - var(--msg-b));max-height:calc(100dvh - var(--msg-b));}
+
 /* ── LAPTOP (1024px+): floating glass sidebar with text labels.
       No Mac-only controls: Windows keeps its own window buttons. ── */
 @media(min-width:1024px){
   .hdr{left:var(--sidebar-w);}
   .scroll-area{margin-left:var(--sidebar-w);padding-bottom:40px;}
   #sub-page-container{left:var(--sidebar-w)!important;}
+  #bill-page{left:var(--sidebar-w);}
   #sub-page-scroll{padding-bottom:40px!important;}
   .bnav{top:12px;bottom:12px;left:12px;right:auto;width:calc(var(--sidebar-w) - 24px);height:auto;max-width:none;margin:0;
     flex-direction:column;align-items:stretch;gap:2px;padding:12px 10px;border-radius:22px;}
@@ -2284,19 +2306,6 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
     </div>
   </div>
 
-  <!-- Invoice preview -->
-  <div id="inv-preview-section" style="display:none;">
-    <div class="card">
-      <div class="card-title">Preview</div>
-      <div id="inv-pics" hidden></div>
-      <div id="inv-preview-html"></div>
-    </div>
-    <button class="btn btn-g" onclick="printCurrentInvoice()" style="margin-bottom:10px;">🖨️ Print Invoice</button>
-    <button class="btn btn-p" onclick="openShareModal(currentInv)" style="margin-bottom:10px;">📤 Share Invoice</button>
-    <button class="btn btn-o" onclick="vcOpenParcels(currentInv)" style="margin-bottom:10px;">🏷 Print Label</button>
-    <button class="btn btn-o btn-sm" onclick="goToLabel()" style="margin-bottom:10px;">📦 Address-only label</button>
-    <button id="new-invoice-btn" class="btn btn-p" onclick="resetInvoiceForm()" style="margin-bottom:4px;background:var(--green);border-color:var(--green);">+ New Invoice</button>
-  </div>
 </div>
 
 <!-- ════ INVENTORY PAGE ════ -->
@@ -2777,7 +2786,7 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
 <!-- ════ SUB-PAGES (slide in from right) ════ -->
 <div id="sub-page-container" style="display:none;position:fixed;inset:0;background:var(--cream);z-index:150;flex-direction:column;">
   <div style="background:var(--brown);color:#fff;display:flex;align-items:center;padding:0 16px;padding-top:env(safe-area-inset-top);min-height:calc(var(--header-h) + env(safe-area-inset-top));gap:12px;flex-shrink:0;position:relative;z-index:10;">
-    <button onclick="closeSubPage()" style="background:rgba(255,255,255,.15);border:none;border-radius:8px;color:#fff;padding:10px 14px;font-size:15px;cursor:pointer;min-height:44px;flex-shrink:0;">‹ Back</button>
+    <button id="sub-back" onclick="vcBack()" style="background:rgba(255,255,255,.15);border:none;border-radius:8px;color:#fff;padding:10px 14px;font-size:15px;cursor:pointer;min-height:44px;flex-shrink:0;">‹ Back</button>
     <span id="sub-page-title" style="font-family:'Playfair Display',serif;font-size:17px;font-weight:700;flex:1;"></span>
     <div class="hdr-sync" onclick="syncAll(true)" style="flex-shrink:0;">
       <div class="sync-dot sub-sync-dot" id="sub-sync-dot"></div>
@@ -2788,6 +2797,24 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
     <div class="ptr" id="ptr-sub-indicator">↓ Syncing…</div>
     <div id="sub-page-content" style="padding:16px;padding-bottom:32px;"></div>
   </div>
+</div>
+
+<!-- v15.57.0: a saved bill opens on its own page, above the page it was opened from -->
+<div id="bill-page" role="region" aria-labelledby="bill-page-title">
+  <div class="bp-top"><button type="button" id="bill-back" onclick="vcBack()">‹ Back</button><span id="bill-page-title"></span></div>
+  <div id="bill-page-scroll"><div class="bp-in">
+  <div id="inv-preview-section" style="display:none;">
+    <div class="card">
+      <div id="inv-pics" hidden></div>
+      <div id="inv-preview-html"></div>
+    </div>
+    <button class="btn btn-g" onclick="printCurrentInvoice()" style="margin-bottom:10px;">🖨️ Print Invoice</button>
+    <button class="btn btn-p" onclick="openShareModal(currentInv)" style="margin-bottom:10px;">📤 Share Invoice</button>
+    <button class="btn btn-o" onclick="vcOpenParcels(currentInv)" style="margin-bottom:10px;">🏷 Print Label</button>
+    <button class="btn btn-o btn-sm" onclick="goToLabel()" style="margin-bottom:10px;">📦 Address-only label</button>
+    <button id="new-invoice-btn" class="btn btn-p" onclick="vcBillNew()" style="margin-bottom:4px;background:var(--green);border-color:var(--green);">+ New Invoice</button>
+  </div>
+  </div></div>
 </div>
 
 </div><!-- end scroll-area -->
@@ -3470,19 +3497,19 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
 
 <!-- BOTTOM NAV -->
 <div class="bnav">
-  <button class="bnav-btn active" id="bnav-dash" onclick="showPage('dash',this)">
+  <button class="bnav-btn active" id="bnav-dash" onclick="vcNavTab('dash',this)">
     <span class="bnav-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10.5 12 3.8l8.5 6.7"/><path class="tf" d="M5.5 9.2V20h4.8v-5.6h3.4V20h4.8V9.2"/></svg></span><span class="bnav-label">Home</span>
   </button>
-  <button class="bnav-btn" id="bnav-invoice" onclick="showPage('invoice',this)">
+  <button class="bnav-btn" id="bnav-invoice" onclick="vcNavTab('invoice',this)">
     <span class="bnav-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="tf" d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 15.5h7M9 8.5h3"/></svg></span><span class="bnav-label">Invoice</span>
   </button>
-  <button class="bnav-btn" id="bnav-inventory" onclick="showPage('inventory',this)">
+  <button class="bnav-btn" id="bnav-inventory" onclick="vcNavTab('inventory',this)">
     <span class="bnav-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="tf" d="M3.5 7.5 12 3.5l8.5 4v9L12 20.5l-8.5-4z"/><path d="M3.5 7.5 12 11.5l8.5-4M12 11.5v9"/></svg></span><span class="bnav-label">Inventory</span>
   </button>
-  <button class="bnav-btn" id="bnav-sales" onclick="showPage('sales',this)">
+  <button class="bnav-btn" id="bnav-sales" onclick="vcNavTab('sales',this)">
     <span class="bnav-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect class="tf" x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span><span class="bnav-label">Sales</span>
   </button>
-  <button class="bnav-btn" id="bnav-more" onclick="showPage('more',this)">
+  <button class="bnav-btn" id="bnav-more" onclick="vcNavTab('more',this)">
     <span class="bnav-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle class="tf" cx="12" cy="12" r="9"/><circle cx="7.8" cy="12" r=".9" fill="currentColor"/><circle cx="12" cy="12" r=".9" fill="currentColor"/><circle cx="16.2" cy="12" r=".9" fill="currentColor"/></svg></span><span class="bnav-label">More</span>
   </button>
 </div>
@@ -5093,8 +5120,8 @@ function toast(m,dur=3000){
   if(!t)return;
   const ok=/^✅\uFE0F?\s*/.exec(m); // v15.10.0: a gold tick draws itself when something is saved
   t.textContent=ok?String(m).slice(ok[0].length):m;if(ok)t.insertAdjacentHTML('afterbegin',VC_TICK);
-  t.classList.add('show');
-  clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),dur);
+  t.classList.add('show');vcMsgPlace();
+  clearTimeout(t._t);t._t=setTimeout(()=>{t.classList.remove('show');setTimeout(vcMsgPlace,320);},dur);
 }
 function showLoading(msg='Processing…'){
   const ov=document.getElementById('loading-overlay');
@@ -6630,6 +6657,7 @@ async function syncAll(manual){
 // ═══════════════════════════════════════════
 let curPage='dash';
 function showPage(id,btn){
+  nvLeave(true);vcBillHide(); // v15.57.0
   const _was=curPage,_sub=document.getElementById('sub-page-container')?.style.display==='flex'; // v15.10.0
   // Close sub-page if open
   const sp=document.getElementById('sub-page-container');
@@ -6643,7 +6671,7 @@ function showPage(id,btn){
   const sa=document.getElementById('scroll-area');
   if(sa)sa.scrollTop=0;
   if(id==='dash')renderDashboard();
-  if(id==='inventory'){vcInvTab('');_invDefaultFilter();renderInventory();renderAgingGrid();updateInventoryStats();
+  if(id==='inventory'){if(!_nvKeep){vcInvTab('');_invDefaultFilter();}renderInventory();renderAgingGrid();updateInventoryStats();
     const _ipn=document.getElementById('ip-num');if(_ipn)_ipn.value=nextProdNo();
     const _ipd=document.getElementById('ip-date');if(_ipd&&!_ipd.value)_ipd.value=today();
     const _iph=document.getElementById('ip-hsn');if(_iph&&!_iph.options.length){_hsnManual.ip=false;initHsnSelect('ip',DEFAULT_HSN);}
@@ -6651,7 +6679,7 @@ function showPage(id,btn){
   }
   if(id==='sales')renderSales();else if(_salesSel)vcSelMode(false); // v15.40.0
   if(id==='more'){renderSyncInfo();try{vcBkRefresh(false);}catch(e){}} // v15.12.0: backup card
-  vcNavPill();if(_was!==id||_sub)vcSettle(pg); // v15.10.0
+  vcNavPill();if((_was!==id||_sub)&&!_nvKeep)vcSettle(pg); // v15.10.0
 }
 function showSubPage(id){
   if(id==='dsart'){showPage('inventory',document.getElementById('bnav-inventory'));vcInvTab('ds');return;} // v15.46.0: a tab of Inventory now
@@ -6660,6 +6688,7 @@ function showSubPage(id){
   const titleEl=document.getElementById('sub-page-title');
   const scrollEl=document.getElementById('sub-page-scroll');
   if(!container||!content)return;
+  nvLeave(true);vcBillHide();_curSub=id; // v15.57.0
   const titles={
     purchases:'🛒 Purchases Register',
     pl:'📈 P&L Report',
@@ -6698,8 +6727,179 @@ function showSubPage(id){
   if(id==='coupons'){vcCpnRenderPage();vcCpnFresh().then(ok=>{if(ok)vcCpnRenderPage();}).catch(()=>{});} // v14.67.0; v14.80.0: then the latest from the sheet
 }
 function closeSubPage(){
+  nvLeave(false); // v15.57.0
   const c=document.getElementById('sub-page-container');
   if(c)c.style.display='none';
+}
+// ═══════════════════════════════════════════
+// v15.57.0: GOING BACK, AND THE PAGE OF ONE BILL
+// Where you are = page (one of the five), sub (a More page over it), bill (a saved bill over it).
+// nvLeave() notes that before a move. Moves made in one go (close, show, open) count as one step.
+// ═══════════════════════════════════════════
+let _curSub='',_nvBill='',_nvFresh=false,_nvKeep=false,_nvQuiet=false,_nvP=null,_nvPT=0;
+const _nvStack=[],_nvY=Object.create(null),_nvEl=id=>document.getElementById(id);
+const _nvSubOn=()=>_nvEl('sub-page-container')?.style.display==='flex';
+const _nvKey=e=>e.page+'|'+e.sub+'|'+e.bill;
+// Pages drawn again when you come back to them, because their figures may have changed. The others are shown as you left them.
+const NV_REDRAW={tracking:()=>renderTrackingPage(),dsreport:()=>renderDSReport(),payments:()=>vcPayRender(),pl:()=>setPLPeriod(_plPeriod),suppliers:()=>renderSuppliersPage2(),coupons:()=>vcCpnRenderPage(),printwait:()=>vcApRender(),salesbook:()=>vcSbRender()};
+function nvNow(){
+  const sub=_nvSubOn();
+  return{page:curPage,sub:sub?_curSub:'',bill:_nvBill,fresh:_nvFresh,y:_nvEl('scroll-area')?.scrollTop||0,sy:sub?_nvEl('sub-page-scroll').scrollTop:0,by:_nvBill?_nvEl('bill-page-scroll').scrollTop:0,
+    row:_nvRow(),
+    title:sub?_nvEl('sub-page-title').textContent:'',nodes:sub?[..._nvEl('sub-page-content').childNodes]:null};
+}
+// The row in the middle of the screen. Heights above it can change while you are away, so the place is found by this row.
+function _nvRow(){
+  const el=document.elementsFromPoint(innerWidth/2,innerHeight/2).map(x=>x.closest('.page.active [data-sid],.page.active [data-id]')).find(Boolean);
+  return el?{el,at:el.getBoundingClientRect().top,q:el.dataset.sid?'[data-sid="'+CSS.escape(el.dataset.sid)+'"]':'[data-id="'+CSS.escape(el.dataset.id)+'"]'}:null;
+}
+function _nvToRow(r){
+  const sa=_nvEl('scroll-area'),fix=()=>{const el=r.el.isConnected?r.el:document.querySelector('.page.active '+r.q);if(el){const d=el.getBoundingClientRect().top-r.at;if(Math.abs(d)>1)sa.scrollTop+=d;}};
+  fix();requestAnimationFrame(()=>{fix();requestAnimationFrame(fix);});
+}
+function nvLeave(go){
+  if(_nvQuiet)return;
+  if(!_nvP){_nvP=nvNow();_nvP.go=false;_nvY[curPage]={y:_nvP.y,row:_nvP.row};_nvPT=setTimeout(nvCommit,0);}
+  if(go)_nvP.go=true;
+}
+function nvCommit(){
+  const p=_nvP;if(!p)return;_nvP=null;clearTimeout(_nvPT);
+  const cur=_nvKey(nvNow());
+  if(_nvKey(p)!==cur){
+    if(p.go){_nvStack.push(p);if(_nvStack.length>30)_nvStack.shift();_nvStack.slice(0,-6).forEach(e=>{e.nodes=null;});} // an old page is drawn afresh
+    else if(_nvStack.length&&_nvKey(_nvStack[_nvStack.length-1])===cur)_nvStack.pop(); // only closed
+  }
+  nvSync();
+}
+function _nvScroll(el,y){if(!el)return;el.scrollTop=y;requestAnimationFrame(()=>{if(Math.abs(el.scrollTop-y)>1)el.scrollTop=y;});}
+function nvShow(e){
+  _nvQuiet=true;_nvKeep=true;
+  try{
+    vcBillHide();
+    if(curPage!==e.page)showPage(e.page,_nvEl('bnav-'+e.page));
+    if(!e.sub)closeSubPage();
+    else if(e.nodes&&e.nodes.length){
+      const c=_nvEl('sub-page-content');
+      if(!_nvSubOn()||c.firstChild!==e.nodes[0]){
+        c.replaceChildren(...e.nodes);_nvEl('sub-page-title').textContent=e.title;_curSub=e.sub;_nvEl('sub-page-container').style.display='flex';
+        try{if(NV_REDRAW[e.sub])NV_REDRAW[e.sub]();}catch(x){console.warn('back to '+e.sub,x);}
+      }
+    }else showSubPage(e.sub);
+    if(e.row){_nvEl('scroll-area').scrollTop=e.y;_nvToRow(e.row);}else _nvScroll(_nvEl('scroll-area'),e.y);
+    if(e.sub)_nvScroll(_nvEl('sub-page-scroll'),e.sy);
+    if(e.bill){vcBillShow(e.inv,e.fresh);_nvScroll(_nvEl('bill-page-scroll'),e.by);}
+    if(e.after)e.after();
+  }finally{_nvQuiet=false;_nvKeep=false;}
+  try{uiSyncBars();}catch(x){}
+}
+// One step back: the top window first, then the page. False when there is nothing to go back to.
+function vcBack(){
+  nvCommit();
+  if(_nvEl('loading-overlay')?.classList.contains('show'))return true; // saving: wait
+  const w=vcWins();if(w.length){_nvCloseWin(w[w.length-1]);nvSync();return true;}
+  let e;
+  while((e=_nvStack.pop())){
+    if(e.bill&&!(e.inv=invoices.find(i=>String(i.id)===e.bill)))continue; // deleted meanwhile
+    nvShow(e);nvSync();return true;
+  }
+  if(!_nvBill&&!_nvSubOn())return false;
+  _nvQuiet=true;try{vcBillHide();closeSubPage();}finally{_nvQuiet=false;}
+  nvSync();return true;
+}
+// The five tabs: another tab opens where you left it; the same tab closes what is over it, or goes to the top
+function vcNavTab(id,btn){
+  nvCommit();
+  if(id===curPage&&(_nvBill||_nvSubOn())){
+    while(_nvStack.length&&_nvStack[_nvStack.length-1].page===id){const e=_nvStack.pop();if(!e.sub&&!e.bill)break;}
+    _nvQuiet=true;try{vcBillHide();closeSubPage();}finally{_nvQuiet=false;}
+    nvSync();return;
+  }
+  const back=id!==curPage&&id in _nvY,at=back?_nvY[id]:null;
+  _nvKeep=back;try{showPage(id,btn);}finally{_nvKeep=false;}
+  if(!back)return;
+  if(at.row){_nvEl('scroll-area').scrollTop=at.y;_nvToRow(at.row);}else _nvScroll(_nvEl('scroll-area'),at.y);
+}
+// ── The page of one bill ──
+function vcBillShow(inv,fresh){
+  const pg=_nvEl('bill-page'),ps=_nvEl('inv-preview-section'),ph=_nvEl('inv-preview-html'),t=_nvEl('bill-page-title');if(!pg||!ph)return;
+  currentInv=inv;_nvBill=String(inv.id);_nvFresh=!!fresh;
+  const no=vcBillShort(inv.invNo);t.textContent=[/^Bill /.test(no)?no:'Bill '+no,inv.custName].filter(Boolean).join(' · ');t.title=[inv.invNo,inv.custName].filter(Boolean).join(' · ');
+  pg.classList.add('open');ps.style.display='block';_nvEl('new-invoice-btn').style.display=fresh?'':'none';
+  ph.innerHTML=getInvHtml(inv);vcInvPics(inv);ph.insertAdjacentHTML('beforeend',vcInvNotesHtml(inv));
+  _nvEl('bill-page-scroll').scrollTop=0;
+}
+function vcBillOpen(inv,fresh){if(!inv)return;nvLeave(true);vcBillShow(inv,fresh);}
+function vcBillHide(){
+  if(!_nvBill)return;
+  _nvBill='';_nvFresh=false;_nvEl('bill-page').classList.remove('open');_nvEl('inv-preview-section').style.display='none';_nvEl('inv-preview-html').innerHTML='';
+}
+function vcBillNew(){vcNavTab('invoice',_nvEl('bnav-invoice'));const sa=_nvEl('scroll-area');if(sa)sa.scrollTop=0;} // the form was emptied when the bill was saved
+// ── Open windows and menus, the top one last ──
+const _nvSeq=new WeakMap();let _nvSeqN=0,_nvTyped=null,_nvWarnAt=0;
+function vcWins(){
+  const a=[...document.querySelectorAll('.modal-bg.open,.ui-sheet-bg,#religion-override-overlay')];
+  a.forEach(w=>{if(!_nvSeq.has(w))_nvSeq.set(w,++_nvSeqN);});
+  const z=w=>parseInt(getComputedStyle(w).zIndex)||0;
+  return a.length<2?a:a.sort((x,y)=>z(x)-z(y)||_nvSeq.get(x)-_nvSeq.get(y));
+}
+const NV_CLOSE={'confirm-modal':()=>closeConfirmModal(),'review-popup':()=>closeReviewPopup(),'followup-popup':()=>skipFollowup(),'vc-pay-rcv-modal':()=>vcPayPromptLater(),'courier-pick-modal':()=>toast('Please choose the courier first.')};
+function _nvCloseWin(w){
+  if(w.classList.contains('ui-sheet-bg'))return uiCloseSheet();
+  if(w.id==='religion-override-overlay')return w.remove();
+  if(_nvTyped===w&&Date.now()-_nvWarnAt>6000){_nvWarnAt=Date.now();toast('Not saved yet. Go back once more to close without saving.',5000);return;}
+  if(NV_CLOSE[w.id])return NV_CLOSE[w.id]();
+  const b=w.querySelector('.modal-close,#vc-fab-cancel,#vc-pay-cancel-back,#vc-cel-test-close');if(b)b.click(); // the window's own way to close, so it tidies up as usual
+}
+// ── The phone's own Back: the browser's history has one step for each page, window and menu that is open ──
+const _nvId='n'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);let _nvHave=0,_nvGo=null,_nvGoT=0,_nvBackT=0;
+const nvWant=()=>Math.max(_nvStack.length,_nvBill||_nvSubOn()?1:0)+vcWins().length;
+function nvSync(){
+  if(_nvGo!==null)return; // the history is moving; this runs again when it has
+  clearTimeout(_nvBackT);const want=nvWant();
+  try{while(_nvHave<want){history.pushState({vc:_nvId,i:_nvHave+1},'');_nvHave++;}}catch(e){return;}
+  if(_nvHave>want)_nvBackT=setTimeout(()=>{ // a little later: a window that closes to open WhatsApp must not be interrupted
+    const n=nvWant()-_nvHave;if(n>=0||_nvGo!==null)return nvSync();
+    _nvGo=_nvHave+n;_nvGoT=setTimeout(()=>{_nvGo=null;const h=history.state;if(h&&h.vc===_nvId)_nvHave=h.i;},1500);
+    history.go(n);
+  },300);
+}
+(function nvInit(){
+  try{history.scrollRestoration='manual';history.replaceState({vc:_nvId,i:0},'');}catch(e){}
+  window.addEventListener('popstate',e=>{
+    const s=e.state;
+    if(!s||s.vc!==_nvId||typeof s.i!=='number'){try{history.replaceState({vc:_nvId,i:_nvHave},'');}catch(x){}return;} // a # link, or left from before a reload
+    _nvHave=s.i;
+    if(_nvGo!==null){_nvGo=null;clearTimeout(_nvGoT);nvSync();return;}
+    nvCommit();
+    if(_nvHave<nvWant())try{vcBack();}catch(x){console.warn('back',x);}
+    nvSync();
+  });
+  document.addEventListener('input',e=>{if(e.isTrusted&&e.target.closest){const w=e.target.closest('.modal-bg.open');if(w&&!/search|filter/i.test(e.target.id||'')&&e.target.type!=='search')_nvTyped=w;}},true);
+  let was=0;
+  const look=()=>{
+    if(was)return;was=setTimeout(()=>{was=0;
+      const w=vcWins();if(_nvTyped&&!w.includes(_nvTyped)){_nvTyped=null;_nvWarnAt=0;}
+      nvSync();vcMsgPlace();},0);
+  };
+  const go=()=>{
+    new MutationObserver(l=>{if(l.some(m=>m.target.classList.contains('modal-bg')))look();}).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class']});
+    new MutationObserver(look).observe(document.body,{childList:true});
+  };
+  if(document.body)go();else document.addEventListener('DOMContentLoaded',go);
+})();
+// A message sits near the bottom. If a window is open there it moves to the top, and a window that fills the screen gives it room.
+function vcMsgPlace(){
+  const B=document.body,ms=[_nvEl('toast'),_nvEl('undo-toast')].filter(m=>m&&(m.id==='toast'?m.classList.contains('show'):m.style.display==='flex'));
+  B.classList.remove('msg-up','msg-tight');[_nvEl('toast'),_nvEl('undo-toast')].forEach(m=>{if(m)m.style.marginTop='';});
+  const boxes=ms.length?vcWins().flatMap(w=>w.id==='religion-override-overlay'?[w]:[...w.children]):[];if(!boxes.length)return;
+  // offsets, not getBoundingClientRect: a menu that is still sliding in is measured where it will stop
+  const rc=m=>({l:m.offsetLeft,t:m.offsetTop,r:m.offsetLeft+m.offsetWidth,b:m.offsetTop+m.offsetHeight});
+  const hit=m=>{const a=rc(m);return boxes.some(x=>{const c=rc(x);return a.t<c.b&&a.b>c.t&&a.l<c.r&&a.r>c.l;});};
+  if(!ms.some(hit))return;
+  B.classList.add('msg-up');
+  if(ms.length>1)ms[1].style.marginTop=ms[0].offsetHeight+8+'px';
+  if(!ms.some(hit))return;
+  B.style.setProperty('--msg-b',Math.max(...ms.map(m=>rc(m).b))+8+'px');B.classList.add('msg-tight');
 }
 
 // ═══════════════════════════════════════════
@@ -8121,13 +8321,6 @@ async function generateInvoice(){
   if(_shortNotes.length)setTimeout(()=>toast('⏳ Waiting for stock to be entered: '+_shortNotes.join(', ')+'. Shown in Inventory until the new lot is added.',6000),1800);
 
   currentInv=saved;
-  const ph=document.getElementById('inv-preview-html');
-  if(ph)ph.innerHTML=getInvHtml(saved);
-  const ps=document.getElementById('inv-preview-section');
-  if(ps){ps.style.display='block';ps.scrollIntoView({behavior:'smooth'});}
-  // Update preview card title
-  const pt=document.querySelector('#inv-preview-section .card-title');
-  if(pt)pt.textContent='Invoice Preview — '+invNo+' · '+custName;
   // E-way bill warning
   if(grandIncl>=50000){
     toast('⚠️ Order value ≥ ₹50,000 — E-way Bill required at ewaybillgst.gov.in before dispatch',7000);
@@ -8135,16 +8328,16 @@ async function generateInvoice(){
   lsSet('vc_ctr',invCtr);
 
   // v14.66.1: the WHOLE form is cleared once the invoice is saved (was: only shipping, discount and
-  // shipping cost since v14.28.0). The preview and its Print / Share / Label buttons use currentInv, so
+  // shipping cost since v14.28.0). The bill's page and its Print / Share / Label buttons use currentInv, so
   // they keep working. Old details no longer block Paste Details, and a second tap on Generate stops at
   // "Enter customer name" instead of making a duplicate bill.
   try{resetInvoiceForm({keepPreview:true});}catch(e){console.warn('v14.66.1 clear form:',e);}
   try{vcTabBilled();}catch(e){console.warn('v14.70.0 tabs:',e);} // this customer is billed: her tab closes
 
+  _nvY.invoice={y:0};{const sa=document.getElementById('scroll-area');if(sa)sa.scrollTop=0;}
+  vcBillOpen(saved,true); // v15.57.0: on its own page; the form behind it is empty
   toast('✅ Invoice '+invNo+' saved!');
   try{vcPdfPrompt(saved);}catch(e){console.warn('pdf prompt',e);} // v14.77.0
-  // Scroll to "+ New Invoice" button so it's easy to start another
-  setTimeout(()=>{const nb=document.getElementById('new-invoice-btn');if(nb)nb.scrollIntoView({behavior:'smooth',block:'center'});},600);
 }
 function getInvHtml(inv,copyLabel){
   return buildInvoiceHTML({...inv,itemsArr:expandItems(inv.itemsArr),logoB64,copyLabel:copyLabel||''});
@@ -8177,9 +8370,8 @@ function resetInvoiceForm(opts){
   selChannel='';
   document.querySelectorAll('.chip').forEach(c=>c.classList.remove('active'));
   items=[];itemId=0;addItem();
-  if(!keepPreview){const ips=document.getElementById('inv-preview-section');if(ips)ips.style.display='none';}
   const sb=document.getElementById('summary-box');if(sb)sb.innerHTML='<div style="color:#aaa;text-align:center;padding:16px;">Add items above</div>';
-  if(!keepPreview)currentInv=null;
+  if(!keepPreview&&!_nvBill)currentInv=null;
   const t=today();
   const id=document.getElementById('inv-date');if(id)id.value=t;
   const fy=document.getElementById('inv-fy');if(fy)fy.value=getFY(t);
@@ -9401,14 +9593,7 @@ function _doBulkDeleteRun(sel,preBack){
   invoices=invoices.filter(i=>!ids.has(String(i.id)));
   save();renderSales();renderDashboard();toast('🗑 Deleted '+sel.length);
 }
-function viewInvoiceByIdx(idx){
-  const inv=salesFiltered[idx];if(!inv)return;
-  showPage('invoice',document.getElementById('bnav-invoice'));
-  const ph=document.getElementById('inv-preview-html');if(ph)ph.innerHTML=getInvHtml(inv);vcInvPics(inv);
-  const ps=document.getElementById('inv-preview-section');if(ps){ps.style.display='block';}
-  currentInv=inv;
-  setTimeout(()=>document.getElementById('inv-preview-section')?.scrollIntoView({behavior:'smooth'}),100);
-}
+function viewInvoiceByIdx(idx){vcBillOpen(salesFiltered[idx]);} // v15.57.0: on its own page
 function toggleShippedByIdx(idx){
   const inv=salesFiltered[idx];if(!inv)return;
   inv.isShipped=!inv.isShipped;inv.status=inv.isShipped?'Shipped':'Pending';inv.invUpdatedAt=new Date().toISOString();
@@ -9957,8 +10142,7 @@ async function shareInvoicePdfWhatsApp(){
   const rawPh=_vcPdfWaRawPhone(inv,_box?_box.value:'');
   const copied=rawPh?_vcCopyNow(rawPh):false;
   const copyMsg=rawPh?(copied?'📋 Copied '+rawPh+'. In WhatsApp, paste it in search to find the chat.':'Number: '+rawPh+' (could not copy).'):'No number on this bill, nothing copied.';
-  toast(copyMsg,5000);
-  closeShareModal();
+  closeShareModal(); // v15.57.0: the number is said once, inside the window below
   const name=_vcPdfName('Invoice-'+(inv.invNo||today()));
   const close="document.getElementById('vc-pdfwa-modal').classList.remove('open')";
   const m=_vcEnsureModal('vc-pdfwa-modal','<div class="modal"><button class="modal-close" onclick="'+close+'">✕</button>'
@@ -10858,6 +11042,8 @@ async function saveInvoiceEdit(){
   save();
   closeEditModal();
   renderSales();
+  if(curPage==='dash')renderDashboard();
+  if(_nvSubOn()&&(_curSub==='tracking'||_curSub==='dsreport'))NV_REDRAW[_curSub](); // v15.57.0: the page the bill was opened from
 
   // If tracking was newly added or changed, show in-app prompt
   if(newTracking&&newTracking!==oldTracking){
@@ -11247,21 +11433,9 @@ function clearAllInvoices(){
 // ═══════════════════════════════════════════
 // DASHBOARD
 // ═══════════════════════════════════════════
-function openInvoiceFromDash(id){
-  // Navigate to Sales tab — showPage calls renderSales synchronously
-  showPage('sales',document.getElementById('bnav-sales'));
-  // Use rAF so the DOM has painted before we try to open the modal
-  requestAnimationFrame(()=>{
-    // Clear any active filters so the invoice is definitely in salesFiltered
-    const searchEl=document.getElementById('sales-search');
-    const filterEl=document.getElementById('sales-filter');
-    if(searchEl&&searchEl.value){searchEl.value='';renderSales();}
-    if(filterEl&&filterEl.value){filterEl.value='';renderSales();}
-    if(_salesDs!=='all')setSalesDsFilter('all'); // v15.20.0
-    const idx=salesFiltered.findIndex(i=>String(i.id)===String(id));
-    if(idx>=0){editInvoiceByIdx(idx);}
-    else{toast('⚠️ Invoice not found — tap Sync to reload');}
-  });
+function openInvoiceFromDash(id){ // v15.57.0: opens over Home or Tracking, so closing it leaves you there
+  const inv=invoices.find(i=>String(i.id)===String(id));
+  if(inv)_openEditInv(inv);else toast('⚠️ Invoice not found — tap Sync to reload');
 }
 // v14.65.0: pieces sold before their stock was entered
 function renderAwaitCard(){
@@ -16555,16 +16729,8 @@ function renderSoldToSection(p) {
 function viewInvoiceFromInventory(invId) {
   const inv = invoices.find(i => String(i.id) === String(invId));
   if (!inv) { toast('Invoice not found'); return; }
-  closeInvEditModal();
-  showPage('sales', document.getElementById('bnav-sales'));
-  // Filter salesFiltered to all invoices, find index
-  salesFiltered = [...invoices].sort((a,b)=>(b.invDate||'').localeCompare(a.invDate||''));
-  _salesDs='all'; // v15.20.0: the bill may not be a dropship one
-  renderSales();
-  const idx = salesFiltered.findIndex(i => String(i.id) === String(invId));
-  if (idx >= 0) {
-    setTimeout(() => viewInvoiceByIdx(idx), 120);
-  }
+  const no=_editingProdNo;closeInvEditModal();
+  vcBillOpen(inv);if(no&&_nvP)_nvP.after=()=>openInvEdit(no); // v15.57.0: Back returns to the product
 }
 
 function saveInvEdit(confirmReview) {
@@ -16733,9 +16899,9 @@ function showUndoToast(msg,undoFn){
     el.style.display='none';
     undoFn();
   };
-  el.style.display='flex';
+  el.style.display='flex';vcMsgPlace();
   if(_undoTimer)clearTimeout(_undoTimer);
-  _undoTimer=setTimeout(function(){el.style.display='none';_undoTimer=null;},10000);
+  _undoTimer=setTimeout(function(){el.style.display='none';_undoTimer=null;vcMsgPlace();},10000);
 }
 function _undoMarkSold(prodNo,variantId,invId,spill){
   const p=inventory.find(x=>parseInt(x.prodNo)===parseInt(prodNo));if(!p)return;
@@ -22427,7 +22593,7 @@ function uiSyncTotal(){
 function uiSyncBars(){
   try{
     const page=(typeof curPage==='string')?curPage:'';
-    const sub=_uiSubOpen();
+    const sub=_uiSubOpen()||!!_nvBill;
     const n=document.querySelectorAll('.sale-cb:checked').length;
     const bulkOn=page==='sales'&&!sub&&n>0;
     const bb=_ui$('ui-bulkbar');
@@ -23446,16 +23612,12 @@ function vcTrialFromLabelPage(){
   after('resetInvoiceForm',()=>{const p=document.getElementById('pay-mode');if(p)p.value='Prepaid';_vcActiveSlip=null;vcSlipBtn();});
   after('showPage',p=>{if(p==='invoice')vcSlipsRender();});
   after('showSubPage',id=>{if(id==='salesbook'){_sbReady=false;vcSbRender();}});
-  after('editInvoiceByIdx',idx=>{
-    const inv=salesFiltered[idx];if(!inv)return;
+  after('_openEditInv',inv=>{ // v15.57.0: from Home, Tracking and the Dropship Report too
+    if(!inv)return;
     const lock=isBillLocked(inv);
     ['edit-ship-charged','edit-discount','edit-state'].forEach(k=>{const e=document.getElementById(k);if(e){e.disabled=lock;e.style.opacity=lock?'.55':'';}});
     const n=document.getElementById('edit-lock-note');if(n)n.style.display=lock?'block':'none';
     const p=document.getElementById('edit-paymode');if(p)p.value=inv.payMode==='COD'?'COD':'Prepaid';
-  });
-  after('viewInvoiceByIdx',idx=>{
-    const inv=salesFiltered[idx],ph=document.getElementById('inv-preview-html');
-    if(inv&&ph)ph.insertAdjacentHTML('beforeend',vcInvNotesHtml(inv));
   });
   const st=window._applyInvoiceStatus;
   window._applyInvoiceStatus=function(inv,ns){
@@ -26025,7 +26187,7 @@ function vcApCopyUrl(){const t=document.getElementById('vc-ap-url')?.textContent
   const ssp=window.showSubPage;
   window.showSubPage=function(id){const r=ssp.apply(this,arguments);if(id==='printwait'){try{vcApRender();}catch(e){console.warn(e);}}return r;};
   try{vcApDash();}catch(e){}
-  const openFromLink=()=>{if(location.hash==='#print'){try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}setTimeout(()=>showSubPage('printwait'),400);}};
+  const openFromLink=()=>{if(location.hash==='#print'){try{history.replaceState(history.state,'',location.pathname+location.search);}catch(e){}setTimeout(()=>showSubPage('printwait'),400);}};
   if(document.readyState==='complete')openFromLink();else window.addEventListener('load',openFromLink);
   window.addEventListener('hashchange',openFromLink);
 })();
@@ -26524,7 +26686,7 @@ function vcWgOpenFromLink(){
   const h=String(location.hash||'');
   const to={'#pay':'pay','#ip':'ip','#send':'send'}[h];
   if(!to)return false;
-  try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}
+  try{history.replaceState(history.state,'',location.pathname+location.search);}catch(e){}
   setTimeout(()=>{
     try{
       if(to==='pay')showSubPage('payments');

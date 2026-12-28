@@ -16,7 +16,7 @@ const T=(n,vp,f,o)=>tests.push({n,f:async()=>{const p=await start(vp,o);try{awai
 const vis=(p,s)=>p.locator(s).first().isVisible(),val=(p,s)=>p.inputValue(s);
 const boxes=p=>p.evaluate(()=>[...document.querySelectorAll('#page-invoice input,#page-invoice select,#page-invoice textarea')].filter(x=>x.offsetParent&&x.type!=='hidden').map(x=>x.id.replace(/-\d+$/,'')||x.closest('.fg').querySelector('label').textContent));
 const fill=async(p,o={})=>{for(const [k,v] of Object.entries({'c-phone':'9876500011','c-name':'New Kaur','c-address':'1 Test Street','c-pin':'141002',...o}))await p.fill('#'+k,v);await p.fill('#iprod-1','7')};
-const gen=async p=>{const n=await p.evaluate(()=>invoices.length);await p.evaluate(()=>generateInvoice());await p.waitForTimeout(400);return p.evaluate(n=>invoices.length>n?invoices[invoices.length-1]:null,n)};
+const gen=async p=>{const n=await p.evaluate(()=>invoices.length);await p.evaluate(()=>generateInvoice());await p.waitForTimeout(400);if(await p.locator('#new-invoice-btn').isVisible())await p.click('#new-invoice-btn');return p.evaluate(n=>invoices.length>n?invoices[invoices.length-1]:null,n)};
 
 for(const [l,vp] of VPS)T('Looks ('+l+'): only the needed boxes, phone first, no sideways scroll, easy to tap',vp,async p=>{
  assert.deepEqual(await boxes(p),['c-phone','c-name','c-address','c-pin','iprod','Qty','iprice','iafter','vc-pay-cash']);

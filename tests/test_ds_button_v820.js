@@ -33,8 +33,9 @@ T('Filters: Only dropshipped is gone, Hide stays as on/off, Reset clears both',P
   await p.click(B);assert.equal(await ids(p),'I1,I3,I4,I5','from Hide, one tap shows only DS');assert.ok(!/\bon\b/.test(await p.getAttribute('#sdsbtn-hide','class')));
   await p.click('#sales-filt-reset');assert.equal(await on(p),'false');assert.equal(await ids(p),'I0,I1,I2,I3,I4,I5')});
 T('opening a non-dropship bill from Home or a product works while DS is on',PH,async p=>{
-  await p.click(B);await p.evaluate(()=>{window.__o=[];window.editInvoiceByIdx=i=>__o.push(salesFiltered[i].id);window.viewInvoiceByIdx=i=>__o.push(salesFiltered[i].id);openInvoiceFromDash('I0')});await p.waitForTimeout(300);
-  await p.evaluate(()=>{setSalesDsFilter('only');viewInvoiceFromInventory('I2')});await p.waitForTimeout(400);assert.equal(await p.evaluate(()=>__o.join()),'I0,I2')});
+  // v15.57.0: a bill opens over the page you are on, so the Sales list and its DS filter are left as they were
+  await p.click(B);await p.evaluate(()=>{showPage('dash');openInvoiceFromDash('I0')});await p.waitForTimeout(300);assert.equal(await p.evaluate(()=>editingInvId+'|'+curPage),'I0|dash');await p.evaluate(()=>closeEditModal());
+  await p.evaluate(()=>viewInvoiceFromInventory('I2'));await p.waitForTimeout(400);assert.equal(await p.evaluate(()=>currentInv.id),'I2');assert.ok(await p.locator('#bill-page').isVisible());await p.evaluate(()=>vcNavTab('sales',document.getElementById('bnav-sales')));assert.equal(await on(p),'true');assert.equal(await ids(p),'I1,I3,I4,I5')});
 T('select all picks only the DS bills shown',PH,async p=>{await p.click(B);await p.click('#sales-filt-btn');await p.click('#sales-sel-btn');await p.check('#sel-all-cb');assert.equal(await p.evaluate(()=>getSelectedInvoices().map(i=>i.id).sort().join()),'I1,I3,I4,I5')});
 T('no dropship bills: no DS button; it stays while its filter is on',PH,async p=>{assert.equal(await p.locator(B).isVisible(),false);await p.evaluate(()=>setSalesDsFilter('only'));assert.equal(await p.locator(B).isVisible(),true);assert.match(await p.innerText('#sales-list'),/No invoices found/);await p.click(B);assert.equal(await p.locator(B).isVisible(),false);assert.equal(await ids(p),'I0,I2')},[INV[0],INV[2]]);
 T('odd data: bad suit lists and script text do not break the page or drop bills',PH,async p=>{

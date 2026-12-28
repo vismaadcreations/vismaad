@@ -113,6 +113,7 @@ run('Bad input: silly numbers, wrong line, large quantity, unsafe names',async p
 for(const [n,vp] of [['phone',{width:390,height:844}],['small phone',{width:320,height:568}],['computer',{width:1366,height:768}]])run('Layout on '+n+': question and split lines fit, long list scrolls',async p=>{
   const fit=()=>p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&[...document.querySelectorAll('#edit-ds-items-list *,.ui-sheet *')].every(x=>x.getBoundingClientRect().right<=innerWidth+1));
   await open(p);await boxes(p).nth(1).click();assert.ok(await fit());
+  await p.waitForTimeout(450); // the menu has finished sliding in
   await p.locator('.ui-sheet-item',{hasText:'All 25'}).scrollIntoViewIfNeeded();const b=await p.locator('.ui-sheet-item',{hasText:'All 25'}).boundingBox();assert.ok(b.y>=0&&b.y+b.height<=vp.height);
   await p.locator('.ui-sheet-cancel').click();await boxes(p).nth(0).click();await p.waitForTimeout(500);
   if(process.env.SHOTS)await p.screenshot({path:process.env.SHOTS+'/ask_'+n.replace(' ','_')+'.png'});
