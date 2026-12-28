@@ -3,10 +3,13 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.54.0
+APP: Vismaad Creations v15.55.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 29-Dec-2026 - v15.54.0: AGE OF STOCK RIGHT IN THE MORNING TOO. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner confirmed the diagnosis.
+LAST_CHANGE: 29-Dec-2026 - v15.55.0: SHIPPING CHARGED REFUSES A MINUS AMOUNT. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner said yes.
+(MS1) A minus typed in Shipping charged made the bill too low. New bill, Order Slip, Edit bill and Bulk edit now stop before saving anything, say so, and go to the box (vcShipMinus). Blank and 0 are fine. Locked GST bills are not touched.
+TESTS: test_minus_ship_v824.js
+PREV_CHANGE: 29-Dec-2026 - v15.54.0: AGE OF STOCK RIGHT IN THE MORNING TOO. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner confirmed the diagnosis.
 (AG1) BUG FIX: getAgeDays counted from 12 noon of the day a suit was added, so until noon every age on Home and Inventory was a day short. It now counts calendar days.
 TESTS: test_stock_age_v854.js.
 PREV_CHANGE: 29-Dec-2026 - v15.53.0: SIMPLER ONLINE BILL FORM. Nothing to set up. Code.gs unchanged. No calculation and no saved data is changed. The owner approved it from pictures and asked for the shipping to stay closed, because Rs 50 for each suit is standard.
@@ -7966,9 +7969,12 @@ function updateDispatchFields(){
 // GENERATE INVOICE
 // ═══════════════════════════════════════════
 // v15.24.0: a courier cost is never minus (it would raise the profit). True = stop and let the person correct it.
-function vcShipCostMinus(id,billNo){
-  const el=document.getElementById(id);if(!el||!(parseFloat(el.value)<0))return false;
-  toast("⚠️ Shipping cost can't be minus"+(billNo?' on '+billNo:'')+'. Please correct it',5000);
+function vcShipCostMinus(id,billNo){return vcShipMinus(id,billNo,'cost');}
+// v15.55.0: nor is the shipping charged to the customer (it would make the bill too low). A box locked on a GST bill is left alone.
+function vcShipMinus(id,billNo,what){
+  const el=document.getElementById(id);if(!el||el.disabled||!(parseFloat(el.value)<0))return false;
+  if(id==='shipping'&&!el.offsetParent){if(_vcWalk){_vcShowAll=true;vcShowAllApply();}else{_vcOnlEl('ship').classList.add('vc-open');vcOnlSync();}}
+  toast('⚠️ Shipping '+(what||'charged')+" can't be minus"+(billNo?' on '+billNo:'')+'. Please correct it',5000);
   el.scrollIntoView({block:'center'});el.focus({preventScroll:true});
   return true;
 }
@@ -7981,7 +7987,7 @@ async function generateInvoice(){
   if(isGSTEnabled()&&!S.gstin){toast('⚠️ Enter your GSTIN in Settings first');return;}
   if(items.every(i=>!i.unitPrice)){toast('⚠️ Add at least one suit with price');return;}
   {const _sc=document.getElementById('shipping-cost');if(_sc&&parseFloat(_sc.value)<0){if(!_vcWalk)_vcOnlEl('ship').classList.add('vc-open');else if(!_sc.offsetParent)_sc.value='0';}vcOnlSync();} // walk-in bill: the box is not on screen, so it cannot be corrected there
-  if(vcShipCostMinus('shipping-cost'))return;
+  if(vcShipCostMinus('shipping-cost')||vcShipMinus('shipping'))return;
   if(!_invSyncedThisSession){ // v14.52.0: never number a bill before this phone has the latest bills
     toast('⏳ Getting latest bills, please wait. Tap Generate again in a moment.',6000);
     if(!syncing)syncAll(true);
@@ -10782,7 +10788,7 @@ function _vcTrackSaved(inv,newTracking,oldTracking){
 }
 async function saveInvoiceEdit(){
   const inv=invoices.find(i=>String(i.id)===editingInvId);if(!inv)return;
-  if(vcShipCostMinus('edit-ship-cost'))return; // before anything is changed
+  if(vcShipCostMinus('edit-ship-cost')||(!isBillLocked(inv)&&vcShipMinus('edit-ship-charged')))return; // before anything is changed
   const _locked=isBillLocked(inv),_before={...inv}; // v14.48.0
   const sc=_locked?(parseFloat(inv.shipping)||0):(parseFloat(document.getElementById('edit-ship-charged').value)||0);
   const di=_locked?(parseFloat(inv.discount)||0):(parseFloat(document.getElementById('edit-discount').value)||0);
@@ -12355,7 +12361,7 @@ function vcBeLineCost(el){
 }
 function saveBulkEdits(){
   const sorted=_beSorted();
-  if(sorted.some((inv,i)=>vcShipCostMinus('be-shipcost-'+i,inv.invNo||'one bill')))return; // v15.24.0: before anything is changed
+  if(sorted.some((inv,i)=>vcShipCostMinus('be-shipcost-'+i,inv.invNo||'one bill')||vcShipMinus('be-ship-'+i,inv.invNo||'one bill')))return; // v15.24.0: before anything is changed
   let changed=0;const _changedIds=[]; // v14.75.0
   sorted.forEach((inv,i)=>{
     const idEl=document.getElementById('be-id-'+i);
@@ -23236,6 +23242,7 @@ function vcSlipsRender(){
   c.innerHTML='<div class="card-title">🧾 Open Order Slips ('+open.length+')</div>'+open.map(s=>'<div class="list-row"><div><div class="list-main">₹'+esc(_sbMoney(s.total))+(s.custName?' · '+esc(s.custName):'')+'</div><div class="list-sub">'+esc(fmtDate(s.date))+' · no bill yet</div></div><div style="display:flex;gap:6px;"><button class="btn btn-o btn-sm" onclick="vcSlipLoad(\''+_vcIdArg(s.id)+'\')">Bill</button><button class="btn btn-d btn-sm" onclick="vcSlipDrop(\''+_vcIdArg(s.id)+'\')">Drop</button></div></div>').join('');
 }
 function vcMakeOrderSlip(){ // v14.96.0: no waiting before the print, so iPhone prints straight from the tap
+  if(vcShipMinus('shipping'))return; // v15.55.0
   const ship=parseFloat(document.getElementById('shipping')?.value)||0,_dp=formDiscParts(),disc=_dp.total; // v14.61.0
   const t=slipTotals(items,ship,disc);
   if(!t){toast('⚠️ Add at least one suit with price');return;}
