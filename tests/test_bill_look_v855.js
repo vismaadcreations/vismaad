@@ -1,4 +1,4 @@
-// v15.54.0: bill text keeps its set size on iPhone (no automatic enlarging), calmer bill lines, phone shown once, no pictures.
+// v15.55.0: bill text keeps its set size on iPhone (no automatic enlarging), calmer bill lines, phone shown once, no pictures.
 // The enlarging itself happens only on a real iPhone; here every way a print or PDF is made is checked for the rule that stops it.
 const {makeBackend,openApp,waitIdle}=require('./harness');
 const assert=require('assert');
