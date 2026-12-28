@@ -3,10 +3,14 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.60.0
+APP: Vismaad Creations v15.62.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 29-Dec-2026 - v15.60.0: BACK BUTTON VISIBLE ON IPHONE. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner reported it with a picture.
+LAST_CHANGE: 29-Dec-2026 - v15.62.0: THE ROW YOU CAME FROM. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner approved it.
+(RM1) Going back to a list, the row you opened glows soft blue for about 2 seconds and stands near the middle of the screen (a row already there is not moved). A thin blue line on its left stays until another row of that list is opened. mkOpened, mkBack, mkDraw; style rules in #mk-style, so a sync that redraws the list keeps them.
+(RM2) Lists: Sales, Home, Tracking, Inventory (and Dropship articles), Payments, Customers, Dropship Report (MK_LISTS). A new list needs a line there and a data attribute on its rows.
+TESTS: test_came_from_row_v862.js.
+PREV_CHANGE: 29-Dec-2026 - v15.60.0: BACK BUTTON VISIBLE ON IPHONE. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner reported it with a picture.
 (BI1) BUGFIX: #bill-page and #sub-page-container (all More pages) were inside #scroll-area. On iPhone -webkit-overflow-scrolling:touch makes that a layer of its own, so both were drawn under the app's header and their Back button was hidden. Both now sit outside it. A computer does not show this fault: the test makes the same layer with isolation.
 (BI2) The tab bar stays in view on a bill and on the More pages, as it already did on iPhone.
 TESTS: test_back_iphone_v860.js.
@@ -1769,6 +1773,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 /* v15.43.0 */.sc-n,.dpo .list-main,.one{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.sc-n{display:block;max-width:100%;}.sc-id,.dpo-m{min-width:0;}
 /* v15.47.0: the same row and groups for Dropship Report, Purchases and Outreach */
 .gb{background:var(--surface);border-radius:16px;overflow:hidden;box-shadow:0 1px 3px rgba(20,40,80,.06);margin-bottom:12px;}.mh+.gb{margin-bottom:4px;}.gb+.pp-folds{margin-top:14px;}
+@keyframes mkGlow{0%,45%{opacity:1;}100%{opacity:0;}}
 .rw{display:flex;gap:12px;align-items:center;padding:8px 14px;border-bottom:.5px solid var(--sep);}.rw:last-child{border-bottom:0;}.rw[data-tap]{cursor:pointer;}
 .rw-m{flex:1;min-width:0;}.rw .ln{display:flex;justify-content:space-between;gap:10px;align-items:baseline;white-space:nowrap;}.rw .ln>:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;}
 .rw-n{font:600 16px/1.35 var(--font);color:var(--label);background:none;border:0;padding:0;text-align:left;cursor:inherit;}.rw .ln b{font:600 16px/1.35 var(--font);font-variant-numeric:tabular-nums;}
@@ -6772,12 +6777,12 @@ function _nvRow(){
 }
 function _nvToRow(r){
   const sa=_nvEl('scroll-area'),fix=()=>{const el=r.el.isConnected?r.el:document.querySelector('.page.active '+r.q);if(el){const d=el.getBoundingClientRect().top-r.at;if(Math.abs(d)>1)sa.scrollTop+=d;}};
-  fix();requestAnimationFrame(()=>{fix();requestAnimationFrame(fix);});
+  _nv3(sa,fix);
 }
 function nvLeave(go){
   if(_nvQuiet)return;
   if(!_nvP){_nvP=nvNow();_nvP.go=false;_nvY[curPage]={y:_nvP.y,row:_nvP.row};_nvPT=setTimeout(nvCommit,0);}
-  if(go)_nvP.go=true;
+  if(go){_nvP.go=true;mkOpened();}
 }
 function nvCommit(){
   const p=_nvP;if(!p)return;_nvP=null;clearTimeout(_nvPT);
@@ -6788,7 +6793,47 @@ function nvCommit(){
   }
   nvSync();
 }
-function _nvScroll(el,y){if(!el)return;el.scrollTop=y;requestAnimationFrame(()=>{if(Math.abs(el.scrollTop-y)>1)el.scrollTop=y;});}
+function _nvScroll(el,y){if(!el)return;el.scrollTop=y;const t=el._nvT={};requestAnimationFrame(()=>{if(el._nvT===t&&Math.abs(el.scrollTop-y)>1)el.scrollTop=y;});}
+function _nv3(sa,fix){const t=sa._nvT={},go=()=>{if(sa._nvT===t)fix();};go();requestAnimationFrame(()=>{go();requestAnimationFrame(go);});} // three times while the page settles; only the newest move counts
+// v15.62.0: the row you came from. A tap in a list is noted (_mkTap); when it opens a window, a bill or another page that row gets the blue line
+// (_mk, one row per list); when the list is seen again (_mkWait) the row stands near the middle and glows for 2 seconds.
+// The marks are style rules, not classes, so they stay when a sync draws the list again. l: where the line stands, g: how far the glow goes past the row.
+const MK_LISTS=[
+  {n:'sales',q:'#sales-list>.card[data-sid]',d:['sid'],l:0,g:0},{n:'home',q:'#dash-orders .dpo[data-id]',d:['id','w'],l:-9,g:8},
+  {n:'track',q:'#tracking-results-area .dpo[data-id]',d:['id','w'],l:-9,g:8},{n:'inv',q:'#inv-list .list-row[data-mk]',d:['mk'],l:-9,g:8},
+  {n:'da',q:'#da-list .da-row[data-da]',d:['da'],l:-9,g:8},{n:'pay',q:'#vc-pay-body [data-mk]',d:['mk'],l:-9,g:8},
+  {n:'cust',q:'#vc-cust-list .list-row[data-mk]',d:['mk'],l:-9,g:8},{n:'ds',q:'#sub-page-content .rw[data-mk]',d:['mk'],l:0,g:0}];
+const _mk=Object.create(null);let _mkTap=null,_mkWait=null,_mkGlow='',_mkT=0;
+const _mkSub=()=>_nvSubOn()?_curSub:'';
+document.addEventListener('click',e=>{
+  const t=e.target;if(!t||!t.closest)return;
+  if(t.closest('.ui-sheet-bg')){if(_mkTap)_mkTap.at=Date.now();return;} // the row's own "…" menu
+  if(t.closest('.modal-bg'))return;
+  _mkTap=null;
+  for(const L of MK_LISTS){const el=t.closest(L.q);if(!el)continue;
+    _mkTap={L,q:L.q+L.d.map(k=>'[data-'+k+'="'+CSS.escape(el.dataset[k]||'')+'"]').join(''),page:curPage,sub:_mkSub(),at:Date.now()};return;}
+},true);
+function mkOpened(){ // what was tapped has opened
+  const m=_mkTap;_mkTap=null;if(!m||Date.now()-m.at>8000)return;
+  _mk[m.L.n]=m;_mkWait=m;_mkGlow='';mkDraw();
+}
+function mkDraw(){
+  let st=_nvEl('mk-style');if(!st){st=document.createElement('style');st.id='mk-style';document.head.appendChild(st);}
+  st.textContent=Object.values(_mk).map(({q,L})=>q+'{position:relative;}'+q+"::before{content:'';position:absolute;left:"+L.l+'px;top:7px;bottom:7px;width:3px;border-radius:2px;background:#007AFF;pointer-events:none;}'
+    +(_mkGlow!==q?'':q+"::after{content:'';position:absolute;top:0;bottom:0;left:-"+L.g+'px;right:-'+L.g+'px;border-radius:'+(L.g?10:0)+'px;background:rgba(0,122,255,.17);pointer-events:none;'+(vcCalm()?'animation:none;':'animation:mkGlow 2s ease-in both;')+'}')).join('\n');
+}
+function mkBack(){ // is the list in view again?
+  const w=_mkWait;if(!w||_nvBill||curPage!==w.page||_mkSub()!==w.sub||vcWins().length||(w.L.n==='da'&&_daEdit))return;
+  _mkWait=null;const find=()=>[...document.querySelectorAll(w.q)].find(e=>e.getClientRects().length);if(!find())return;
+  const sa=_nvEl(w.sub?'sub-page-scroll':'scroll-area');let keep=null;
+  _nv3(sa,()=>{
+    const el=find();if(!el)return;
+    const S=sa.getBoundingClientRect(),b=document.querySelector('.bnav').getBoundingClientRect(),end=b.width>innerWidth*.6?Math.min(S.bottom,b.top):S.bottom,H=end-S.top,c=el.getBoundingClientRect(),mid=((c.top+c.bottom)/2-S.top)/H;
+    if(keep===null)keep=mid>.25&&mid<.75&&c.top>=S.top&&c.bottom<=end; // already near the middle: leave it
+    if(!keep){const d=c.top-S.top-Math.max(8,(H-c.height)/2);if(Math.abs(d)>1)sa.scrollTop+=d;}
+  });
+  _mkGlow=w.q;mkDraw();clearTimeout(_mkT);_mkT=setTimeout(()=>{_mkGlow='';mkDraw();},2000);
+}
 function nvShow(e){
   _nvQuiet=true;_nvKeep=true;
   try{
@@ -6835,6 +6880,7 @@ function vcNavTab(id,btn){
   _nvKeep=back;try{showPage(id,btn);}finally{_nvKeep=false;}
   if(!back)return;
   if(at.row){_nvEl('scroll-area').scrollTop=at.y;_nvToRow(at.row);}else _nvScroll(_nvEl('scroll-area'),at.y);
+  mkBack();
 }
 // ── The page of one bill ──
 function vcBillShow(inv,fresh){
@@ -6871,6 +6917,7 @@ function _nvCloseWin(w){
 const _nvId='n'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);let _nvHave=0,_nvGo=null,_nvGoT=0,_nvBackT=0;
 const nvWant=()=>Math.max(_nvStack.length,_nvBill||_nvSubOn()?1:0)+vcWins().length;
 function nvSync(){
+  mkBack();
   if(_nvGo!==null)return; // the history is moving; this runs again when it has
   clearTimeout(_nvBackT);const want=nvWant();
   try{while(_nvHave<want){history.pushState({vc:_nvId,i:_nvHave+1},'');_nvHave++;}}catch(e){return;}
@@ -6896,6 +6943,7 @@ function nvSync(){
   const look=()=>{
     if(was)return;was=setTimeout(()=>{was=0;
       const w=vcWins();if(_nvTyped&&!w.includes(_nvTyped)){_nvTyped=null;_nvWarnAt=0;}
+      if(_mkTap&&w.some(x=>!x.classList.contains('ui-sheet-bg')))mkOpened();
       nvSync();vcMsgPlace();},0);
   };
   const go=()=>{
@@ -11963,7 +12011,7 @@ function renderInventory(){
     const rowClick=_invPrintMode?`toggleInvPrintSelect(${n})`:_catMode?`toggleCatSelect(${n})`:`vcInvToggle(${n})`;
     const rowBg=((_invPrintMode&&isPrintSelected)||(_catMode&&isCatSelected)?'background:var(--goldp);border-radius:10px;':'')+(pend?'border-left:4px solid #f5b041;padding-left:8px;':'');
     const nm=String(p.name||'').trim();
-    return`<div class="list-row" style="${rowBg}" role="button" tabindex="0" aria-expanded="${open?'true':'false'}" onclick="${rowClick}" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();${rowClick}}">
+    return`<div class="list-row" data-mk="${n}" style="${rowBg}" role="button" tabindex="0" aria-expanded="${open?'true':'false'}" onclick="${rowClick}" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();${rowClick}}">
       ${_invPrintMode?`<div style="display:flex;align-items:center;padding-right:8px;"><input type="checkbox" ${isPrintSelected?'checked':''} onchange="toggleInvPrintSelect(${n})" onclick="event.stopPropagation()" style="width:20px;height:20px;cursor:pointer;accent-color:var(--brown);flex-shrink:0;"/></div>`:''}
       ${_catMode?`<div style="display:flex;align-items:center;padding-right:8px;"><div class="cat-sel-check ${isCatSelected?'checked':''}" onclick="event.stopPropagation();toggleCatSelect(${n})">${isCatSelected?'✓':''}</div></div>`:''}
       ${vcInvThumb(p)}
@@ -18180,7 +18228,7 @@ const _dsNo=inv=>vcBillShort(inv.invNo).replace(/^Bill /,'')||'No bill number';
 function _dsRowHtml(r,o){
   const id=esc(String(r.inv.id));
   return vcRow({date:r.dsDate,name:r.inv.custName||'',sub:_dsNo(r.inv)+' · '+(r.desc||'Suit')+(r.qty>1?' ×'+r.qty:'')+(o.sub||''),amt:o.amt,k:o.k,cls:o.cls,kb:o.kb,tick:o.tick,
-    attr:'data-tap data-inv="'+id+'" '+(o.attr||'')+' onclick="_dsRowTap(event,this)"',more:o.tick?'':'data-inv="'+id+'" data-ix="'+r.idx+'" onclick="_dsMenu(this)"'});
+    attr:'data-tap data-inv="'+id+'" data-mk="'+id+'|'+(parseInt(r.idx)||0)+'" '+(o.attr||'')+' onclick="_dsRowTap(event,this)"',more:o.tick?'':'data-inv="'+id+'" data-ix="'+r.idx+'" onclick="_dsMenu(this)"'});
 }
 
 // v15.18.0: suits with no cost price or no shipping amount
@@ -24276,7 +24324,7 @@ function _payOpenBills(v){ // bills from the last 60 days that have a payment li
 function _payPartBillsCard(v){ // v15.39.0: only when there is one; "Payment for a bill" is a line at the bottom of the page
   const l=_payOpenBills(v);if(!l.length)return'';
   return'<div class="card" id="pp-part"><div class="card-title">Part-paid bills ('+l.length+')</div>'
-    +l.map(b=>'<div class="list-row" style="gap:8px;"><div style="min-width:0;flex:1;"><div class="list-main">'+esc(b.inv.invNo)+' · '+esc(b.inv.custName||'')+'</div><div class="list-sub">'+esc(_payInr(b.paid))+' of '+esc(_payInr(b.grand))+' received</div></div><button class="btn btn-o btn-sm" onclick="vcPayAddPart(\'I:'+_vcIdArg(b.inv.id)+'\')">+ Payment</button></div>').join('')+'</div>';
+    +l.map(b=>'<div data-mk="I:'+esc(String(b.inv.id))+'" class="list-row" style="gap:8px;"><div style="min-width:0;flex:1;"><div class="list-main">'+esc(b.inv.invNo)+' · '+esc(b.inv.custName||'')+'</div><div class="list-sub">'+esc(_payInr(b.paid))+' of '+esc(_payInr(b.grand))+' received</div></div><button class="btn btn-o btn-sm" onclick="vcPayAddPart(\'I:'+_vcIdArg(b.inv.id)+'\')">+ Payment</button></div>').join('')+'</div>';
 }
 function vcPayPickBill(btn){
   const from=new Date(Date.now()-30*86400000).toISOString().slice(0,10);
@@ -24637,7 +24685,7 @@ function _payRowHtml(r,tag){
   if(c&&unchecked)btns.push(_ppBtn('btn-o',"vcPayMarkPaid('"+_vcIdArg(c.id)+"','bank','')",'Seen in bank app'));
   else if(!c&&u)btns.push(_ppBtn('btn-o',"vcPayLinkMenu('"+u+"',this)",'Link to order'));
   else if(!r.confirmed)btns.push(_ppBtn('btn-o',"vcPayConfirm('"+k+"')",'💬 Confirm'));
-  return'<div class="pp-row'+(fresh?' pp-fresh':'')+'"><div class="pp-a">'+esc(_payShort(_payInr(r.paid)))+(fresh?' <span class="pp-new">JUST IN</span>':'')+(tag||'')+'</div><div class="pp-t">'+esc(_payWhen(at))+'</div>'
+  return'<div data-mk="'+esc(r.key)+'" class="pp-row'+(fresh?' pp-fresh':'')+'"><div class="pp-a">'+esc(_payShort(_payInr(r.paid)))+(fresh?' <span class="pp-new">JUST IN</span>':'')+(tag||'')+'</div><div class="pp-t">'+esc(_payWhen(at))+'</div>'
     +(who||ph?'<div class="pp-w">'+esc(who)+(who&&ph?' · ':'')+(ph?'<span>'+esc(vcFormatPhone(c.phone,false))+'</span>':'')+'</div>':'')
     +(gap?_ppS('o','⚠️ Price was '+esc(_payShort(_payInr(c.price)))):'')
     +(unchecked?_ppS('o','⚠️ Not checked with bank'):'')
@@ -24676,7 +24724,7 @@ function vcPayRowMenu(key,btn){
 }
 function _payWaitHtml(c,tag){
   const id=_vcIdArg(c.id),ph=payWaPhone(c.phone),rem=_payAgo(c.remindedMs);
-  return'<div class="pp-row"><div class="pp-a">'+(c._paid||c._of?_payWaitHead(c):_payShort(_payWaitHead(c)))+(tag||'')+'</div><div class="pp-t">'+esc(_payWhen(c.createdAt))+'</div>'
+  return'<div data-mk="C:'+esc(String(c.id))+'" class="pp-row"><div class="pp-a">'+(c._paid||c._of?_payWaitHead(c):_payShort(_payWaitHead(c)))+(tag||'')+'</div><div class="pp-t">'+esc(_payWhen(c.createdAt))+'</div>'
     +(ph?'<div class="pp-w"><span>'+esc(vcFormatPhone(c.phone,false))+'</span></div>':'')
     +(rem?_ppS('o','🔔 Reminded '+esc(rem)):'')+_payAddrState(c,true)
     +'<div class="pp-b">'+_ppBtn('btn-o',"vcPayRemind('"+id+"')",'🔔 Remind')+(c._paid?_ppBtn('btn-o',"vcPayBillNow('"+id+"')",'Bill now'):_ppBtn('btn-o',"vcPayReopen('"+id+"')",'QR'))+_ppMore("vcPayWaitMenu('"+id+"',this)")+'</div></div>';
@@ -24772,7 +24820,7 @@ function daListDraw(){
   el.innerHTML=l.map(a=>'<button type="button" class="da-row" data-da="'+esc(a.id)+'" onclick="daEdit(this.dataset.da)"><span>'+esc(a.name)+'<small>DS-'+a.n+' · '+(esc(sup.get(a.supId)||'')||'<span class="da-miss">Supplier not chosen</span>')+'</small></span><b>'+(a.price?'₹'+fmtNum(a.price):'<span class="da-miss">Add price</span>')+'<small>'+(a.cost?'Cost ₹'+fmtNum(a.cost):'<span class="da-miss">Add cost</span>')+'</small></b></button>').join('')
     ||'<div style="color:#636366;font-size:14px;padding:12px 0;">'+(all.length?'Nothing found':'No articles yet. Tap + Add dropship article.')+'</div>';
 }
-function daEdit(id){_daEdit=String(id);daRender();const s=document.getElementById('scroll-area');if(s)s.scrollTop=0;}
+function daEdit(id){_daEdit=String(id);daRender();const s=document.getElementById('scroll-area');if(s)s.scrollTop=0;if(!_daEdit)mkBack();else if(_daEdit!=='new')mkOpened();}
 function daSave(){
   const v=k=>document.getElementById('da-'+k)?.value||'',name=_daClean(v('name')),cost=_daCost(v('cost')),price=_daCost(v('price')),supId=v('sup'),all=daList();
   if(!name){toast('⚠️ Enter the name');return;}
@@ -25582,7 +25630,7 @@ function vcCustRenderList(){
   const box=document.getElementById('vc-cust-list');if(!box)return;
   let all=[];try{all=vcCustAll();}catch(e){console.warn('customers',e);}
   const q=vcFindTxt(_vcCustQ).slice(0,60),hits=cpnCustSearch(all,q),rows=hits.slice(0,q?30:10);
-  box.innerHTML=(rows.length?rows.map(c=>'<div class="list-row" style="align-items:center;gap:10px;"><div style="min-width:0;"><div class="list-main">'+esc(c.name||'Customer')+'</div>'
+  box.innerHTML=(rows.length?rows.map(c=>'<div data-mk="'+esc(String(c.key))+'" class="list-row" style="align-items:center;gap:10px;"><div style="min-width:0;"><div class="list-main">'+esc(c.name||'Customer')+'</div>'
       +'<div class="list-sub">'+esc(vcCpnMask(c.phones[0]))+' · '+c.orders+' order'+(c.orders===1?'':'s')+' · Paid '+_vcMoney(c.paid)+' · Profit '+_vcMoney(c.profit,c.est)+'</div></div>'
       +'<button class="btn btn-o btn-sm" style="flex-shrink:0;" onclick="vcCustOpen(\''+_vcIdArg(c.key)+'\')">Open</button></div>').join('')
     :'<div class="list-sub" style="padding:10px 0;">'+(q?'No customer found.':'No customers with a phone number yet.')+'</div>')
