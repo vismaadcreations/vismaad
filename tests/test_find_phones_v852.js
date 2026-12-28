@@ -70,7 +70,8 @@ const BOXES={
   'vc-cpn-q':{open:p=>p.evaluate(()=>showSubPage('coupons')),count:p=>p.evaluate(()=>{const m=document.getElementById('vc-cpn-page').textContent.match(/Found \((\d+)\)/);return m?+m[1]:-1;}),asha:1,clara:1,canada:1,name:1},
   'vc-cust-q':{open:async p=>{await p.evaluate(()=>showSubPage('coupons'));await p.evaluate(()=>{document.getElementById('cpn-cust').open=true;vcCustRenderList();});},count:p=>cnt(p,'#vc-cust-list .list-row'),asha:1,clara:1,canada:1,name:1},
   // no customer numbers here: only the hidden marks matter (their own tests are below)
-  'inv-search':null,'da-find':null,'iname-':null};
+  'inv-search':null,'da-find':null,'iname-':null,
+  'pk-q':null}; // choosing a payment for a bill: pasted numbers are tried in test_pay_pick_v853.js
 for(const [id,b] of Object.entries(BOXES).filter(x=>x[1]))for(const [vn,vp] of [['phone',{width:390,height:844}],['computer',{width:1366,height:768}]])
   T('Box '+id+' ('+vn+'): the number in every form, foreign numbers, a wrong number, a pasted name',async p=>{
     await b.open(p);await p.waitForTimeout(500);assert.equal(await cnt(p,'#'+id),1,'box is there');
