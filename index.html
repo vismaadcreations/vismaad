@@ -3,10 +3,14 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.49.0
+APP: Vismaad Creations v15.50.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 28-Dec-2026 - v15.49.0: SHORTER DISPATCH MESSAGE. Nothing to set up. Code.gs unchanged. The owner found the message too long and approved the new wording.
+LAST_CHANGE: 28-Dec-2026 - v15.50.0: SHORT TRACKING LINK WITH THE CUSTOMER'S NAME. Nothing to set up. Needs Code.gs v19. The owner chose the name only, with 2, 3... when the name is already used.
+(TN1) vcTrackLink gives https://vismaadcreations.github.io/?harpreet2. The name is made at the first message (vcTrackName), saved on the bill as trkName (n-harpreet2) and never changes. Links already sent keep working. Coupon links stay signed.
+(TN2) A name can be guessed. The owner was told, and chose that the page shows everything and never closes.
+TESTS: test_name_links_v851.js; test_links_app_v801.js follows the new link.
+PREV_CHANGE: 28-Dec-2026 - v15.49.0: SHORTER DISPATCH MESSAGE. Nothing to set up. Code.gs unchanged. The owner found the message too long and approved the new wording.
 (DM1) buildTrackingMessage: courier and tracking number once, expected dates, "Track here: <link>", the video request word for word as before. Several parcels: one line each. The courier's website shows only when the device has no link key. The additional-package message is unchanged.
 TESTS: test_dispatch_msg_v850.js; test_links_app_v801.js follows the new wording.
 PREV_CHANGE: 28-Dec-2026 - v15.48.0: DROPSHIP ARTICLES EASY TO REACH IN THE BILL'S NAME SEARCH. Nothing to set up. Code.gs unchanged. No saved data and no calculation is changed. The owner found them hard to reach below all the stock and approved the five points.
@@ -5876,7 +5880,7 @@ function _pBool(v){return v===true||v==='true'||v==='TRUE'||v===1||v==='1';}
 // v15.19.0: the sheet's copy of a bill is newer, so this device takes all of it. Before, each field was copied only when it
 // was not blank, so a cleared note or tracking number stayed here (and could be sent back), and totals were never copied.
 // A blank never replaces what a bill cannot be without; a column the sheet does not have leaves this device's value alone.
-const _INV_NEVER_BLANK=new Set(['invNo','invDate','fy','custName','custState','isGST','isIntra','grandTotal','gstAmt','taxableExcl','suitsTotal','itemCount','itemsSummary','itemsArr','invoiceStatus','status','payMode','dispatchMethod','invUpdatedAt']);
+const _INV_NEVER_BLANK=new Set(['trkName','invNo','invDate','fy','custName','custState','isGST','isIntra','grandTotal','gstAmt','taxableExcl','suitsTotal','itemCount','itemsSummary','itemsArr','invoiceStatus','status','payMode','dispatchMethod','invUpdatedAt']);
 const _INV_ZERO_BLANK=new Set(['discount','shipping','shippingCost','costPrice','qrAdj','cpnAmt']);
 function _mergeNewerInvoice(local,r){
   const p=parseInvoiceRow(r);
@@ -9857,9 +9861,11 @@ function shareTrackingWhatsApp(){
   const trackRaw=inv.tracking||'';
   if(!trackRaw){toast('⚠️ No tracking number on this invoice');return;}
   const trackNos=trackRaw.split(',').map(t=>t.trim()).filter(Boolean);
+  const hadName=inv.trkName;
   const msg=buildTrackingMessage(trackNos,inv.custName,inv.dispatchDate,inv.dispatchMethod,inv.courierOverride,vcTrackLink(inv));
   const url='https://wa.me/'+ph+'?text='+encodeURIComponent(msg);
   window.open(url,'_blank');
+  if(inv.trkName!==hadName)gsWriteConfirmed(SHEETS.invoices,flattenInvoice(inv)).then(ok=>{if(!ok)toast('⚠️ The tracking link is not in the sheet yet. Tap sync, or the customer cannot open it.',6000);}); // v15.50.0
   closeShareModal();
 }
 
@@ -20671,7 +20677,28 @@ function _vcLink(kind,id){
   if(!k||!/^[A-Za-z0-9_-]{1,40}$/.test(i))return'';
   return LINK_SITE+kind+'/?'+i+'.'+vcSha256Hex('link:'+k+':'+kind+':'+i).slice(0,16);
 }
-function vcTrackLink(inv){return inv?_vcLink('t',inv.id):'';}
+// v15.50.0: the tracking page by customer name. The name is kept on the bill, so it is made once.
+const TRACK_SITE='https://vismaadcreations.github.io/?';
+function _vcNameWord(name){
+  const w=String(name||'').normalize('NFD').replace(/[^A-Za-z\s.\/]/g,'').replace(/\./g,' ').trim().split(/\s+/).filter(x=>!/^(mr|mrs|ms|miss|dr|smt|shri|sri|s|sardar|sardarni|m\/s)$/i.test(x));
+  return(w.find(x=>x.length>1)||w[0]||'').toLowerCase().replace(/[^a-z]/g,'').slice(0,20)||'parcel';
+}
+function vcTrackName(inv){
+  const re=/^n-([a-z]{1,20})([1-9]\d{0,3})?$/,own=re.exec(inv.trkName||''),others=invoices.filter(i=>i!==inv&&String(i.id)!==String(inv.id)&&i.trkName);
+  if(own&&!others.some(i=>i.trkName===inv.trkName))return own[0].slice(2);
+  const word=_vcNameWord(inv.custName);
+  let top=own&&own[1]===word?Number(own[2]||1):0;
+  others.forEach(i=>{const m=re.exec(i.trkName);if(m&&m[1]===word)top=Math.max(top,Number(m[2]||1));});
+  if(top>=9999)return'';
+  const name=word+(top?top+1:'');
+  inv.trkName='n-'+name;inv.invUpdatedAt=new Date().toISOString();save();
+  return name;
+}
+// Only a signed-in device (it holds the link key) can save the name to the sheet, so only it gives a link
+function vcTrackLink(inv){
+  if(!inv||!_vcLinkKey())return'';
+  const n=vcTrackName(inv);return n?TRACK_SITE+n:_vcLink('t',inv.id);
+}
 function _vcFollowLine(link,many){return link?'Follow your parcel'+(many?'s':'')+' here: '+link+'\n':'';}
 const COURIER_SITE={indiapost:'www.indiapost.gov.in',dtdc:'www.dtdc.in',bluedart:'www.bluedart.com'};
 // The WhatsApp message when a bill is dispatched. v15.49.0: short, one line per parcel; the courier's

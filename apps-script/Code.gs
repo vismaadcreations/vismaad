@@ -1,4 +1,9 @@
 // Vismaad Creations — Google Apps Script Backend (CORS-safe version)
+// v19 - TRACKING LINK BY NAME (for app v15.50.0). track&k= also takes a customer's name, harpreet or harpreet2, kept in
+//      column trkName of Invoices as n-harpreet2. A name can be guessed: the owner was told, and chose that it shows the
+//      same as a signed link and never closes. A name found on two bills is refused. Signed links already sent work as
+//      before; coupons never open by name.
+//      SETUP: none. Merging to main deploys it.
 // v18 - SIGN-IN AND ONE TIDY-UP (for app v15.19.0). (1) A sign-in code belongs to the device that asked for it (rid), so
 //      wrong tries from elsewhere cannot use it up, and nobody can block an email for an hour with wrong codes. (2) tidyOnce:
 //      with the first sync, one time only, the night-printing email is switched off, the empty StitchCache tab goes,
@@ -901,6 +906,7 @@ function catSuits() {
 const LINK_PROP = 'LINK_SECRET';
 const LINK_CACHE_SECONDS = 60;
 const LINK_MIN_ORDER = 1500;                // same as CPN_MIN_ORDER in the app
+const LINK_NAME_RE = /^[a-z]{1,20}(?:[1-9]\d{0,3})?$/; // v19: same as vcTrackName in the app
 const LINK_NOT_FOUND = { ok: false, state: 'notfound' };
 function linkKey() {
   const p = PropertiesService.getScriptProperties();
@@ -916,13 +922,14 @@ function linkId(kind, k) {
   return secret && sameSecret(linkSig(secret, kind, m[1]), m[2]) ? m[1] : '';
 }
 function linkAnswer(kind, k) {
-  const id = linkId(kind, k);
+  const name = kind === 't' && typeof k === 'string' && LINK_NAME_RE.test(k) ? k : '';
+  const id = name || linkId(kind, k);
   if (!id) return LINK_NOT_FOUND;
   const cache = CacheService.getScriptCache(), ck = 'link:' + kind + ':' + id;
   const hit = cache.get(ck);
   if (hit) { try { return JSON.parse(hit); } catch (e) {} }
   const ss = SpreadsheetApp.openById(SHEET_ID);
-  const res = kind === 't' ? linkTrack(ss, id) : linkGift(ss, id);
+  const res = name ? linkByName(ss, name) : kind === 't' ? linkTrack(ss, id) : linkGift(ss, id);
   try { cache.put(ck, JSON.stringify(res), LINK_CACHE_SECONDS); } catch (e) {}
   return res;
 }
@@ -954,8 +961,21 @@ function linkFirstName(v) {
 }
 function linkIso(v) { const d = v instanceof Date ? v : new Date(String(v || '')); return isNaN(d.getTime()) ? '' : d.toISOString(); }
 function linkText(v) { return v instanceof Date ? '' : String(v === undefined || v === null ? '' : v).trim().slice(0, 80); }
-function linkTrack(ss, id) {
-  const inv = linkRows(ss, 'Invoices', [id])[id];
+// v19: the one bill with this link name
+function linkByName(ss, name) {
+  const sh = ss.getSheetByName('Invoices');
+  if (!sh || sh.getLastRow() < 2) return LINK_NOT_FOUND;
+  const h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String), col = h.indexOf('trkName');
+  if (col < 0) return LINK_NOT_FOUND;
+  const at = [];
+  sh.getRange(2, col + 1, sh.getLastRow() - 1, 1).getValues().forEach((r, i) => { if (String(r[0]) === 'n-' + name) at.push(i); });
+  if (at.length !== 1) return LINK_NOT_FOUND;
+  const row = sh.getRange(at[0] + 2, 1, 1, h.length).getValues()[0], inv = {};
+  h.forEach((k, i) => { inv[k] = row[i] === null || row[i] === undefined ? '' : row[i]; });
+  return linkTrackInv(ss, inv);
+}
+function linkTrack(ss, id) { return linkTrackInv(ss, linkRows(ss, 'Invoices', [id])[id]); }
+function linkTrackInv(ss, inv) {
   if (!inv) return LINK_NOT_FOUND;
   if (String(inv.invoiceStatus || 'Active') !== 'Active') return { ok: false, state: 'closed' };
   const nos = String(inv.tracking || '').split(',').map(x => x.trim().toUpperCase()).filter(x => /^[A-Z0-9-]{5,30}$/.test(x)).slice(0, 12);

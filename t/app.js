@@ -1,4 +1,4 @@
-// Vismaad Creations tracking page (v1.1.2). Everything from the sheet goes in as text, never as HTML.
+// Vismaad Creations tracking page (v1.2.0). Everything from the sheet goes in as text, never as HTML.
 (function(){
 'use strict';
 const API='https://script.google.com/macros/s/AKfycbwpfwN3NXnsxyOnYUyiMvEYCLJJaqzFqzuIWMSJ2XLucP6LEHZ4nLhGuuew2HtDmEIgbQ/exec';
@@ -86,9 +86,11 @@ function show3d(o){
   }).catch(()=>{})}
 
 function load(){
-  const k=location.search.slice(1).split('&')[0];$('out').textContent='';
+  let k=location.search.slice(1).split('&')[0];$('out').textContent='';
   const bad=(h,t,r)=>{$('title').textContent=h;message(t,r)};
-  if(!/^[A-Za-z0-9_-]{1,40}\.[a-f0-9]{16}$/.test(k)){bad('We could not find this parcel','Please open the full link from your WhatsApp message. If it still does not open, reply to us there.');return}
+  const signed=/^[A-Za-z0-9_-]{1,40}\.[a-f0-9]{16}$/.test(k);
+  if(!signed)k=k.toLowerCase().replace(/[=.,!]+$/,''); // a name typed by hand, or with a full stop after it
+  if(!signed&&!/^[a-z]{1,20}([1-9]\d{0,3})?$/.test(k)){bad('We could not find this parcel','Please open the full link from your WhatsApp message. If it still does not open, reply to us there.');return}
   $('title').textContent='Finding your parcel…';
   const cb='_vt'+Date.now()+Math.floor(Math.random()*1e6),s=document.createElement('script');let over=false;
   const end=()=>{over=true;clearTimeout(tm);s.remove();setTimeout(()=>{delete window[cb]},60000)};
