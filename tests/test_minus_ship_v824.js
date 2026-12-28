@@ -1,4 +1,4 @@
-// v15.55.0: Shipping charged to the customer refuses a minus too (new bill, Order Slip, Edit bill, Bulk edit).
+// v15.56.0: Shipping charged to the customer refuses a minus too (new bill, Order Slip, Edit bill, Bulk edit).
 // v15.24.0: a minus courier cost is refused wherever it is typed (Edit bill, Bulk edit, new bill, one shipping amount for several bills).
 const {makeBackend,openApp,waitIdle}=require('./harness');const assert=require('assert');
 const T0=new Date(Date.now()-36e5).toISOString(),d=T0.slice(0,10);
