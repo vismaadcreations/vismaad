@@ -3,10 +3,13 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.55.0
+APP: Vismaad Creations v15.56.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 29-Dec-2026 - v15.55.0: BILL TEXT KEEPS ITS SIZE ON IPHONE, CALMER BILL. Nothing to set up. Code.gs unchanged. No saved data and no calculation is changed. The owner approved the seven points and the dispatch date.
+LAST_CHANGE: 29-Dec-2026 - v15.56.0: NO HALF PAISE ON BILLS. Nothing to set up. Code.gs unchanged. No saved data and no total is changed. The owner approved it.
+(HP1) CGST and SGST in the GST Summary of a buyer with a GSTIN, and in the summary on New Invoice, showed three decimals (41.905). Now two (vcHalfTax), the same as on the simple bill.
+TESTS: test_bill_look_v855.js.
+PREV_CHANGE: 29-Dec-2026 - v15.55.0: BILL TEXT KEEPS ITS SIZE ON IPHONE, CALMER BILL. Nothing to set up. Code.gs unchanged. No saved data and no calculation is changed. The owner approved the seven points and the dispatch date.
 (BL1) Cause: iPhone enlarges long lines by itself on a page wider than the screen, so Discount, UPI adjustment, Amount in words and Thank you came out too big. -webkit-text-size-adjust:100% on #print-area and #inv-preview-html (carried into the PDF frame and print.html by _vcPrintCss) and on the label page (_vcLegacyPage). It cannot be reproduced on a computer: an iPhone must confirm it.
 (BL2) buildInvoiceHTML: Shipping, Discount, Coupon and UPI adjustment are lines of the same size (_sumRow), without "Less" and "(pre-GST)". Shipping has no serial number and no quantity; its SAC 9965, taxable value and tax stay (GST Rule 46).
 (BL3) The same number saved as phone and WhatsApp in two ways is shown once; a different one is marked WhatsApp. No phone, chat, calendar or search pictures (also on the credit note).
@@ -7919,11 +7922,11 @@ function recalc(){
   h+=`<div class="list-row" style="color:#888;font-size:13px;"><span>Taxable (excl. GST)</span><span>${f(taxableExcl)}</span></div>`;
   if(isGSTEnabled()){
     if(isIntra){
-      h+=`<div class="list-row" style="color:#888;font-size:13px;"><span>CGST on Suits 2.5%</span><span>${f(suitGST/2)}</span></div>`;
-      h+=`<div class="list-row" style="color:#888;font-size:13px;"><span>SGST on Suits 2.5%</span><span>${f(suitGST/2)}</span></div>`;
+      h+=`<div class="list-row" style="color:#888;font-size:13px;"><span>CGST on Suits 2.5%</span><span>${f(vcHalfTax(suitGST))}</span></div>`;
+      h+=`<div class="list-row" style="color:#888;font-size:13px;"><span>SGST on Suits 2.5%</span><span>${f(vcHalfTax(suitGST))}</span></div>`;
       if(ship>0){
-        h+=`<div class="list-row" style="color:#888;font-size:13px;"><span>CGST on Shipping 9%</span><span>${f(shipGST/2)}</span></div>`;
-        h+=`<div class="list-row" style="color:#888;font-size:13px;"><span>SGST on Shipping 9%</span><span>${f(shipGST/2)}</span></div>`;
+        h+=`<div class="list-row" style="color:#888;font-size:13px;"><span>CGST on Shipping 9%</span><span>${f(vcHalfTax(shipGST))}</span></div>`;
+        h+=`<div class="list-row" style="color:#888;font-size:13px;"><span>SGST on Shipping 9%</span><span>${f(vcHalfTax(shipGST))}</span></div>`;
       }
     }else{
       h+=`<div class="list-row" style="color:#888;font-size:13px;"><span>IGST on Suits 5%</span><span>${f(suitGST)}</span></div>`;
@@ -8187,6 +8190,8 @@ function resetInvoiceForm(opts){
 // ═══════════════════════════════════════════
 // BUILD INVOICE HTML
 // ═══════════════════════════════════════════
+// v15.56.0: CGST or SGST, half of the tax in whole paise (half a paisa goes up). Shown only; the tax itself is not changed.
+function vcHalfTax(tax){return Math.round(Math.round((parseFloat(tax)||0)*100)/2)/100;}
 function buildInvoiceHTML(data){
   // isGST flag determines Tax Invoice vs Bill of Supply
   const gstMode=data.isGST===true||data.isGST==='true';
@@ -8284,10 +8289,10 @@ function buildInvoiceHTML(data){
     +(_qrAdj>0?_sumRow('UPI adjustment','−'+f(_qrAdj),'color:#c0392b;'):'');
   const hsnSuit=esc([...new Set(validItems.map(i=>i.hsn||'540754'))].join('/'));
   const gstRows=_isIntra
-    ?'<tr><td style="padding:3px 8px;">CGST</td><td style="padding:3px 8px;">'+hsnSuit+'</td><td style="padding:3px 8px;">'+f(displaySuitTaxable)+'</td><td style="padding:3px 8px;">2.5%</td><td style="padding:3px 8px;">'+f(displaySuitGST/2)+'</td></tr>'
-     +'<tr><td style="padding:3px 8px;">SGST</td><td style="padding:3px 8px;">'+hsnSuit+'</td><td style="padding:3px 8px;">'+f(displaySuitTaxable)+'</td><td style="padding:3px 8px;">2.5%</td><td style="padding:3px 8px;">'+f(displaySuitGST/2)+'</td></tr>'
-     +(storedShipping>0?'<tr><td style="padding:3px 8px;">CGST</td><td style="padding:3px 8px;">9965</td><td style="padding:3px 8px;">'+f(displayShipTaxable)+'</td><td style="padding:3px 8px;">9%</td><td style="padding:3px 8px;">'+f(displayShipGST/2)+'</td></tr>':'')
-     +(storedShipping>0?'<tr><td style="padding:3px 8px;">SGST</td><td style="padding:3px 8px;">9965</td><td style="padding:3px 8px;">'+f(displayShipTaxable)+'</td><td style="padding:3px 8px;">9%</td><td style="padding:3px 8px;">'+f(displayShipGST/2)+'</td></tr>':'')
+    ?'<tr><td style="padding:3px 8px;">CGST</td><td style="padding:3px 8px;">'+hsnSuit+'</td><td style="padding:3px 8px;">'+f(displaySuitTaxable)+'</td><td style="padding:3px 8px;">2.5%</td><td style="padding:3px 8px;">'+f(vcHalfTax(displaySuitGST))+'</td></tr>'
+     +'<tr><td style="padding:3px 8px;">SGST</td><td style="padding:3px 8px;">'+hsnSuit+'</td><td style="padding:3px 8px;">'+f(displaySuitTaxable)+'</td><td style="padding:3px 8px;">2.5%</td><td style="padding:3px 8px;">'+f(vcHalfTax(displaySuitGST))+'</td></tr>'
+     +(storedShipping>0?'<tr><td style="padding:3px 8px;">CGST</td><td style="padding:3px 8px;">9965</td><td style="padding:3px 8px;">'+f(displayShipTaxable)+'</td><td style="padding:3px 8px;">9%</td><td style="padding:3px 8px;">'+f(vcHalfTax(displayShipGST))+'</td></tr>':'')
+     +(storedShipping>0?'<tr><td style="padding:3px 8px;">SGST</td><td style="padding:3px 8px;">9965</td><td style="padding:3px 8px;">'+f(displayShipTaxable)+'</td><td style="padding:3px 8px;">9%</td><td style="padding:3px 8px;">'+f(vcHalfTax(displayShipGST))+'</td></tr>':'')
     :'<tr><td style="padding:3px 8px;">IGST</td><td style="padding:3px 8px;">'+hsnSuit+'</td><td style="padding:3px 8px;">'+f(displaySuitTaxable)+'</td><td style="padding:3px 8px;">5%</td><td style="padding:3px 8px;">'+f(displaySuitGST)+'</td></tr>'
      +(storedShipping>0?'<tr><td style="padding:3px 8px;">IGST</td><td style="padding:3px 8px;">9965</td><td style="padding:3px 8px;">'+f(displayShipTaxable)+'</td><td style="padding:3px 8px;">18%</td><td style="padding:3px 8px;">'+f(displayShipGST)+'</td></tr>':'');
   // Build dispatch section before template literal to avoid nested backtick conflicts
@@ -8317,7 +8322,7 @@ function buildInvoiceHTML(data){
     +'<div style="text-align:right;"><div style="font-size:10px;font-weight:700;letter-spacing:1px;color:#5c3d1e;">TOTAL</div><div data-bill-total-amt style="font-size:22px;font-weight:700;color:#5c3d1e;line-height:1.1;">'+f(displayGrand)+'</div></div></div></div>';
   // v14.97.0: every tax value GST Rule 46 needs, in one small line (simple bill only)
   const _r2=n=>Math.round(n*100)/100,_pos=esc(data.custState||'—')+' ('+getStateCode(data.custState||'')+')';
-  const _tx=(base,rate,tax)=>_isIntra?'CGST '+(rate/2)+'% '+f(_r2(tax/2))+' · SGST '+(rate/2)+'% '+f(_r2(tax/2)):'IGST '+rate+'% '+f(_r2(tax));
+  const _tx=(base,rate,tax)=>_isIntra?'CGST '+(rate/2)+'% '+f(vcHalfTax(tax))+' · SGST '+(rate/2)+'% '+f(vcHalfTax(tax)):'IGST '+rate+'% '+f(_r2(tax));
   const _taxLine='<div style="font-size:9.5px;color:#777;line-height:1.5;margin-bottom:10px;">Prices include GST. Taxable value '+f(displaySuitTaxable)+' · '+_tx(displaySuitTaxable,5,displaySuitGST)
     +(storedShipping>0?' · Shipping (SAC 9965) taxable '+f(displayShipTaxable)+' · '+_tx(displayShipTaxable,18,displayShipGST):'')
     +' · HSN '+hsnSuit+' · Place of supply: '+_pos+' · Reverse charge: No</div>';

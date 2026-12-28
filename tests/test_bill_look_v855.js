@@ -46,7 +46,7 @@ U('print.html really shows the bill with a fixed text size',async p=>{
 });
 U('Label page of its own (iPhone Safari): text size is fixed',async p=>{
   const h=await p.evaluate(async()=>{let u;const o=window._vcOpenPage;window._vcOpenPage=x=>{u=x;};_vcLegacyPage('td{font-size:9px}','<table><tr><td>x</td></tr></table>',{script:''});window._vcOpenPage=o;return (await fetch(u)).text();});
-  assert.ok(/html\{[^}]*-webkit-text-size-adjust:100%/.test(h),h.slice(0,400));
+  assert.ok(/html\{[^}]*-webkit-text-size-adjust:100%/.test(h),h.slice(0,700));
 });
 
 // ── 2, 3. sizes ──
@@ -128,4 +128,27 @@ U('Bad input stays harmless: code in phone, WhatsApp, coupon and tracking is sho
   assert.ok(!/<img src="?x|<i>/.test(b.html));
 });
 
-(async()=>{let f=0;for(const t of tests){try{await t.f();console.log('✅',t.n);}catch(e){f++;console.log('❌',t.n,'\n   ',(e.message||'').slice(0,400));}}console.log(`\n${tests.length-f}/${tests.length} passed`);process.exit(f?1:0);})();
+// ── v15.56.0: CGST and SGST in whole paise ──
+U('Half paise: every rupee figure has two decimals; CGST equals SGST and is the same on both layouts',async p=>{
+  const r=await p.evaluate(base=>{const out=[];const get=(o)=>{const d=document.createElement('div');d.innerHTML=buildInvoiceHTML(Object.assign({},base,o));return d;};
+    for(let k=0;k<300;k++){const price=1+k*7.01,ship=k%3?0:50+k*0.37,o={shipping:ship,discount:0,qrAdj:0,grandTotal:Math.round((price+ship)*100)/100,itemsArr:[Object.assign({},base.itemsArr[0],{qty:1,unitPrice:Math.round(price*100)/100})]};
+      const F=get(Object.assign({custGstin:'03AAAAA0000A1Z5'},o)),D=get(o),S=D.textContent;
+      const three=[...F.querySelectorAll('td,div'),...D.querySelectorAll('td,div')].some(e=>!e.querySelector('td')&&/₹[\d,]+\.\d{3}/.test(e.textContent)); // cell by cell: joined cells run together
+      const tax=[...F.querySelectorAll('table')[1].rows].slice(1).map(x=>x.cells[4].textContent);
+      const line=[...S.matchAll(/[CS]GST [\d.]+% (₹[\d,.]+)/g)].map(m=>m[1]);
+      if(three||tax.join()!==line.join()||tax[0]!==tax[1])out.push([price,tax,line]);}
+    return out;},INV());
+  assert.deepEqual(r,[]);
+});
+U('Half paise: ₹83.81 of tax shows as ₹41.91 each, IGST stays ₹83.81',async p=>{
+  const a=(await bill(p,{custGstin:'03AAAAA0000A1Z5'})).text;assert.ok(a.includes('2.5%₹41.91')&&!a.includes('41.905')&&a.includes('9%₹7.63'),a);
+  const b=(await bill(p,{custGstin:'07AAAAA0000A1Z5',custState:'Delhi',isIntra:false})).text;assert.ok(b.includes('5%₹83.81'),b);
+});
+U('Half paise: the summary on the New Invoice page too',async p=>{
+  const r=await p.evaluate(()=>[vcHalfTax(83.81),vcHalfTax(2.01),vcHalfTax(0.01),vcHalfTax(0),vcHalfTax(100),vcHalfTax('x')]);
+  assert.deepEqual(r,[41.91,1.01,0.01,0,50,0]);
+  const t=await p.evaluate(()=>{showPage('invoice',document.getElementById('bnav-invoice'));vcFormMode('walk');items=[{id:1,prodNo:'',desc:'Test',hsn:'511211',qty:1,unitPrice:1759.98,discType:'rs',discVal:''}];itemId=1;renderItems();document.getElementById('c-state').value='Punjab';recalc();return document.getElementById('summary-box').textContent;});
+  assert.ok(!/\.\d{3}/.test(t),t);
+});
+
+(async()=>{let f=0;for(const t of tests){try{await t.f();console.log('✅',t.n);}catch(e){f++;console.log('❌',t.n,'\n   ',(e.message||'').slice(0,700));}}console.log(`\n${tests.length-f}/${tests.length} passed`);process.exit(f?1:0);})();
