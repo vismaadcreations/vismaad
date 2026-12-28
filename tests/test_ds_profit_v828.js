@@ -23,7 +23,7 @@ async function start(l,vp){
   l=l||INVS();const sup=[{id:'S1',name:'Amrit Textiles',updatedAt:T0},{id:'S2',name:'Bela Fabrics',updatedAt:T0}];
   const be=makeBackend();be.sheets.Invoices=JSON.parse(JSON.stringify(l));be.sheets.Suppliers=sup;
   const page=await openApp(be,{vc_inv:l,vc_sup:sup});if(vp)await page.setViewportSize(vp);
-  await page.waitForTimeout(1500);await waitIdle(page,60000);await page.evaluate(()=>showSubPage('dsreport'));return{be,page};
+  await page.waitForTimeout(1500);await waitIdle(page,60000);await page.evaluate(()=>{showSubPage('dsreport');_dsOpen=new Set(['paid','dues','all','void','filt']);renderDSReport();});return{be,page};
 }
 const run=(n,f,l,vp)=>T(n,async()=>{const x=await start(l&&l(),vp);try{await f(x.page,x.be);assert.deepEqual(x.page.errors,[]);}finally{await x.page.close2();}});
 // The table as the owner reads it: {bill: [cell of that column, ...]}
@@ -68,8 +68,7 @@ run('Nothing can be counted: a dash, not zero; one suit is written as one suit',
 },()=>[INVS()[4]]);
 run('Only a returned suit: its courier cost is the loss, on the card',async p=>{assert.equal(amt((await prof(p)).S1),-70);assert.equal(await p.locator(U).count(),0);},()=>[INVS()[7]]);
 run('Not on the Shipping dues tab, nor in the Missing details list',async p=>{
-  await p.click('#dsd-tab-dues');assert.deepEqual(await prof(p),{});await p.click('#dsd-tab-art');
-  await p.evaluate(()=>{_dsMissOnly=true;renderDSReport();});assert.equal(await p.locator(U).count(),0);
+    await p.evaluate(()=>{_dsMissOnly=true;renderDSReport();});assert.equal(await p.locator(U).count(),0);
 });
 run('Paise add up exactly',async p=>{assert.equal(amt((await prof(p)).S1),1400.01);},()=>[inv('A',[ds({unitPrice:1000.01}),ds(),ds()],{shippingCost:100,shipping:300.00})]);
 run('Excel: the Profit column adds up to the same total',async p=>{

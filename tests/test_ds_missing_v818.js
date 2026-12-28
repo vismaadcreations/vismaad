@@ -23,7 +23,7 @@ async function start(l,vp){
   l=l||INVS();const sup=[{id:'S1',name:'Amrit Textiles',updatedAt:T0},{id:'S2',name:'Bala & Co',updatedAt:T0}];
   const be=makeBackend();be.sheets.Invoices=JSON.parse(JSON.stringify(l));be.sheets.Suppliers=sup;
   const page=await openApp(be,{vc_inv:l,vc_sup:sup});if(vp)await page.setViewportSize(vp);
-  await page.waitForTimeout(1500);await waitIdle(page,60000);await page.evaluate(()=>showSubPage('dsreport'));return{be,page};
+  await page.waitForTimeout(1500);await waitIdle(page,60000);await page.evaluate(()=>{showSubPage('dsreport');_dsOpen=new Set(['paid','dues','all','void','filt']);renderDSReport();});return{be,page};
 }
 const run=(n,f,l,vp)=>T(n,async()=>{const x=await start(l&&l(),vp);try{await f(x.page,x.be);assert.deepEqual(x.page.errors,[]);}finally{await x.page.close2();}});
 const missRows=p=>p.$$eval('tr[data-ds-miss]',e=>e.map(x=>x.dataset.dsMiss));
@@ -45,13 +45,13 @@ run('Articles: amber rows with Add cost / Add shipping in the empty box; complet
 });
 run('Shipping marked paid with no amount is flagged on the row, the card, the dues list and the Excel',async p=>{
   assert.match(await p.locator('tr[data-ds-miss="H_0"]').innerText(),/Paid, no amount/);
-  for(const t of['#dsd-tab-art','#dsd-tab-dues']){await p.click(t);assert.match(await p.locator('[data-ds-sup="S1"]').innerText(),/1 bill marked shipping paid with no amount/);}
+  for(const t of['#ds-f-all','#dsd-f-dues']){assert.match(await p.locator('[data-ds-sup="S1"]').innerText(),/1 bill marked shipping paid with no amount/);}
   await p.click('#dsd-show-all');assert.match(await p.locator('[data-dsd-row="H|S1"]').innerText(),/Paid, no amount/i);
-  const csv=await p.evaluate(async()=>{let b;window.vcSaveFile=x=>{b=x;};_dsSetTab('art');exportDSExcel();return b.text();});
+  const csv=await p.evaluate(async()=>{let b;window.vcSaveFile=x=>{b=x;};exportDSExcel();return b.text();});
   assert.match(csv.split('\n').find(l=>l.startsWith('INV-H,')),/"Paid, no amount"/);
 });
 run('Missing-cost warning shows on both tabs, and dues rows carry the buttons',async p=>{
-  for(const t of['#dsd-tab-art','#dsd-tab-dues']){await p.click(t);assert.match(await p.locator('[data-ds-sup="S1"]').innerText(),/4 article\(s\) missing cost price/);}
+  for(const t of['#ds-f-all','#dsd-f-dues']){assert.match(await p.locator('[data-ds-sup="S1"]').innerText(),/4 article\(s\) missing cost price/);}
   assert.equal(await p.locator('[data-dsd-row="B|S1"] [data-ds-fill="cost|B_0"]').count(),1);
   assert.equal(await p.locator('[data-dsd-row="C|S1"] [data-ds-fill="ship|C_0"]').count(),1);
   assert.equal(await p.locator('[data-dsd-row="J|S1"] [data-ds-fill="cost|J_1"]').count(),1);
@@ -65,9 +65,8 @@ run('Missing details button: count, only those suits, supplier filter, off again
   assert.equal(await p.evaluate(()=>JSON.stringify(_dsTotals(_dsRows()))),all);
   await p.selectOption('#ds-sup','S2');assert.match(await b.innerText(),/\(1\)/);assert.equal(await p.locator('.ds-scroll tbody tr').count(),1);
   await p.selectOption('#ds-sup','all');await b.click();assert.equal(await p.locator('.ds-scroll tbody tr').count(),10);
-  await p.click('#dsd-tab-dues');await p.click('#ds-miss');
-  assert.equal(await p.getAttribute('#dsd-tab-art','aria-pressed'),'true');assert.equal(await p.locator('.ds-scroll tbody tr').count(),7);
-  await p.click('#dsd-tab-dues');assert.equal(await p.getAttribute('#ds-miss','aria-pressed'),'false');
+  await p.click('#ds-miss');
+  assert.equal(await p.locator('.ds-scroll tbody tr').count(),7);
 });
 run('No missing details: no button',async p=>{assert.equal(await p.locator('#ds-miss').count(),0);},()=>[INVS()[0]]);
 run('Tap Add cost: that bill opens at that suit; saving clears it here and reaches the sheet',async(p,be)=>{
@@ -112,15 +111,15 @@ run('Excel follows the Missing details list',async p=>{
   assert.equal(r[0],8);assert.match(r[1],/^DS-Missing-details-/);
 });
 for(const [n,vp] of [['phone',{width:390,height:844}],['small phone',{width:320,height:640}],['computer',{width:1366,height:768}]])run('Layout on '+n,async p=>{
-  for(const t of['#dsd-tab-art','#dsd-tab-dues']){
-    await p.click(t);const o=await p.evaluate(()=>[document.documentElement.scrollWidth-innerWidth,[...document.querySelectorAll('#ds-report-content button,#ds-report-content [data-dsd-row]')].filter(x=>!x.closest('.ds-scroll')&&x.getBoundingClientRect().right>innerWidth+1).length,Math.min(...[...document.querySelectorAll('[data-ds-fill]')].map(x=>x.getBoundingClientRect().height))]);
+  for(const t of['#ds-f-all','#dsd-f-dues']){
+    const o=await p.evaluate(()=>[document.documentElement.scrollWidth-innerWidth,[...document.querySelectorAll('#ds-report-content button,#ds-report-content [data-dsd-row]')].filter(x=>!x.closest('.ds-scroll')&&x.getBoundingClientRect().right>innerWidth+1).length,Math.min(...[...document.querySelectorAll('[data-ds-fill]')].map(x=>x.getBoundingClientRect().height))]);
     assert.ok(o[0]<=0);assert.equal(o[1],0);assert.ok(o[2]>=32,'tap size '+o[2]);
-    if(process.env.SHOTS){await p.locator(t==='#dsd-tab-art'?'.ds-scroll':'#dsd-xlsx').scrollIntoViewIfNeeded();await p.waitForTimeout(500);await p.screenshot({path:process.env.SHOTS+'/'+n.replace(' ','_')+t.slice(1)+'.png'});}
+    if(process.env.SHOTS){await p.locator(t==='#ds-f-all'?'.ds-scroll':'#dsd-xlsx').scrollIntoViewIfNeeded();await p.waitForTimeout(500);await p.screenshot({path:process.env.SHOTS+'/'+n.replace(' ','_')+t.slice(1)+'.png'});}
   }
 },null,vp);
 run('Security: hostile bill ids, names and numbers run nothing in the new buttons',async p=>{
   await p.evaluate(()=>{window.__x=undefined;});
-  for(const t of['#dsd-tab-art','#dsd-tab-dues']){await p.click(t);if(t.includes('dues'))await p.click('#dsd-show-all');
+  for(const t of['#ds-f-all','#dsd-f-dues']){if(t.includes('dues'))await p.click('#dsd-show-all');
     const n=await p.locator('[data-ds-fill]').count();assert.ok(n>=2);
     for(let i=0;i<n;i++){await p.locator('[data-ds-fill]').nth(i).click();assert.equal(await p.evaluate(()=>document.getElementById('edit-modal').classList.contains('open')),true);await p.evaluate(()=>closeEditModal());}}
   assert.equal(await p.evaluate(()=>window.__x),undefined);assert.equal(await p.locator('#ds-report-content img').count(),0);

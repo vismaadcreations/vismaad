@@ -20,7 +20,7 @@ async function start(l,vp){
   l=l||INVS();const sup=[{id:'S1',name:'Amrit Textiles',updatedAt:T0}];
   const be=makeBackend();be.sheets.Invoices=JSON.parse(JSON.stringify(l));be.sheets.Suppliers=sup;
   const page=await openApp(be,{vc_inv:l,vc_sup:sup});if(vp)await page.setViewportSize(vp);
-  await page.waitForTimeout(1500);await waitIdle(page,60000);await page.evaluate(()=>showSubPage('dsreport'));return{be,page};
+  await page.waitForTimeout(1500);await waitIdle(page,60000);await page.evaluate(()=>{showSubPage('dsreport');_dsOpen=new Set(['paid','dues','all','void','filt']);renderDSReport();});return{be,page};
 }
 const run=(n,f,l,vp)=>T(n,async()=>{const x=await start(l&&l(),vp);try{await f(x.page,x.be);assert.deepEqual(x.page.errors,[]);}finally{await x.page.close2();}});
 const tot=p=>p.evaluate(()=>_dsTotals(_dsRows()).S1);
@@ -37,7 +37,7 @@ run('Totals: sale and pieces leave them out; suit and shipping due only when it 
 });
 run('Own list below the normal list, with a count, and no profit or sale counted',async p=>{
   assert.equal(await p.locator('.ds-scroll tbody tr').count(),1);assert.equal(await p.locator('[data-ds-void]').count(),7);
-  assert.match(await p.locator('#ds-void-card').innerText(),/Cancelled \/ returned \(7\)/);
+  assert.match(await p.locator('#ds-f-void>summary').innerText(),/Cancelled or returned\s*7/);
   assert.ok(await p.evaluate(()=>document.querySelector('.ds-scroll').getBoundingClientRect().bottom<document.getElementById('ds-void-card').getBoundingClientRect().top));
   assert.match(await row(p,'B_0').innerText(),/Cancelled before posting[\s\S]*Nothing due/);assert.match(await row(p,'C_0').innerText(),/₹1,200\.00[\s\S]*Unpaid[\s\S]*₹90\.00/);
   assert.match(await row(p,'F_0').innerText(),/Refund due from supplier/);assert.match(await row(p,'E_0').innerText(),/Returned/);
@@ -56,7 +56,7 @@ run('Supplier took it back: suit no longer due, shipping stays, reaches the shee
   let t=await tot(p);assert.equal(t.suitDue,1800);assert.equal(t.shipDue,240);assert.equal(t.refundDue,600);
   assert.match(await row(p,'E_0').innerText(),/Supplier took it back/);assert.ok((await item(p,'E')).dsBackDate);
   const r=be.sheets.Invoices.find(x=>x.id==='E'),a=typeof r.itemsArr==='string'?JSON.parse(r.itemsArr):r.itemsArr;assert.ok(a[0].dsBackDate);assert.ok(r.invUpdatedAt>T0);
-  await p.reload();await p.waitForTimeout(1500);await waitIdle(p,60000);await p.evaluate(()=>showSubPage('dsreport'));
+  await p.reload();await p.waitForTimeout(1500);await waitIdle(p,60000);await p.evaluate(()=>{showSubPage('dsreport');_dsOpen=new Set(['paid','dues','all','void','filt']);renderDSReport();});
   assert.equal((await tot(p)).suitDue,1800);
   await row(p,'E_0').locator('[data-ds-back]').click();t=await tot(p);assert.equal(t.suitDue,2400);assert.equal((await item(p,'E')).dsBackDate,'');
 });
@@ -83,7 +83,7 @@ run('Marked shipped or delivered by hand counts as sent even with no tracking nu
   const r=await p.evaluate(()=>Object.fromEntries(_dsRows().map(r=>[r.inv.id,r.unsent])));assert.deepEqual(r,{A:false,B:false,C:true,E:false});
 },()=>[inv('A',[ds()],{...NP,...CAN,isShipped:true}),inv('B',[ds()],{...NP,...CAN,deliveredManual:true}),inv('C',[ds()],{...NP,...CAN,dispatchMethod:'hand'}),inv('E',[ds()],{...NP,...RET,dispatchMethod:'hand'})]);
 run('Shipping dues tab: never-posted bills are not listed; posted ones stay, labelled',async p=>{
-  await p.click('#dsd-tab-dues');await p.click('#dsd-show-all');
+  await p.click('#dsd-show-all');
   const k=await p.$$eval('[data-dsd-row]',e=>e.map(x=>x.dataset.dsdRow[0]).sort().join(''));assert.equal(k,'ACEGI');assert.match(await p.locator('[data-dsd-row="E|S1"]').innerText(),/Returned bill/);
 });
 run('Excel: status and refund shown, no sale or profit for cancelled and returned',async p=>{
@@ -102,7 +102,7 @@ for(const [n,vp] of [['phone',{width:390,height:844}],['small phone',{width:320,
   if(process.env.SHOTS){await p.evaluate(()=>document.getElementById('ds-void-card').scrollIntoView());await p.waitForTimeout(600);await p.screenshot({path:process.env.SHOTS+'/void_'+n.replace(' ','_')+'.png'});}
 },null,vp);
 run('Security: hostile ids, names and marks run nothing; the new buttons still work',async p=>{
-  await p.evaluate(()=>{window.__x=undefined;showSubPage('dsreport');});const n=await p.locator('[data-ds-back]').count();assert.equal(n,2);
+  await p.evaluate(()=>{window.__x=undefined;showSubPage('dsreport');_dsOpen=new Set(['paid','dues','all','void','filt']);renderDSReport();});const n=await p.locator('[data-ds-back]').count();assert.equal(n,2);
   await p.locator('[data-ds-back]').nth(0).click();await p.locator('[data-ds-back]').nth(1).click();await p.waitForTimeout(300);
   assert.equal(await p.evaluate(()=>window.__x),undefined);assert.equal(await p.locator('#ds-report-content img').count(),0);
   assert.equal(await p.evaluate(()=>{_dsMark('nope',0,'dsBackDate');_dsMark(invoices[0].id,99,'dsBackDate');_dsMark(invoices[0].id,0,'costPrice');return expandItems(invoices[0].itemsArr)[0].costPrice;}),600);
