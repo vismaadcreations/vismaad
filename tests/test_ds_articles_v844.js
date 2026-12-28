@@ -1,4 +1,4 @@
-// v15.42.0: Dropship articles: a list with name, cost, selling price and supplier; picked on a bill it marks the suit dropship by itself. Made-up data only.
+// v15.43.0: Dropship articles: a list with name, cost, selling price and supplier; picked on a bill it marks the suit dropship by itself. Made-up data only.
 const {makeBackend,openApp,waitIdle}=require('./harness');const assert=require('assert');
 const NOW=Date.now(),T0=new Date(NOW-36e5).toISOString(),D=n=>new Date(NOW-n*864e5).toISOString().slice(0,10);
 const PHONE={width:390,height:844},LAPTOP={width:1366,height:768},SMALL={width:320,height:640};
