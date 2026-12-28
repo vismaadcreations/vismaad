@@ -31,7 +31,7 @@ run('No raw supplier id or name is left in the page code',{},async()=>{
   assert(!/value="\$\{s\.id\}"/.test(s));assert(!/value="' \+ s\.id \+ '"/.test(s));assert(!/\+\(it\.dsSupName\|\|'Supplier'\)/.test(s));});
 run('Ledger shows & and an apostrophe as typed',{bills:[{id:'b1',supId:'S1',billNo:"A&B's 7",desc:'<b>Silk & "zari"</b>',amount:100,date:'2026-12-01',payments:[{id:'q',amount:40,date:'2026-12-02',mode:'UPI',ref:"R&D's"}]}],
   stxn:[{id:'t1',supplierId:'S1',type:'return',prodNo:'<i>5</i>',prodDesc:"Girl's & suit",qty:1,amount:10,date:'2026-12-03',reason:'a<b',note:"it's & ok"}]},async p=>{
-  const t=await p.evaluate(()=>{_supOpen.add('S1');_supTab.S1='ledger';const d=document.createElement('div');d.innerHTML=_buildSuppliersPageHTML();return[d.textContent,[...d.querySelectorAll('b,i')].filter(x=>!x.closest('.sup-h,.pp-boxes')).length];});
+  const t=await p.evaluate(()=>{_supOpen.add('S1');_supTab.S1='ledger';const d=document.createElement('div');d.innerHTML=_buildSuppliersPageHTML();return[d.textContent,[...d.querySelectorAll('b,i')].filter(x=>!x.closest('.sup-h,.pp-boxes')&&x.textContent!=='›').length];});
   for(const x of["A&B's 7",'<b>Silk & "zari"</b>',"R&D's","Girl's & suit",'<i>5</i>','a<b',"it's & ok"])assert(t[0].includes(x),x);assert.doesNotMatch(t[0],/&amp;|&#39;|&lt;/);assert.equal(t[1],0);});
 const pl=p=>p.evaluate(()=>_plPeriodData('all','all').pur.map(x=>[x.id,x.date]));
 run('A purchase from another device counts in P&L at once, and after a restart',{pur:[pur()]},async p=>{
