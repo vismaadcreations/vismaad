@@ -3,10 +3,14 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.38.0
+APP: Vismaad Creations v15.38.1
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 27-Dec-2026 - v15.38.0: BILL: HSN PICKED FROM THE FABRIC NAME. Nothing to set up. Code.gs unchanged. Saved bills are not changed; GST stays 5%.
+LAST_CHANGE: 28-Dec-2026 - v15.38.1: COUPONS: QR ALSO ON A SMALL ORDER, AND THE COUPON BUTTONS WORK AGAIN. Nothing to set up. Code.gs unchanged.
+(CI1) BUG FIX. When the customer had a coupon and the price was under ₹1,500, "Show QR" made no QR. It now makes the QR at the full price; the coupon is not taken off, not held, and stays free for a later order. A coupon that is used, expired or held on an order of ₹1,500 or more still stops the QR, as before.
+(CI2) BUG FIX. The buttons Don't use, Use it, Reactivate and apply, and Apply (a typed code) did nothing in Take payment and on the bill page since v15.11.0: their functions were removed as unused. They are back unchanged.
+TESTS: test_cpn_min_qr_v839.js.
+PREV_CHANGE: 27-Dec-2026 - v15.38.0: BILL: HSN PICKED FROM THE FABRIC NAME. Nothing to set up. Code.gs unchanged. Saved bills are not changed; GST stays 5%.
 (CH1) A suit not in Inventory (mostly dropship) gets its HSN as the fabric is typed in Description (vcLineHsn, _hsnAuto). An HSN typed by hand is kept (_hsnHand, never saved on the bill); an Inventory suit keeps the product's HSN. No fabric in the name: 540754 and a "check" note under the box. Bulk bill import does the same.
 (CH2) Fabric matching (guessHsnFromName, used by Inventory, bill photos and stock count too): whole words only ("magnet" is not net), follows the suit and not the dupatta or bottom (_hsnMainPart), art silk 540831, poly cotton 551512, cotton satin 520852, common misspellings (jorjet, shiffon, coton).
 (CH3) BUG FIX. A product number cleared, or changed to one not in Inventory, left that product's HSN on the line.
@@ -23757,9 +23761,9 @@ async function vcPayMakeQr(){
   if(rawPh&&!phone){toast('⚠️ This WhatsApp number does not look right. Copy it again from WhatsApp, or leave it empty.',6000);return;}
   if(_payPicking)return; // v14.62.1: a second tap while checking makes no second sale
   _payPicking=true;
-  try{if(!(await _payCheckFresh('vc-take-make')))return;if(_vcTakeCpn&&!(await vcCpnFreshOrAsk()))return;}finally{_payPicking=false;} // v14.67.0: coupons re-read too
+  try{if(!(await _payCheckFresh('vc-take-make')))return;if(_vcTakeCpn&&price>=CPN_MIN_ORDER&&!(await vcCpnFreshOrAsk()))return;}finally{_payPicking=false;} // v14.67.0: coupons re-read too
   const _cpnT=vcTakeCpnFinal(price); // v14.67.0: the coupon comes off before the paise
-  if(_vcTakeCpn&&!_cpnT){try{vcTakeCpnCheck();}catch(e){}return;} // a coupon that cannot be used stops the QR
+  if(_vcTakeCpn&&!_cpnT&&price>=CPN_MIN_ORDER){try{vcTakeCpnCheck();}catch(e){}return;} // a coupon that cannot be used stops the QR; v15.38.1: not on an order under the minimum, which gets its QR at the full price
   const _cashRaw=String(document.getElementById('vc-take-cash')?.value||'').trim(),cash=payCashAmt(_cashRaw); // v14.83.0: part paid in cash
   if(_cashRaw&&!cash&&parseFloat(_cashRaw)!==0){toast('⚠️ The cash amount does not look right');return;}
   const listPrice=Math.round(price*100)/100,_afterCpn=_cpnT?Math.round((price-_cpnT.amt)*100)/100:listPrice;
@@ -25357,6 +25361,18 @@ function _vcCpnPick(phone,orderValue,offFor){
   const ok=f.usable.find(c=>cpnCheckApply(c,orderValue,today()).ok)||f.usable[0];
   return ok?{id:ok.id,code:ok.code,amount:parseFloat(ok.amount)||0}:null;
 }
+function _vcCpnByCodeMsg(where,cur){
+  const inp=document.getElementById(where+'-cpn-code'),msg=document.getElementById(where+'-cpn-msg');
+  const raw=String(inp&&inp.value||'');const c=cpnByCode(vcCpnList(),raw);
+  if(!cpnNormCode(raw)){if(msg)msg.textContent='That does not look like a coupon code (VC-50-K7MP).';return null;}
+  if(!c){if(msg)msg.textContent='Code not found.';return null;}
+  const st=cpnState(c,today());
+  if(st==='expired'){if(msg)msg.textContent='Expired on '+vcCpnDmy(c.expDate)+'. Use Reactivate and apply on the Coupons page, or below the number.';return null;}
+  if(st==='used'){if(msg)msg.textContent='Already used'+(c.usedInvNo?' on '+c.usedInvNo:'')+'.';return null;}
+  if(st==='reserved'&&!(cur&&String(c.claimId)===String(cur))){if(msg)msg.textContent='Held for another payment QR. Release it on the Coupons page first.';return null;}
+  if(st!=='active'&&st!=='reserved'){if(msg)msg.textContent='This coupon cannot be used.';return null;}
+  return{id:c.id,code:c.code,amount:parseFloat(c.amount)||0,owner:(c.name||'')+(c.phones?' ('+vcCpnMask(c.phones)+')':'')};
+}
 // ── bill form and Order Slip ──
 function _vcFormPhone(){return document.getElementById('c-whatsapp')?.value||document.getElementById('c-phone')?.value||'';}
 function _vcFormOrderValue(){
@@ -25383,6 +25399,11 @@ function vcCpnFormRender(){
 }
 function vcCpnFormFinal(){const a=_vcCpnFormAmt();return a>0&&_vcCpnForm?{id:_vcCpnForm.id,code:_vcCpnForm.code,amt:a}:null;}
 function vcCpnFormReset(){_vcCpnForm=null;_vcCpnFormOff='';}
+// v15.38.1: put back. _vcCpnBox builds these names (vcForm or vcTake + CpnOff, CpnOn, CpnReact, CpnCode), so a search for the full name finds no use.
+function vcFormCpnOff(){_vcCpnFormOff=cpnDigits(_vcFormPhone())||'-';_vcCpnForm=null;recalc();}
+function vcFormCpnOn(){_vcCpnFormOff='';_vcCpnForm=null;vcCpnFormCheck();recalc();}
+function vcFormCpnReact(id){const n=vcCpnReactivate(id,true);if(!n)return;_vcCpnFormOff='';_vcCpnForm={id:n.id,code:n.code,amount:parseFloat(n.amount)||0,typed:true};recalc();toast('🎟 '+n.code+' reactivated and applied');}
+function vcFormCpnCode(){const p=_vcCpnByCodeMsg('form','');if(!p)return;p.typed=true;_vcCpnForm=p;_vcCpnFormOff='';recalc();}
 function vcCpnFormFromSlip(s){
   if(!s||!s.cpnId)return;
   const c=vcCpnGet(s.cpnId);if(!c)return;
@@ -25411,9 +25432,15 @@ function vcTakeCpnCheck(){
   b.innerHTML=has||_vcTakeCpn?_vcCpnBox('take',_vcTakePhone(),_vcTakePrice(),_vcTakeCpn,_vcTakeCpnOff):'';
 }
 function vcTakeCpnReset(){_vcTakeCpn=null;_vcTakeCpnOff='';}
+// v15.38.1: put back. _vcCpnBox builds these names (vcForm or vcTake + CpnOff, CpnOn, CpnReact, CpnCode), so a search for the full name finds no use.
+function vcTakeCpnOff(){_vcTakeCpnOff=cpnDigits(_vcTakePhone())||'-';_vcTakeCpn=null;vcTakeCpnCheck();}
+function vcTakeCpnOn(){_vcTakeCpnOff='';_vcTakeCpn=null;vcTakeCpnCheck();}
+function vcTakeCpnReact(id){const n=vcCpnReactivate(id,true);if(!n)return;_vcTakeCpnOff='';_vcTakeCpn={id:n.id,code:n.code,amount:parseFloat(n.amount)||0,typed:true};vcTakeCpnCheck();toast('🎟 '+n.code+' reactivated and applied');}
+function vcTakeCpnCode(){const p=_vcCpnByCodeMsg('take','');if(!p)return;p.typed=true;_vcTakeCpn=p;_vcTakeCpnOff='';vcTakeCpnCheck();}
 // The coupon to take off this QR, checked against the price. null = none.
 function vcTakeCpnFinal(price){
   if(!_vcTakeCpn)return null;
+  if(price<CPN_MIN_ORDER){toast('🎟 Coupon not applied: '+_vcCpnReason('min')+'. The QR is for the full price.',6000);return null;} // v15.38.1
   const c=vcCpnGet(_vcTakeCpn.id);
   const chk=cpnCheckApply(c,price,today(),'');
   if(!chk.ok){toast('⚠️ Coupon not applied: '+_vcCpnReason(chk.reason),6000);return null;}
