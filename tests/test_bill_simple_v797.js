@@ -31,9 +31,9 @@ U('Simple bill: no GST Summary table, no Intra-State badge, no FY line',async p=
   const t=(await bill(p)).text;
   assert.ok(!/GST Summary/i.test(t));assert.ok(!/Intra-State/.test(t));assert.ok(!/FY:/.test(t));
 });
-U('Simple bill: big Total box',async p=>{
+U('Simple bill: Total box',async p=>{
   const r=await p.evaluate(i=>{const d=document.createElement('div');d.innerHTML=buildInvoiceHTML(i);document.body.appendChild(d);const e=d.querySelector('[data-bill-total]');const out=e?{t:e.textContent,fs:parseFloat(getComputedStyle(e.querySelector('[data-bill-total-amt]')).fontSize)}:null;d.remove();return out;},INV());
-  assert.ok(r,'total box');assert.ok(/₹6,500\.00/.test(r.t));assert.ok(r.fs>=18,'font '+r.fs);
+  assert.ok(r,'total box');assert.ok(/₹6,500\.00/.test(r.t));assert.equal(r.fs,14);
 });
 U('Inter-state simple bill shows IGST 5%',async p=>{
   const t=(await bill(p,{custState:'Delhi',isIntra:false})).text;

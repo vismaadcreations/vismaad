@@ -50,13 +50,28 @@ U('Label page of its own (iPhone Safari): text size is fixed',async p=>{
 });
 
 // ── 2, 3. sizes ──
-U('Discount, adjustment and shipping lines are the size of the suit rows; words small, TOTAL biggest',async p=>{
-  const r=await p.evaluate(i=>{const a=document.getElementById('inv-preview-html');document.getElementById('inv-preview-section').style.display='block';a.innerHTML=buildInvoiceHTML(i);
-    const fs=e=>parseFloat(getComputedStyle(e).fontSize);const tb=a.querySelector('[data-bill-total]');
-    return{cells:[...a.querySelector('tbody').querySelectorAll('td')].map(fs),words:fs(tb.querySelector('[data-bill-words]')),total:fs(tb.querySelector('[data-bill-total-amt]'))};},INV());
-  assert.equal(new Set(r.cells).size,1,r.cells.join());assert.ok(r.words<=10,'words '+r.words);assert.ok(r.total>=2*r.words);
+const LOOKS=[{},{custGstin:'03AAAAA0000A1Z5'},{custGstin:'07AAAAA0000A1Z5',custState:'Delhi',isIntra:false,tracking:'CP000000000IN',cpnAmt:10,cpnCode:'VC10',discount:80.02,itemsArr:[Object.assign({},ITEM,{prodNo:'101',discVal:'50'})]},{slip:true,slipQr:'data:image/png;base64,iVBORw0KGgo='},{isGST:false,dispatchMethod:'walkin'}];
+U('Design: only four text sizes on every bill and slip (20, 14, 12, 10), in print and in the preview',async p=>{
+  for(const o of LOOKS){
+    const r=await p.evaluate(i=>{const out={};for(const id of ['print-area','inv-preview-html']){const a=document.getElementById(id);a.innerHTML=buildInvoiceHTML(i);const w=document.createTreeWalker(a,4);out[id]={};
+      while(w.nextNode())if(w.currentNode.textContent.trim()){const f=getComputedStyle(w.currentNode.parentElement).fontSize;(out[id][f]=out[id][f]||[]).push(w.currentNode.textContent.trim().slice(0,30));}}return out;},INV(Object.assign({copyLabel:'ORIGINAL FOR RECIPIENT',payRefs:'633912345678'},o)));
+    for(const id in r){assert.deepEqual(Object.keys(r[id]).sort(),['10px','12px','14px','20px'],id+JSON.stringify(r[id]));assert.deepEqual(r[id]['20px'],['Vismaad Creations']);}
+  }
 });
-
+U('Design: every amount ends at the same right edge as the total; the rows and lines are 12, the total 14',async p=>{
+  for(const o of LOOKS){
+    const r=await p.evaluate(i=>{const a=document.getElementById('print-area');a.style.cssText='display:block;position:absolute;left:0;top:0;width:794px;';a.innerHTML='<div style="padding:38px">'+buildInvoiceHTML(i)+'</div>';
+      const edge=e=>{const g=document.createRange();g.selectNodeContents(e);return Math.round(g.getBoundingClientRect().right);},fs=e=>getComputedStyle(e).fontSize;
+      const am=[...a.querySelectorAll('tbody')[0].rows].map(x=>x.lastElementChild),t=a.querySelector('[data-bill-total-amt]')||a.querySelector('tfoot td:last-child');
+      const out={edges:am.map(edge),total:edge(t),fs:am.map(fs),tfs:fs(t),wide:a.scrollWidth};a.removeAttribute('style');return out;},INV(o));
+    assert.ok(r.edges.every(x=>Math.abs(x-r.total)<=1),JSON.stringify(r));assert.ok(r.fs.every(x=>x==='12px'));assert.equal(r.tfs,'14px');assert.ok(r.wide<=794);
+  }
+});
+U('Design: walk-in payment QR is on the bill in the bill\'s own sizes, with no pictures in the words',async p=>{
+  const r=await p.evaluate(i=>{document.getElementById('print-area').innerHTML='';S.upiId='x@upi';S.upiName='T';S.upiPhone='9999999999';invoices.push(i);currentInv=i;openUpiQrModal(i);doUpiQrPrint();
+    const a=document.getElementById('print-area'),q=a.querySelector('[data-bill-qr]');return q&&{t:q.textContent,sizes:[...new Set([...q.querySelectorAll('div')].filter(e=>!e.children.length&&e.textContent).map(e=>getComputedStyle(e).fontSize))].sort()};},INV({dispatchMethod:'walkin',channel:'walkin'}));
+  assert.ok(r,'QR block');assert.ok(r.t.includes('₹1,859.98')&&r.t.includes('x@upi'));assert.ok(!/\p{Extended_Pictographic}/u.test(r.t));assert.deepEqual(r.sizes,['10px','12px','14px']);
+});
 // ── 4. phone once ──
 for(const [n,ph,wa,want] of [
   ['same number, written differently','9876543210','+91 98765 43210',['9876543210']],
