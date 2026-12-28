@@ -3,10 +3,16 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.44.0
+APP: Vismaad Creations v15.45.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 28-Dec-2026 - v15.44.0: DROPSHIP ARTICLES. Nothing to set up. Code.gs unchanged (the DropArticles tab makes itself). Saved bills and every existing figure are unchanged. The owner asked for it and chose to keep it simple: name, cost, selling price, supplier.
+LAST_CHANGE: 28-Dec-2026 - v15.45.0: UNFINISHED FIRST ON SALES, HOME AND TRACKING. Nothing to set up. Code.gs unchanged. Display only: no saved data and no calculation is changed. The owner found the rows still not cohesive and chose design C from three pictures.
+(UF1) Sales, newest first: "Not finished" on top (late, no number, not checked, on the way; vcSaleOpen), then the finished bills month by month (vcMonthName). A status button or another order shows its own list. Bills from before TRK_CUTOFF count as finished.
+(UF2) One row on all three pages: date tile (vcDateTile), name and amount, then bill number and suits (vcBillSub) and one status word. Red is late, amber needs you, blue is on the way, grey is finished. Amounts are in whole rupees in the list only (vcAmt); the bill keeps its paise.
+(UF3) Suit photos left the rows and show in the opened bill (vcInvPics, #inv-pics). Select bills is inside Filters. The DS button shows only when there are dropship bills. The progress bar is in the opened parcel details.
+(UF4) The Playfair lettering is for page titles only; amounts and card headings use the plain one everywhere. "Delivery Centre" is left out before a town's name too (vcPlace, and place in t/app.js v1.1.2).
+TESTS: test_unfinished_first_v846.js; tests of the old layout updated.
+PREV_CHANGE: 28-Dec-2026 - v15.44.0: DROPSHIP ARTICLES. Nothing to set up. Code.gs unchanged (the DropArticles tab makes itself). Saved bills and every existing figure are unchanged. The owner asked for it and chose to keep it simple: name, cost, selling price, supplier.
 (DA1) More > Dropship articles, also a button on Inventory: name, cost and selling price incl. GST, supplier (daRender, daSave, daList). Each has its own DS number, for the app only: never on a bill. A removed article stays as a record marked gone.
 (DA2) Bill: the name search shows them under their own heading, without the cost (daMatches). One tap (daPick) fills name, cost, selling price, HSN (from the fabric name), supplier and the dropship mark. A price already typed by hand stays. Typing a product number over it takes the mark off again (lookupProduct). A Walk-in bill shows "Dropship" and the supplier under the suit (_dsRowBox).
 (DA3) The bill line is an ordinary dropship line plus dsArt (the article's id), so profit, supplier dues, GST pack, Sales Book, coupons and stock work it out as for one typed by hand. The cost and price are copied on the day: changing an article changes no old bill.
@@ -1533,13 +1539,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 .vsh{display:block;width:100%;min-height:44px;box-sizing:border-box;text-align:left;font:400 12px/1.45 var(--font);border:0;border-radius:10px;background:#f3f5f9;padding:8px 10px;margin-top:8px;color:#3a3a3c;cursor:pointer;overflow-wrap:anywhere;}
 .vsh:focus-visible,#sales-ds-btn:focus-visible,#sales-chips button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
 .vsh b,.vjr b{font-weight:600;color:var(--label);}
-.vsh .r{display:flex;justify-content:space-between;gap:8px;align-items:baseline;}
-.vsh .r>:first-child{min-width:0;}.vsh .r>:last-child:not(:first-child){flex:none;color:#636366;}
-.vsh .bar{display:flex;gap:3px;margin:6px 0 5px;}.vsh .bar i{flex:1;height:4px;border-radius:2px;background:#d5d9e2;}
-.vsh .bar i.on{background:var(--accent);}.vsh.green .bar i.on{background:#1e8e3e;}.vsh.red .bar i.on{background:#c0392b;}
 .vsh.warn{background:#fff6dc;}.vsh.red{background:#fdecea;}
-.vsh .w{display:block;font-weight:600;color:#7a5200;}.vsh.red .w{color:#b3261e;}
-.vsh .r>.vsh-plus:last-child{color:var(--accent-text);font-weight:600;}
 .vjr{background:#f3f5f9;border-radius:10px;padding:10px 12px;margin-top:6px;font-size:12.5px;line-height:1.4;color:#3a3a3c;overflow-wrap:anywhere;}
 .vjr .tl{position:relative;padding:0 0 10px 18px;}
 .vjr .tl:before{content:'';position:absolute;left:2px;top:4px;width:9px;height:9px;border-radius:50%;background:#9db8d9;}.vjr .tl:first-child:before{background:var(--accent);}
@@ -1554,7 +1554,6 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 /* v15.40.0: one row for a bill on Sales, Home and Tracking */
 .bill-ph{width:44px;height:56px;border-radius:9px;object-fit:cover;object-position:50% 22%;flex:none;background:#EEF1F6;box-shadow:0 0 0 .5px rgba(0,0,0,.1);display:flex;align-items:center;justify-content:center;color:#8E8E93;font-size:18px;}
 .vsh.p{background:none;padding:5px 0 7px;margin-top:0;font-size:13.5px;}
-.vsh.p .w{font-size:13px;}.vsh.p .bar{margin:6px 0 0;}.vsh.p.red .r>:first-child{color:#b3261e;}
 .dsb{font-weight:700;color:#B45309;white-space:nowrap;}
 #sales-list>.card{margin:0!important;border-radius:0;box-shadow:none;padding:11px 14px 4px;border-bottom:.5px solid var(--sep);cursor:pointer;}
 #sales-list>.card:first-of-type{border-radius:16px 16px 0 0;}#sales-list>.card:last-child{border-radius:0 0 16px 16px;border-bottom:0;}#sales-list>.card:first-of-type:last-child{border-radius:16px;}
@@ -1614,18 +1613,46 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 .ui-sheet-cancel{min-height:54px;border-radius:16px;border:none;background:#fff;font-family:var(--font);font-size:17px;font-weight:600;color:var(--accent-text);cursor:pointer;
   box-shadow:0 10px 40px rgba(0,0,0,.2);animation:uiUp .34s cubic-bezier(.2,.9,.3,1);}
 /* v15.42.0 */
-/* v15.43.0 */.sc-n,.dpo .list-main,.one,.vsh.p .r>:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.sc-n{display:block;max-width:100%;}.sc-id,.dpo-m{min-width:0;}.vsh.p:not(:has(.bar)):not(:has(.vsh-plus)){margin:-5px 0 -7px;}.b2{display:flex;justify-content:space-between;align-items:center;gap:8px;}.b2>span:first-child{min-width:0;}.b2 .badge{flex:none;}
+/* v15.45.0: one look for every bill row. Playfair is for page titles only */
+.dt{flex:none;width:44px;height:44px;border-radius:9px;background:#E8EEF8;display:flex;flex-direction:column;align-items:center;justify-content:center;font:600 16px/1.1 var(--font);color:#3C4A63;}.dt small{font:600 10.5px/1.2 var(--font);color:#4F658B;}
+.card-title,.list-amt,.sc-amt .amt,.stat-val,.pp-boxes b,.sup-h>.a,.pl-big{font-family:var(--font)!important;font-weight:600!important;font-variant-numeric:tabular-nums;}.card-title{font-size:16px;}.stat-val{font-size:20px;}
+.sc-amt .amt,.list-amt{font-size:16px;line-height:1.3;color:var(--label);}
+.mh{display:flex;justify-content:space-between;align-items:baseline;margin:0;padding:16px 4px 8px;font:600 15px var(--font);color:var(--label);}.mh span{font-weight:400;font-size:13px;color:#636366;}#sales-list>.mh:first-child{padding-top:4px;}
+#sales-list>.card{padding:8px 14px;}#sales-list>.mh+.card{border-top-left-radius:16px;border-top-right-radius:16px;}#sales-list>.card:has(+.mh){border-bottom:0;border-bottom-left-radius:16px;border-bottom-right-radius:16px;}
+.sc-w{align-items:flex-start;gap:12px;}.sc-w>.ui-morebtn{margin:4px -10px 0 -8px;}#sales-list .sale-cb{margin:12px 0 0;}
+.sc{display:block;}.l1{display:flex;justify-content:space-between;align-items:baseline;gap:10px;}.sc-id{flex:1;display:flex;align-items:baseline;}.sc-n{min-width:0;}
+.l2{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;column-gap:10px;}.sc-nm{flex:1 1 38%;margin:0;line-height:1.5;}.sc-sh{display:contents;}
+.k0{font-size:13px;color:#636366;white-space:nowrap;}.k0.way{color:#0B57A4;font-weight:600;}
+.b2{display:flex;justify-content:flex-start;gap:5px;white-space:nowrap;}.b2>.one{min-width:0;}
+.vsh.p{display:flex;align-items:center;gap:0;font-size:13px;line-height:1.4;color:#636366;white-space:nowrap;margin:0;padding:0;min-height:44px;}.vsh.p .k{flex:none;}.vsh.p .pl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:pre;}.vsh.p .ch{flex:none;padding-left:8px;}
+.vsh.p.red,.vsh.p.warn{background:none;}.vsh.p.red .k{color:#B3261E;font-weight:600;}.vsh.p.warn .k{color:#7A5200;font-weight:600;}.vsh.p.way .k{color:#0B57A4;font-weight:600;}
+.l2 .vsh.p{width:auto;margin:-13px 0 -12px;}.l2:not(.many) .vsh.p .pl,.l2:not(.many) .vsh.p .ch{display:none;}.l2.many .vsh.p{width:100%;margin:-6px 0;}
+.l2 .vjr,.l2 .vsh-add,.sc-act{flex:1 1 100%;min-width:0;}
+.vjr>.bar{display:flex;gap:3px;margin:2px 0 12px;}.vjr>.bar i{flex:1;height:4px;border-radius:2px;background:#d5d9e2;}.vjr>.bar i.on{background:var(--accent);}.vjr>.bar.red i.on{background:#c0392b;}
+.dpo{column-gap:12px;}.dpo>.dt{grid-area:1/1/span 6/2;}#dash-orders .dpo,#tracking-results-area .dpo{padding:9px 0 2px;}.dpo>.vsh.p{margin:-9px 0 -3px;}
+.sl-bar{display:flex;gap:8px;align-items:flex-start;margin-bottom:6px;}.sl-bar>#sales-chips{flex:1;min-width:0;margin:0;}.sl-bar>button{flex:none;width:auto;height:36px!important;min-height:36px!important;margin:0;}#sales-ds-btn[hidden]{display:none;}#sales-filt[hidden]+.ui-selrow:not(.sel){display:none;}
+@media(max-width:1099px){#sales-list .vjr,#sales-list .vsh-add,#dash-orders .vjr,#dash-orders .vsh-add,#tracking-results-area .vjr,#tracking-results-area .vsh-add{margin-left:-56px;}}
+#inv-pics{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;}#inv-pics[hidden]{display:none;}
+@media(min-width:1100px){
+  .sc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,340px) 110px;grid-template-rows:auto 1fr;column-gap:18px;}.l1,.l2{display:contents;}
+  .sc-id{grid-area:1/1;}.sc-nm{grid-area:2/1;}.sc-amt{grid-area:1/3/3/4;align-self:center;}.sc-sh{display:block;grid-area:1/2/3/3;align-self:center;}.k0{grid-area:1/2/3/3;align-self:center;}.l2.many .k0{display:none;}
+  .l2:not(.many) .vsh.p,.l2 .vsh.p{width:100%;margin:0;}.l2:not(.many) .vsh.p .pl{display:block;}.l2:not(.many) .vsh.p .ch{display:block;}
+  .dpo{grid-template-columns:44px minmax(0,1fr) minmax(0,340px) 110px;align-items:center;}.dpo>.dt{align-self:start;}.dpo>.vsh.p{margin:0;}.sc-w>.ui-morebtn{margin-top:7px;}#dash-orders .dpo,#tracking-results-area .dpo{padding:8px 0;}
+  .sc:has(.vjr,.vsh-add,.many) .sc-amt,.sc:has(.vjr,.vsh-add,.many) .sc-sh{align-self:start;}.sc:has(.vjr,.vsh-add,.many) .sc-amt{padding-top:11px;}
+  .dpo:has(.vjr,.vsh-add,.vsh+.vsh){align-items:start;}.dpo:has(.vjr,.vsh-add,.vsh+.vsh)>.list-right{padding-top:11px;}
+}
+/* v15.43.0 */.sc-n,.dpo .list-main,.one{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.sc-n{display:block;max-width:100%;}.sc-id,.dpo-m{min-width:0;}
 .row2>.fg{min-width:0;}#cs-from,#cs-to{width:100%;min-width:0;box-sizing:border-box;}
 .out-b{display:flex;gap:6px;align-items:center;flex-shrink:0;}.out-b a.btn{text-decoration:none;}
 .cs-r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:11px 0;border-top:.5px solid var(--sep);font-size:15px;}.cs-r>span{font-size:13px;color:#636366;}.cs-r>:nth-child(even){text-align:right;}
 /* v15.41.0: Suppliers, Profit and loss, Coupons */
 .pp-boxes.two{grid-template-columns:1fr 1fr;}.pp-boxes .bad{color:#B3261E;}
 .sup-h{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;width:100%;padding:0;background:none;border:0;text-align:left;font-family:var(--font);color:var(--label);cursor:pointer;}
-.sup-h>b{font-size:17px;font-weight:600;overflow-wrap:anywhere;}.sup-h>.a{font-family:"Playfair Display",Georgia,serif;font-variant-numeric:lining-nums;font-size:20px;font-weight:700;white-space:nowrap;}.sup-h>small{grid-column:1/-1;font-size:13px;color:#636366;}.sup-h>small.bad{color:#B3261E;}
+.sup-h>b{font-size:17px;font-weight:600;overflow-wrap:anywhere;}.sup-h>.a{font-variant-numeric:lining-nums;font-size:20px;font-weight:700;white-space:nowrap;}.sup-h>small{grid-column:1/-1;font-size:13px;color:#636366;}.sup-h>small.bad{color:#B3261E;}
 .sup-x{margin-top:14px;padding-top:12px;border-top:.5px solid var(--sep);}
 .sup-ds{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:#7a4a00;margin-top:8px;}
 .pl-chips{display:flex;gap:6px;margin-bottom:12px;}.pl-chips button{min-height:36px;border-radius:18px;padding:0 14px;font:600 13px var(--font);background:#fff;color:#3a3a3c;border:1px solid #d9dde5;cursor:pointer;white-space:nowrap;}.pl-chips button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff;}
-.pl-big{font-family:"Playfair Display",Georgia,serif;font-variant-numeric:lining-nums;font-size:30px;font-weight:700;margin:2px 0;}
+.pl-big{font-variant-numeric:lining-nums;font-size:30px;font-weight:700;margin:2px 0;}
 .pl-l{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-top:.5px solid var(--sep);font-size:15px;}.card-title+.pl-l{border-top:0;}.pl-l b{white-space:nowrap;font-variant-numeric:tabular-nums;}
 .pp-fold .card{box-shadow:none!important;padding:8px 0!important;margin:0!important;border-radius:0;}
 .cp-row{padding:12px 0;border-top:.5px solid var(--sep);}.card-title+.cp-row,.pp-fold>div>.cp-row:first-child{border-top:0;}
@@ -1636,7 +1663,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 .pp-ck{margin-left:auto;min-height:44px;background:none;border:0;padding:0;font-family:var(--font);font-size:12px;line-height:1.4;color:var(--label2);text-align:right;white-space:nowrap;cursor:pointer;}.pp-ck span,.pp-ck b{display:block;}.pp-ck b{color:var(--accent-text);font-weight:600;font-size:13px;}
 .pp-boxes{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px;margin-bottom:12px;}
 .pp-boxes>*{min-width:0;background:var(--surface);border:0;border-radius:14px;padding:11px 12px;text-align:left;font-family:var(--font);color:var(--label);box-shadow:0 1px 3px rgba(0,0,0,.05);}.pp-boxes>button{cursor:pointer;}
-.pp-boxes small{display:block;font-size:12px;color:var(--label2);}.pp-boxes b{display:block;margin:2px 0;font-family:"Playfair Display",Georgia,serif;font-size:19px;font-weight:700;font-variant-numeric:lining-nums;overflow-wrap:anywhere;}
+.pp-boxes small{display:block;font-size:12px;color:var(--label2);}.pp-boxes b{display:block;margin:2px 0;font-size:19px;font-weight:700;font-variant-numeric:lining-nums;overflow-wrap:anywhere;}
 .pp-find{position:relative;margin-bottom:12px;}.pp-find input{padding-right:44px;-webkit-appearance:none;appearance:none;}.pp-find input::-webkit-search-cancel-button{display:none;}
 #pp-qx{position:absolute;right:0;top:0;bottom:0;width:44px;background:none;border:0;font-size:15px;color:var(--label2);cursor:pointer;}
 .pp-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:12px 0;border-top:.5px solid var(--sep);}.card-title+.pp-row,.pp-fresh+.pp-row{border-top:0;}
@@ -1710,7 +1737,8 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 #dash-aging .list-row{padding:11px 0;gap:11px;justify-content:flex-start;}
 
 /* ── v15.9.0: elegant letters for titles and main amounts ── */
-.sec-title,.card-title,.modal-title,#sub-page-title,.stat-val,.list-amt,.sc-amt .amt{font-family:var(--serif)!important;font-variant-numeric:lining-nums;letter-spacing:0;}
+.stat-val,.list-amt,.sc-amt .amt{font-variant-numeric:lining-nums;}
+.sec-title,.modal-title,#sub-page-title{font-family:var(--serif)!important;font-variant-numeric:lining-nums;letter-spacing:0;}
 .sec-title,.card-title,.modal-title{line-height:1.2;font-weight:600;}
 .sc-amt .amt,.list-amt{font-size:17px;line-height:1.25;white-space:nowrap;}
 
@@ -2143,6 +2171,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
   <div id="inv-preview-section" style="display:none;">
     <div class="card">
       <div class="card-title">Preview</div>
+      <div id="inv-pics" hidden></div>
       <div id="inv-preview-html"></div>
     </div>
     <button class="btn btn-g" onclick="printCurrentInvoice()" style="margin-bottom:10px;">🖨️ Print Invoice</button>
@@ -2335,13 +2364,10 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
     <input type="text" id="sales-search" aria-label="Search sales" placeholder="🔍 Name, invoice, phone, tracking" oninput="debouncedRenderSales()" style="flex:1;padding:12px 14px;border-radius:10px;border:1.5px solid var(--border);background:var(--warm);font-size:14px;"/>
     <input type="hidden" id="sales-filter" value=""/>
   </div>
-  <div class="ui-scrollrow" id="sales-chips" role="group" aria-label="Show by status"></div>
-  <!-- v15.5.0: selection and the Filters button on one line; every filter row sits in #sales-filt -->
-  <div class="ui-selrow" style="gap:10px;">
-    <button type="button" class="ui-linkbtn" id="sales-sel-btn" aria-pressed="false" onclick="vcSelMode()">Select</button>
-    <label class="ui-selall"><input type="checkbox" id="sel-all-cb" onchange="toggleSelectAll(this)"/><span id="sel-count">Select all</span></label>
-    <button type="button" id="sales-ds-btn" aria-pressed="false" aria-label="Only dropship bills" onclick="setSalesDsFilter(_salesDs==='only'?'all':'only')">DS</button>
-    <button type="button" class="btn btn-o btn-sm" id="sales-filt-btn" style="width:auto;" aria-expanded="false" aria-controls="sales-filt" onclick="vcSalesFiltToggle()">Filters ▾</button>
+  <!-- v15.45.0: one line of controls. Select sits under the filter rows and stays while selecting. -->
+  <div class="sl-bar"><div class="ui-scrollrow" id="sales-chips" role="group" aria-label="Show by status"></div>
+    <button type="button" id="sales-ds-btn" hidden aria-pressed="false" aria-label="Only dropship bills" onclick="setSalesDsFilter(_salesDs==='only'?'all':'only')">DS</button>
+    <button type="button" class="btn btn-o btn-sm" id="sales-filt-btn" aria-expanded="false" aria-controls="sales-filt" onclick="vcSalesFiltToggle()">Filters ▾</button>
   </div>
   <div id="sales-filt" hidden>
   <!-- Religion filter -->
@@ -2385,6 +2411,10 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
     <button class="sort-btn" data-sort="amount-asc" onclick="setSort(this,'amount-asc')" style="padding:7px 13px;border-radius:20px;border:1.5px solid var(--border);background:var(--cream);color:var(--brown);font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;">₹ Low–High</button>
   </div>
     <button type="button" class="btn btn-plain btn-sm" id="sales-filt-reset" style="width:auto;margin-bottom:8px;" onclick="vcSalesFiltReset()">Reset filters</button>
+  </div>
+  <div class="ui-selrow" style="gap:10px;">
+    <button type="button" class="ui-linkbtn" id="sales-sel-btn" aria-pressed="false" onclick="vcSelMode()">Select bills</button>
+    <label class="ui-selall"><input type="checkbox" id="sel-all-cb" onchange="toggleSelectAll(this)"/><span id="sel-count">Select all</span></label>
   </div>
 
   <!-- Selection row (v14.45.0: bulk actions appear in a floating toolbar once an invoice is ticked) -->
@@ -8319,7 +8349,7 @@ function vcDayWord(v){
 }
 const _vcOn=v=>{const w=vcDayWord(v);return!w?'':/^[TY]/.test(w)?' '+w.toLowerCase():' on '+w;};
 // India Post office codes at the end of a place name say nothing to a reader: "Ambala RMS" is Ambala
-function vcPlace(p){const s=_shTxt(p).replace(/^Nodal Delivery Cent(?:re|er)\s+(?=\S)/i,'');return s.replace(/(?:\s+(?:H\.?O|S\.?O|B\.?O|G\.?P\.?O|RMS|NSH|ICH|PH|SPC|BPC|TMO)\.?)+$/i,'')||s;}
+function vcPlace(p){const s=_shTxt(p).replace(/^(?:Nodal )?Delivery Cent(?:re|er)\s+(?=\S)/i,'');return s.replace(/(?:\s+(?:H\.?O|S\.?O|B\.?O|G\.?P\.?O|RMS|NSH|ICH|PH|SPC|BPC|TMO)\.?)+$/i,'')||s;}
 const _VC_SAY=new Map([['dispatched',['Left','On the way']],['despatched',['Left','On the way']],['received',['Reached','Reached a post office']],['arrived',['Reached','Reached a post office']],['booked',['Posted from','Posted']],['bagged',['Packed at','Packed to go']],['delivered',['Delivered in','Delivered']],['out for delivery',['Out for delivery in','Out for delivery']]]);
 // A courier's scan in plain words; anything not in the list is shown as the courier wrote it. Not escaped.
 function vcSay(e,p){
@@ -8341,56 +8371,79 @@ function vcBillPic(its){
   return VC_NO_SUIT;
 }
 const VC_NO_SUIT='<span class="bill-ph" aria-hidden="true">👗</span>';
-function vcDsMark(its){const n=its.filter(x=>x&&x.dsSupId).length;return!n?'':' · <span class="dsb">'+(n===its.length?'DS':'Part DS')+'</span>';}
+function vcDsMark(its){const n=its.filter(x=>x&&x.dsSupId).length;return!n?'':'<span class="dsb">'+(n===its.length?'DS':'Part DS')+'</span>';}
 // Days from booking to delivery, for the opened details
 function _vcTook(td){const a=vcBookedIso(td.bookedOn),b=_isDeliveredStatus(td.status)?_salesIso(_shTxt(td.deliveredOn)):'',k=a&&b?_shDays(a,b):-1;return k>=0?_shPl(k):'';}
 // "Organza Handwork + 4 more": the first suit by name, the others counted; prices stay in the opened bill
 function vcBillWhat(inv,its){
-  const n=(its||[]).filter(x=>x&&_shTxt(x.desc));if(!n.length)return _shTxt(inv.itemsSummary);
-  const q=Math.floor(+n[0].qty)||1;return _shTxt(n[0].desc)+(q>1?' ×'+q:'')+(n.length>1?' + '+(n.length-1)+' more':'');
+  const n=(its||[]).filter(x=>x&&_shTxt(x.desc));if(!n.length)return[_shTxt(inv.itemsSummary),0];
+  const q=Math.floor(+n[0].qty)||1;return[_shTxt(n[0].desc)+(q>1?' ×'+q:''),n.length-1];
 }
-function vcBillSub(inv,its,badge){
-  const w=vcBillWhat(inv,its),no=vcBillShort(inv.invNo),d=vcDayWord(inv.invDate)||fmtDate(inv.invDate);
-  return(w?'<div class="one" title="'+esc(w)+'">'+esc(w)+'</div>':'')+'<div class="b2"><span>'+[esc(d),no?'<span title="'+esc(inv.invNo)+'">'+esc(no)+'</span>':''].filter(Boolean).join(' · ')+vcDsMark(its)+'</span>'+(badge||'')+'</div>';
+// v15.45.0: "077 · Organza Handwork +4". A long name is cut, the count stays.
+function vcBillSub(inv,its){
+  const[w,more]=vcBillWhat(inv,its),no=vcBillShort(inv.invNo),t=[no.replace(/^Bill /,''),w].filter(Boolean).join(' · ');
+  return'<span class="b2" title="'+esc([no,fmtDate(inv.invDate),w+(more>0?' and '+more+' more':'')].filter(Boolean).join(', '))+'"><span class="one">'+esc(t)+'</span>'+(more>0?'<span>+'+more+'</span>':'')+vcDsMark(its)+'</span>';
 }
-// What the parcel line of a row says: {cls, text, day, bar, warn}
+// The bill's date at the left of every row: the same tile on Sales, Home and Tracking
+function vcDateTile(v){
+  const d=_salesIso(v),m=/^\d{4}-\d{2}-\d{2}$/.test(d)?_VC_MON[+d.slice(5,7)-1]:'';
+  return'<span class="dt" title="'+(m?esc(fmtDate(d)):'No date')+'">'+(m?+d.slice(8)+'<small>'+m+'</small>':'?')+'</span>';
+}
+// Lists show whole rupees; the opened bill has the paise
+const vcAmt=v=>'₹'+Math.round(parseFloat(v)||0).toLocaleString('en-IN');
+// Photos of the suits, above the opened bill (never printed)
+function vcInvPics(inv){
+  const el=document.getElementById('inv-pics');if(!el)return;let h='';
+  try{h=expandItems((inv&&inv.itemsArr)||[]).map(it=>vcBillPic([it])).filter(x=>x.startsWith('<img')).slice(0,12).join('');}catch(e){}
+  el.innerHTML=h;el.hidden=!h;
+}
+// What a bill still needs: 0 late, 1 no number, 2 not checked, 3 on the way; -1 finished, or from before the shop used tracking
+function vcSaleOpen(inv){
+  if(isVoidInvoice(inv)||(_salesIso(inv.invDate)||'9')<TRK_CUTOFF)return-1;
+  const k=vcShKey(inv);if(k==='Delivered'||k==='HandDelivered')return-1;
+  return k==='Late'?0:k==='NoTracking'?1:_shNos(inv).some(t=>{const td=tdGet(t);return td?vcShWarn(inv,td):vcShState(inv,t).cls==='warn';})?2:3;
+}
+const _VC_MONTH=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function vcMonthName(v){const d=_salesIso(v),m=/^\d{4}-\d{2}-\d{2}$/.test(d)?_VC_MONTH[+d.slice(5,7)-1]:'';return m?m+(d.slice(0,4)===_shIst().slice(0,4)?'':' '+d.slice(0,4)):'No date';}
+// What the parcel line of a row says: {cls, k: the state in a word or two, pl: where and since when, bar}
+// Colours mean one thing everywhere: red late, amber needs you, blue on the way, grey finished.
 function vcShState(inv,no){
-  const td=tdGet(no),manual=inv.deliveredManual===true||inv.deliveredManual==='true';
+  const td=tdGet(no),manual=inv.deliveredManual===true||inv.deliveredManual==='true',by='marked by you'+_vcOn(inv.deliveredManualOn);
   if(!td||(isGhostTrackingRecord(td)&&!_isDeliveredStatus(td.status))){
-    if(manual)return{cls:'green',text:'Marked delivered'+_vcOn(inv.deliveredManualOn)};
+    if(manual)return{cls:'done',k:'Delivered',pl:by};
     const age=_shDays(_salesIso(inv.invDate)||_shIst(),_shIst()),old=!vcShDone(inv)&&age>=SHIP_STALE_DAYS;
-    return{cls:old?'warn':'',text:'No update from '+getCourierInfo(no,inv.dispatchMethod,inv.courierOverride).name+' yet',warn:old?'Bill is '+_shPl(age)+' old':''};
+    return{cls:vcShDone(inv)?'done':old?'warn':'way',k:'No update yet',pl:[getCourierInfo(no,inv.dispatchMethod,inv.courierOverride).name,old?'bill is '+_shPl(age)+' old':''].filter(Boolean).join(' · ')};
   }
   const l=vcShLast(td),bk=vcBookedIso(td.bookedOn),del=_isDeliveredStatus(td.status);
-  if(del||manual){
-    const on=_salesIso(del?_shTxt(td.deliveredOn):inv.deliveredManualOn),k=bk&&on?_shDays(bk,on):-1;
-    return{cls:'green',text:(del?'Delivered':'Marked delivered')+(on?_vcOn(on).replace(' on ',' '):'')+(del&&vcPlace(l.p)?' · '+vcPlace(l.p):''),day:''};
-  }
+  if(del){const on=vcDayWord(_shTxt(td.deliveredOn));return{cls:'done',k:'Delivered',pl:[/^[TY]/.test(on)?on.toLowerCase():on,vcPlace(l.p)].filter(Boolean).join(' · ')};}
+  if(manual)return{cls:'done',k:'Delivered',pl:by};
   const w=vcShWarn(inv,td),odd=_dashOddStatus(td,l),k=/out for delivery/i.test(td.status+' '+l.e)?3:/^\s*(item\s+)?book/i.test(l.e)?1:2,d=bk&&!vcShDone(inv)?_shDays(bk,_shIst()):-1;
-  const when=l.iso?_vcIpIst(l.iso).date:(l.e?'':bk);
-  return{cls:w?w.cls:'',text:(odd?vcSay(odd,l.p):vcSay(l.e,l.p)||(bk?'Posted':_shTxt(td.status)||'On the way'))+_vcOn(when),day:d>=0?'day '+d:'',bar:k,warn:w?w.text:''};
+  const when=l.iso?_vcIpIst(l.iso).date:(l.e?'':bk),day=d>=0?'day '+d:'',late=!!w&&w.cls==='red',out=k===3&&!odd;
+  const at=out?vcPlace(l.p):(odd?vcSay(odd,l.p):vcSay(l.e,l.p)||(bk?'Posted':_shTxt(td.status)));
+  return{cls:vcShDone(inv)?'done':late?'red':w?'warn':'way',k:vcShDone(inv)?'Not delivered':late?'Late'+(day?', '+day:''):w?'Not checked':out?'Out for delivery':'On the way',
+    pl:[(at+_vcOn(when)).trim(),late?'':day,w?w.text.replace(/^(?:Late(?: · )?|Not checked )/,''):''].filter(Boolean).join(' · '),bar:vcShDone(inv)?0:k};
 }
+const _shBar=st=>st.bar?'<span class="bar '+st.cls+'" aria-hidden="true">'+[1,2,3,4].map(j=>'<i'+(j<=st.bar?' class="on"':'')+'></i>').join('')+'</span>':'';
 function vcShLineHtml(st,open,tap,of){
-  const right=[of,st.day].filter(Boolean).join(' · ')+(open?' ⌄':' ›');
-  return'<button type="button" class="vsh p '+(st.cls||'')+'" aria-expanded="'+open+'" onclick="'+tap+'"><span class="r"><span>'+esc(st.text)+'</span><span>'+right+'</span></span>'
-    +(st.bar?'<span class="bar">'+[1,2,3,4].map(j=>'<i'+(j<=st.bar?' class="on"':'')+'></i>').join('')+'</span>':'')+(st.warn?'<span class="w">'+esc(st.warn)+'</span>':'')+'</button>';
+  return'<button type="button" class="vsh p '+(st.cls||'')+'" aria-expanded="'+open+'" onclick="'+tap+'"><span class="k">'+esc(st.k)+'</span><span class="pl">'+esc((st.pl?(st.k==='Delivered'&&!/^marked/.test(st.pl)?' ':' · ')+st.pl:''))+'</span><span class="ch">'+[of,open?'⌄':'›'].filter(Boolean).join(' ')+'</span></button>';
 }
 // The line of a bill that has no number yet, with the box to add one
 function vcShNoNum(inv,open,tap){
-  const sent=vcShDone(inv)||inv.isShipped===true||inv.isShipped==='true'||inv.status==='Shipped',age=_shDays(_salesIso(inv.invDate)||_shIst(),_shIst()),late=sent&&!vcShDone(inv)&&age>6;
-  return'<button type="button" class="vsh p '+(late?'red':sent?'':'warn')+'" aria-expanded="'+open+'" onclick="'+tap+'"><span class="r"><span'+(sent?'':' class="w"')+'>'+(sent?'Posted, no tracking number':'No tracking number')+'</span><span class="vsh-plus">'+(open?'Close':'+ Add number')+'</span></span>'
-    +(late?'<span class="w">Late · bill is '+_shPl(age)+' old</span>':'')+'</button>'+(open?_shAddBox():'');
+  const done=vcShDone(inv),sent=done||inv.isShipped===true||inv.isShipped==='true'||inv.status==='Shipped',age=_shDays(_salesIso(inv.invDate)||_shIst(),_shIst()),late=sent&&!done&&age>6;
+  return vcShLineHtml({cls:done?'done':late?'red':'warn',k:done?'Delivered':'Add number',pl:(sent?'posted, no tracking number':'no tracking number yet')+(late?' · bill is '+_shPl(age)+' old':'')},open,tap,'')+(open?_shAddBox():'');
 }
 function vcShLines(inv,idx){
   const nos=_shNos(inv),dm=inv.dispatchMethod||'',id=String(inv.id);
   if(!nos.length)return dm==='walkin'||dm==='hand'||isVoidInvoice(inv)?'':vcShNoNum(inv,!!_shAdd&&!_shAdd.dash&&_shAdd.id===id,'vcShAddToggle('+idx+')');
-  return nos.map((no,n)=>{const open=_shOpen.has(id+'|'+no);return vcShLineHtml(vcShState(inv,no),open,'vcShTap('+idx+','+n+')',nos.length>1?(n+1)+' of '+nos.length:'')+(open?vcShJourney(inv,idx,n):'');}).join('');
+  return nos.map((no,n)=>{const open=_shOpen.has(id+'|'+no), st=vcShState(inv,no);
+    if(isVoidInvoice(inv)&&nos.length===1){st.pl=('parcel '+st.k.toLowerCase()+(st.pl?' · '+st.pl:''));st.k=getInvoiceBucket(inv).label;} // one word for the bill, not two
+    return vcShLineHtml(st,open,'vcShTap('+idx+','+n+')',nos.length>1?(n+1)+' of '+nos.length:'')+(open?vcShJourney(inv,idx,n):'');}).join('');
 }
 // Sales: a tap on a row opens the bill, or ticks it while selecting. The buttons, the parcel line and its details keep their own taps.
 let _salesSel=false;
 function vcSelMode(on){
   _salesSel=on===undefined?!_salesSel:!!on;
-  const b=document.getElementById('sales-sel-btn');if(b){b.textContent=_salesSel?'Done':'Select';b.setAttribute('aria-pressed',String(_salesSel));b.parentElement.classList.toggle('sel',_salesSel);}
+  const b=document.getElementById('sales-sel-btn');if(b){b.textContent=_salesSel?'Done':'Select bills';b.setAttribute('aria-pressed',String(_salesSel));b.parentElement.classList.toggle('sel',_salesSel);}
   document.getElementById('sales-list')?.classList.toggle('sel',_salesSel);
   if(!_salesSel)uiClearSelection();
 }
@@ -8410,7 +8463,7 @@ function vcShJourney(inv,idx,n){
   add('You paid'+many,paid?'₹'+paid.toFixed(2):'Not entered yet');
   add('Last checked',up?up.text:'Not yet');
   const b=(t,fn)=>'<button type="button" class="btn btn-o btn-sm" onclick="vcShAct('+idx+','+n+',\''+fn+'\')">'+t+'</button>';
-  return'<div class="vjr"><div>'+(s.length?s.map((x,i)=>'<div class="tl'+(i===s.length-1?' last':'')+'"><b>'+esc(x[0])+'</b><div class="t">'+esc(x[1])+'</div></div>').join(''):'<div class="t" style="padding-bottom:8px;">No scans saved yet.</div>')+'</div><div class="f">'+f.join('')+'</div><div class="bt">'
+  return'<div class="vjr">'+_shBar(vcShState(inv,no))+'<div>'+(s.length?s.map((x,i)=>'<div class="tl'+(i===s.length-1?' last':'')+'"><b>'+esc(x[0])+'</b><div class="t">'+esc(x[1])+'</div></div>').join(''):'<div class="t" style="padding-bottom:8px;">No scans saved yet.</div>')+'</div><div class="f">'+f.join('')+'</div><div class="bt">'
     +b('Copy no.','copy')+b(esc(ci.name),'site')+(isVoidInvoice(inv)?'':b('Send','send'))+'</div></div>';
 }
 // Redraws the shipping part of one bill only: quick, and the ticks on other bills stay.
@@ -8509,7 +8562,7 @@ function renderSales(){
   }catch(e){_salesBad.push(String(inv.invNo||inv.id));return false;}}));
   const _keys=salesFiltered.map(vcShKey); // v15.7.0: count every status, then keep the chosen one
   vcShChips(_keys,sf);
-  const _dsB=document.getElementById('sales-ds-btn');if(_dsB){_dsB.textContent='DS '+_dsN;_dsB.setAttribute('aria-label','Only dropship bills, '+_dsN);_dsB.setAttribute('aria-pressed',String(_salesDs==='only'));}
+  const _dsB=document.getElementById('sales-ds-btn');if(_dsB){_dsB.textContent='DS '+_dsN;_dsB.setAttribute('aria-label','Only dropship bills, '+_dsN);_dsB.setAttribute('aria-pressed',String(_salesDs==='only'));_dsB.hidden=!_dsN&&_salesDs!=='only';}
   if(sf)salesFiltered=salesFiltered.filter((x,i)=>_keys[i]===sf);
   const el=document.getElementById('sales-list');if(!el)return;
   const _badNote=()=>_salesBad.length?'<div style="background:#fde8e8;border:1px solid #e6b0aa;border-radius:10px;padding:10px 12px;font-size:13px;color:#c0392b;margin-bottom:10px;line-height:1.5;">⚠️ '+_salesBad.length+' damaged invoice row'+(_salesBad.length>1?'s':'')+' skipped: '+esc([...new Set(_salesBad)].slice(0,10).join(', '))+'. Please check '+(_salesBad.length>1?'them':'it')+' in the Invoices tab of your Google Sheet.</div>':'';
@@ -8523,6 +8576,17 @@ function renderSales(){
     const cs=getComputedStyle(_c0),edge=['paddingTop','paddingBottom','borderTopWidth','borderBottomWidth'].reduce((t,k)=>t+(parseFloat(cs[k])||0),0);
     el.querySelectorAll(':scope>.card[data-sid]').forEach(c=>{_salesH[c.dataset.sid]=Math.max(0,Math.round((c.getBoundingClientRect().height-edge)*100)/100);});
   }
+  // v15.45.0: newest first shows what is not finished on top, then the finished bills month by month. Any other order is one plain list.
+  const _byDate=!currentSort||currentSort==='invno-desc'||currentSort==='date-desc',_openN=new Map();
+  if(_byDate&&!sf){
+    salesFiltered.forEach(x=>{let o=-1;try{o=vcSaleOpen(x);}catch(e){}_openN.set(x,o);});
+    salesFiltered=[...salesFiltered.filter(x=>_openN.get(x)>=0).sort((a,b)=>_openN.get(a)-_openN.get(b)),...salesFiltered.filter(x=>_openN.get(x)<0)];
+  }
+  const _grp=x=>!_byDate?'':_openN.get(x)>=0?'Not finished':vcMonthName(x.invDate),_gN=Object.create(null);let _lastG='';
+  if(_byDate){ // a bill dated back stays under its own month, so each month has one heading
+    const m=new Map();salesFiltered.forEach(x=>{const g=_grp(x);if(!m.has(g))m.set(g,[]);m.get(g).push(x);});
+    m.forEach((a,g)=>{_gN[g]=a.length;});salesFiltered=[].concat(...m.values());
+  }
   const _salesRows=salesFiltered.map((inv,idx)=>{try{
     // ── v14.35.0 C19: badge comes from getInvoiceBucket(), the same call the filter above makes ──
     const _bk=getInvoiceBucket(inv);
@@ -8530,23 +8594,22 @@ function renderSales(){
     // throwing ReferenceError on the first row and aborting the whole render (reported as a sync failure).
     const manualDelivered=inv.deliveredManual===true||inv.deliveredManual==='true';
     const _invSt=invStatusOf(inv);
-    const badge=`<span class="badge ${_bk.cls}"${_bk.style?` style="${_bk.style}"`:''}>${_bk.icon}${esc(_bk.label)}</span>`;
+    const badge='<span class="k0'+(_bk.bucket==='InTransit'?' way':'')+'">'+esc(_bk.label==='Part Delivered'?'Part delivered':_bk.label==='Hand Delivered'?'Delivered by hand':_bk.label)+'</span>';
     // The 🚚/↩ toggle reflects the manual shipped flag directly now, rather than inferring it from
     // a badge string that no longer carries it.
-    const _sh=vcShLines(inv,idx),_once=_sh&&!isVoidInvoice(inv)&&_bk.label!=='Part Delivered'; // v15.10.0: the shipping line already says the status
+    const _sh=vcShLines(inv,idx),_once=_sh&&(isVoidInvoice(inv)?_shNos(inv).length===1:_bk.label!=='Part Delivered'); // v15.10.0: the shipping line already says the status
     const shipped=_bk.bucket==='Delivered'||_bk.bucket==='HandDelivered'||_bk.label==='Part Delivered'
       ||inv.isShipped===true||inv.isShipped==='true'||inv.status==='Shipped';
     const _its=expandItems(inv.itemsArr||[]);
     const _h=_salesH[String(inv.id)];
-    return`<div class="card" data-sid="${esc(String(inv.id))}" style="${_h?'contain-intrinsic-size:auto '+_h+'px;':''}" onclick="vcSaleTap(event,${idx})">
+    const _g=_grp(inv),_head=_g===_lastG?'':`<h3 class="mh">${esc(_g)}<span>${_gN[_g]} bill${_gN[_g]===1?'':'s'}</span></h3>`;
+    const _row=`<div class="card" data-sid="${esc(String(inv.id))}" style="${_h?'contain-intrinsic-size:auto '+_h+'px;':''}" onclick="vcSaleTap(event,${idx})">
       <div class="sc-w">
         <input type="checkbox" class="sale-cb" data-idx="${idx}" aria-label="Select ${esc(inv.custName||inv.invNo||'bill')}" onchange="updateSelCount()"/>
-        ${vcBillPic(_its)}
+        ${vcDateTile(inv.invDate)}
         <div class="sc">
-          <div class="sc-id"><button type="button" class="sc-n" title="${esc(inv.custName||'')}">${esc(inv.custName)||'No name'}</button>${inv._dupWarning?'<span style="margin-left:5px;font-size:11.5px;font-weight:700;color:#fff;background:#B45309;padding:1px 6px;border-radius:6px;">⚠️ DUPLICATE NO.</span>':''}</div>
-          <div class="sc-amt"><div class="amt" style="font-weight:700;color:var(--brown);">₹${(parseFloat(inv.grandTotal)||0).toLocaleString('en-IN')}</div></div>
-          <div class="sc-nm">${vcBillSub(inv,_its,_once?'':badge)}</div>
-          <div class="sc-sh">${_sh}</div>
+          <div class="l1"><div class="sc-id"><button type="button" class="sc-n" title="${esc(inv.custName||'')}">${esc(inv.custName)||'No name'}</button>${inv._dupWarning?'<span style="margin-left:5px;font-size:11.5px;font-weight:700;color:#fff;background:#B45309;padding:1px 6px;border-radius:6px;">⚠️ DUPLICATE NO.</span>':''}</div><div class="sc-amt"><div class="amt">${vcAmt(inv.grandTotal)}</div></div></div>
+          <div class="l2${_shNos(inv).length>1?' many':''}"><div class="sc-nm">${vcBillSub(inv,_its)}</div>${_once?'':badge}<div class="sc-sh">${_sh}</div></div>
           <div class="sc-act">
           ${vcDnBlock(inv)}${(()=>{const invCNs=creditNotes.filter(cn=>String(cn.refInvId)===String(inv.id));if(!invCNs.length)return'';return'<div style="margin-top:8px;border-top:1px solid #e8dcc8;padding-top:8px;">'+invCNs.map(cn=>'<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;"><div><span style="font-size:11px;font-weight:700;color:#c0392b;">'+esc(cn.cnNo)+'</span> <span style="font-size:11px;color:#888;">'+fmtDate(cn.cnDate)+' · '+esc(cn.reason)+'</span></div><div style="display:flex;align-items:center;gap:6px;"><span style="font-size:12px;font-weight:700;color:#c0392b;">−₹'+parseFloat(cn.creditAmount||0).toLocaleString('en-IN')+'</span><button class="btn btn-o btn-sm" style="padding:4px 8px;font-size:10px;min-height:0;" onclick="printCreditNote('+JSON.stringify(cn).replace(/"/g,'&quot;')+')">🖨️</button></div></div>').join('')+'</div>'})()}
           </div>
@@ -8554,6 +8617,7 @@ function renderSales(){
         <button type="button" class="ui-morebtn" aria-label="More actions" title="More actions" data-shipped="${shipped?1:0}" data-mdel="${manualDelivered?1:0}" data-st="${esc(_invSt)}" onclick="uiInvMenu(${idx},this)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18" cy="12" r="1.3" fill="currentColor"/></svg></button>
       </div>
     </div>`;
+    _lastG=_g;return _head+_row;
   }catch(e){_salesBad.push(String(inv.invNo||inv.id));return'';}}).join('');
   const _f=document.activeElement,_typing=_f&&_f.id==='vsh-no'?[_f.selectionStart,_f.selectionEnd]:null; // a sync must not stop the typing
   el.classList.toggle('many',salesFiltered.length>30); // a short list needs no help
@@ -9118,7 +9182,7 @@ function _doBulkDeleteRun(sel,preBack){
 function viewInvoiceByIdx(idx){
   const inv=salesFiltered[idx];if(!inv)return;
   showPage('invoice',document.getElementById('bnav-invoice'));
-  const ph=document.getElementById('inv-preview-html');if(ph)ph.innerHTML=getInvHtml(inv);
+  const ph=document.getElementById('inv-preview-html');if(ph)ph.innerHTML=getInvHtml(inv);vcInvPics(inv);
   const ps=document.getElementById('inv-preview-section');if(ps){ps.style.display='block';}
   currentInv=inv;
   setTimeout(()=>document.getElementById('inv-preview-section')?.scrollIntoView({behavior:'smooth'}),100);
@@ -11019,13 +11083,13 @@ function vcDashJourney(inv,no,w){
   add('Last checked',up?up.text:'Not yet');
   if(w==='t'){const tr=_vcIpTariff(td.tariff);add('Postage',tr?'₹'+tr.toFixed(2):'');add('Reference',_shTxt(td.bookingRef));}
   const b=(t,fn)=>'<button type="button" class="btn btn-o btn-sm" data-no="'+esc(no)+'" onclick="vcDashAct(this,\''+fn+'\')">'+t+'</button>';
-  return'<div class="vjr">'+(s.length?'<div class="t" style="padding-bottom:6px;">'+(odd?'Scans so far':'Before this')+'</div><div>'+s.map((x,i)=>'<div class="tl'+(i===s.length-1?' last':'')+'"><b>'+esc(vcSay(x[1],x[2]))+'</b><div class="t">'+esc((_vcIpIst(x[0])||{}).text||'')+'</div></div>').join('')+'</div>'
+  return'<div class="vjr">'+_shBar(vcShState(inv,no))+(s.length?'<div class="t" style="padding-bottom:6px;">'+(odd?'Scans so far':'Before this')+'</div><div>'+s.map((x,i)=>'<div class="tl'+(i===s.length-1?' last':'')+'"><b>'+esc(vcSay(x[1],x[2]))+'</b><div class="t">'+esc((_vcIpIst(x[0])||{}).text||'')+'</div></div>').join('')+'</div>'
     :'<div class="t" style="padding-bottom:8px;">No earlier scans saved.</div>')+'<div class="f">'+f.join('')+'</div><div class="bt">'+b('Copy no.','copy')+b(esc(ci.name),'site')+b('Send','send')+'</div></div>';
 }
 function vcDashRow(inv,w){
   const its=expandItems(inv.itemsArr||[]);
-  return'<div class="list-row dpo" data-id="'+esc(String(inv.id))+'" data-w="'+w+'" onclick="vcDashRowTap(event,this)">'+vcBillPic(its)+'<div class="dpo-m"><div class="list-main">'+(esc(inv.custName)||'No name')+'</div><div class="list-sub" style="font-size:13px;">'+vcBillSub(inv,its)+'</div></div>'
-    +'<div class="list-right"><div class="list-amt">₹'+(parseFloat(inv.grandTotal)||0).toLocaleString('en-IN')+'</div></div>'+vcDashLines(inv,w)+'</div>';
+  return'<div class="list-row dpo" data-id="'+esc(String(inv.id))+'" data-w="'+w+'" onclick="vcDashRowTap(event,this)">'+vcDateTile(inv.invDate)+'<div class="dpo-m"><div class="list-main">'+(esc(inv.custName)||'No name')+'</div><div class="list-sub" style="font-size:13px;">'+vcBillSub(inv,its)+'</div></div>'
+    +'<div class="list-right"><div class="list-amt">'+vcAmt(inv.grandTotal)+'</div></div>'+vcDashLines(inv,w)+'</div>';
 }
 function vcDashRowTap(e,el){if(!e.target.closest('.vsh,.vjr,.vsh-add'))openInvoiceFromDash(el.dataset.id);}
 const _dashRows=id=>[...document.querySelectorAll('.dpo')].filter(x=>x.dataset.id===id);

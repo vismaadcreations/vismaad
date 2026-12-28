@@ -1,4 +1,4 @@
-// Vismaad Creations tracking page (v1.1.1). Everything from the sheet goes in as text, never as HTML.
+// Vismaad Creations tracking page (v1.1.2). Everything from the sheet goes in as text, never as HTML.
 (function(){
 'use strict';
 const API='https://script.google.com/macros/s/AKfycbwpfwN3NXnsxyOnYUyiMvEYCLJJaqzFqzuIWMSJ2XLucP6LEHZ4nLhGuuew2HtDmEIgbQ/exec';
@@ -32,7 +32,7 @@ function stage(p){
   if(words(p.to).some(w=>words(l[2]).includes(w)))return 2;
   return /book|accept|pending|info/i.test(l[1])&&p.scans.length<2?0:1}
 // Plain words for a courier's scan; the same rules as vcSay and vcPlace in the app. Unknown words stay as the courier wrote them.
-const place=v=>{const s=str(v).trim().replace(/^Nodal Delivery Cent(?:re|er)\s+(?=\S)/i,'');return s.replace(/(?:\s+(?:H\.?O|S\.?O|B\.?O|G\.?P\.?O|RMS|NSH|ICH|PH|SPC|BPC|TMO)\.?)+$/i,'')||s};
+const place=v=>{const s=str(v).trim().replace(/^(?:Nodal )?Delivery Cent(?:re|er)\s+(?=\S)/i,'');return s.replace(/(?:\s+(?:H\.?O|S\.?O|B\.?O|G\.?P\.?O|RMS|NSH|ICH|PH|SPC|BPC|TMO)\.?)+$/i,'')||s};
 const SAY=new Map([['dispatched',['Left','On the way']],['despatched',['Left','On the way']],['received',['Reached','Reached a post office']],['arrived',['Reached','Reached a post office']],['booked',['Posted from','Posted']],['bagged',['Packed at','Packed to go']],['delivered',['Delivered in','Delivered']],['out for delivery',['Out for delivery in','Out for delivery']]]);
 const say=(e,p)=>{const t=str(e).trim(),at=place(p),w=SAY.get(t.toLowerCase().replace(/^item\s+/,''));return w?(at?w[0]+' '+at:w[1]):[t,at].filter(Boolean).join(', ')};
 const HEAD=['Posted','On the way','In your city','Delivered'];
