@@ -1,4 +1,4 @@
-// v15.52.0: the Online tab of New Invoice shows only what a bill needs. Every other box is one tap away and is still saved. Made-up data only.
+// v15.53.0: the Online tab of New Invoice shows only what a bill needs. Every other box is one tap away and is still saved. Made-up data only.
 const {makeBackend,openApp,waitIdle}=require('./harness');const assert=require('assert');
 const T0=new Date(Date.now()-36e5).toISOString(),X='"><img src=x onerror=window.hk=1>';
 const VPS=[['very small phone',{width:320,height:640}],['phone',{width:390,height:844}],['tablet',{width:820,height:1100}],['laptop',{width:1366,height:760}]],PH=VPS[1][1];

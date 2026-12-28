@@ -3,16 +3,21 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.52.0
+APP: Vismaad Creations v15.53.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 29-Dec-2026 - v15.52.0: SIMPLER ONLINE BILL FORM. Nothing to set up. Code.gs unchanged. No calculation and no saved data is changed. The owner approved it from pictures and asked for the shipping to stay closed, because Rs 50 for each suit is standard.
+LAST_CHANGE: 29-Dec-2026 - v15.53.0: SIMPLER ONLINE BILL FORM. Nothing to set up. Code.gs unchanged. No calculation and no saved data is changed. The owner approved it from pictures and asked for the shipping to stay closed, because Rs 50 for each suit is standard.
 (OF1) Online shows only phone, name, address, PIN, the suits and the payment (class vc-onl; vc-oh = hidden until its link is tapped, vc-lk = the links). A box that holds a value opens by itself (vcOnlSync). Show all fields shows the rest, Sale Channel included. Walk-in looks as before.
 (OF2) Shipping is one closed line: amount, courier, tracking number. India Post is chosen at the start (a blank was already saved as India Post).
 (OF3) The state comes from the PIN and shows as words. BUGFIX: a PIN changed to one the app does not know kept the old state, so the GST could be wrong. Now the state is cleared and asked for (onPinInput).
 (OF4) Prepaid / Cash on delivery are two buttons in the Payment card. A suit is as short as in Walk-in; cost and dropship open with one link, and by themselves for a suit typed by hand.
 (OF5) The dropship date of a suit is hidden in Online (link: Ordered on another day?). BUGFIX: it was copied once and did not follow a changed bill date. Now it follows until it is changed by hand (vcDsDayFollow, _dsDayHand).
 TESTS: test_online_simple_v853.js
+PREV_CHANGE: 29-Dec-2026 - v15.52.0: CLEARER LIST WHEN CHOOSING A PAYMENT FOR A BILL. Nothing to set up. Code.gs unchanged. No saved data and no calculation is changed. The owner found phone numbers more helpful than reference numbers here and approved the plan.
+(PK1) Link a received payment (vcPayLinkPick, _payPickRow): each payment is a row with the amount, the day and time in words, the payer's name and the phone number. The reference number shows only when the payment has no phone.
+(PK2) Order (payPickOrder): the phone number on the bill first, marked "Same phone number"; else payments that match the bill's total (less cash typed, same Rs 10 rule), marked "Same amount"; the rest newest first. Nothing is linked without a tap.
+(PK3) More than 5 payments: a search box, by name, phone or amount, on the shared rule. On iPhone the list moves up above the keyboard.
+TESTS: test_pay_pick_v853.js.
 PREV_CHANGE: 28-Dec-2026 - v15.51.0: SEARCH BOXES FIND A PASTED PHONE NUMBER. Nothing to set up. Code.gs unchanged. No saved data and no calculation is changed. The owner pasted a number from WhatsApp in the Payments search and nothing came; he asked for a fool-proof fix.
 (FP1) Cause: WhatsApp puts hidden marks around a copied number. The Payments search (v15.39.0) and the Sales and Tracking search each read numbers in their own way and tripped over them; Payments also did not match +91 with a number saved as 10 digits.
 (FP2) One shared rule for every search box: vcPhoneFinds (numbers: with or without +91, 91, 0, 0091 or a foreign code, spaced in any way, a part of it, or inside a pasted line) and vcFindTxt (text). Used by Payments, Sales, Tracking, Coupons, Customers, Inventory, Dropship articles and the bill's name search.
@@ -1028,7 +1033,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--ink);f
 .vc-dlink{display:block;background:none;border:0;color:#007AFF;font-size:13px;font-weight:600;padding:10px 0 2px;cursor:pointer;font-family:inherit;min-height:36px;text-align:left;}
 .vc-showall{display:none;width:100%;background:none;border:0;color:#007AFF;font-size:14px;font-weight:600;padding:8px 0 14px;cursor:pointer;min-height:44px;font-family:inherit;}
 .vc-showall{display:block;}
-/* v15.52.0 simpler Online form: vc-oh = hidden until opened, vc-lk = the links and lines that open them */
+/* v15.53.0 simpler Online form: vc-oh = hidden until opened, vc-lk = the links and lines that open them */
 .vc-lk{display:none;}
 #page-invoice.vc-onl:not(.vc-all) .vc-oh:not(.vc-open){display:none!important;}
 #page-invoice.vc-onl:not(.vc-all) .item-row:not(.vc-more) .vc-rm{display:none!important;}
@@ -1764,6 +1769,14 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
 .ui-sheet-bg.pop .ui-sheet-item{min-height:36px;font-size:14px;text-align:left;padding:0 12px;color:var(--label);}
 .ui-sheet-bg.pop .ui-sheet-item.danger{color:#C4001A;}
 .ui-sheet-bg.pop .ui-sheet-item+.ui-sheet-item{border-top:none;}
+/* choosing a payment for a bill */
+.pk .ui-sheet{display:flex;flex-direction:column;overflow:hidden;background:var(--surface);}.pk .ui-sheet-title{font-size:15px;font-weight:600;color:var(--label);}
+.pk-find{margin:0;padding:10px 16px;border-bottom:.5px solid var(--sep);}.pk-find input{-webkit-appearance:none;appearance:none;}
+.pk-list{overflow:hidden auto;overscroll-behavior:contain;min-height:0;}.pk-none{padding:22px 16px;text-align:center;font-size:14px;color:var(--label2);}
+.pk-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;width:100%;padding:12px 16px;background:none;border:0;border-top:.5px solid var(--sep);font-family:var(--font);color:var(--label);text-align:left;cursor:pointer;}
+.pk-row:first-child{border-top:0;}.pk-row:active{background:rgba(0,0,0,.06);}.pk-row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}@media(hover:hover){.pk-row:hover{background:rgba(0,0,0,.04);}}
+.pk-w{grid-column:1/-1;font-size:15px;overflow-wrap:anywhere;}.pk-why{grid-column:1/-1;justify-self:start;margin-top:3px;font-size:12px;font-weight:600;color:#1A6E37;background:#E9F7ED;border-radius:6px;padding:2px 8px;}
+.ui-sheet-bg.pk.pop .ui-sheet{width:380px;max-width:380px;max-height:min(520px,calc(100vh - 24px));}.ui-sheet-bg.pk.pop .ui-sheet-title{font-size:14px;padding:12px 16px;}
 @keyframes uiFade{from{opacity:0}to{opacity:1}}
 @keyframes uiUp{from{transform:translateY(70%);opacity:.4}to{transform:none;opacity:1}}
 
@@ -2140,7 +2153,7 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
     </div>
 
   <!-- Invoice details -->
-  <div class="vc-lk" id="vc-bill-line"><span id="vc-bill-txt"></span><button type="button" class="vc-lkb" onclick="vcOnlOpen('bill')">Change</button></div><!-- v15.52.0 -->
+  <div class="vc-lk" id="vc-bill-line"><span id="vc-bill-txt"></span><button type="button" class="vc-lkb" onclick="vcOnlOpen('bill')">Change</button></div><!-- v15.53.0 -->
   <div class="card vc-ow vc-oh" id="vc-bill-card">
     <div class="card-title" id="inv-form-title">🧾 Bill Details</div>
     <div class="row2">
@@ -4326,6 +4339,15 @@ function payFind(q,f){
     return text.split(/\s+/).some(w=>w.includes('/')&&w.split('/').pop().includes(d));
   }
   return t.split(/\s+/).every(w=>text.includes(w));
+}
+// Choosing a payment for the bill on screen: the customer's phone number first, else the bill's amount, else the newest.
+// due = what the bill still needs. Gives [{r,why}], why = 'phone', 'amount' or ''.
+function payPickOrder(rows,phones,due){
+  const keys=(phones||[]).map(addrKey).filter(Boolean);
+  const l=_payNewest(rows||[],_payRowAt).map(r=>({r,ph:!!r.claim&&keys.includes(addrKey(r.claim.phone)),am:due>0&&/^(exact|adjust)$/.test(payBillAdj(due,r.paid,0).kind)}));
+  const why=l.some(x=>x.ph)?'phone':'amount',top=l.filter(x=>why==='phone'?x.ph:x.am);
+  if(why==='phone')top.sort((a,b)=>b.am-a.am);
+  return top.map(x=>({r:x.r,why})).concat(l.filter(x=>!top.includes(x)).map(x=>({r:x.r,why:''})));
 }
 function payUnchecked(view){return (view&&view.toBill||[]).filter(r=>r.check==='none');}
 function payKeyArg(key){
@@ -7105,7 +7127,7 @@ function setInvNumber(){
   }
   vcOnlSync();
 }
-// v15.52.0: the dropship date of each suit on the form is the bill date, until it is changed by hand
+// v15.53.0: the dropship date of each suit on the form is the bill date, until it is changed by hand
 function vcDsDayFollow(){
   const d=document.getElementById('inv-date')?.value||today();
   (Array.isArray(items)?items:[]).forEach(it=>{if(!it.dsSupId||it._dsDayHand||it.dsDate===d)return;it.dsDate=d;const e=document.getElementById('idsd-'+it.id);if(e)e.value=d;});
@@ -7158,7 +7180,7 @@ function removeItem(id){
 let _vcWalk=true,_vcShowAll=false;
 function _vcIsHand(it){return !_prodByNo(it&&it.prodNo)&&((parseFloat(it&&it.unitPrice)||0)>0||!!(it&&it.dsArt));}
 function _vcDiscTyped(it){return it.discVal!==''&&it.discVal!=null&&(parseFloat(it.discVal)||0)>0&&(it.afterPrice===''||it.afterPrice==null);}
-// v15.52.0: cost and dropship boxes of a suit, Online. Open when asked for, when typed by hand, or when the supplier is still to be chosen.
+// v15.53.0: cost and dropship boxes of a suit, Online. Open when asked for, when typed by hand, or when the supplier is still to be chosen.
 function _vcRowMore(it){return !!(it._more||(_vcIsHand(it)&&!it.dsArt)||(it.dsSupId&&(it.dsSupId==='__pending__'||!it.dsArt)));}
 function _vcShowName(it){return _vcIsHand(it)||!!(it._more&&!_prodByNo(it.prodNo));} // the link opens the name and HSN too when no product is chosen
 function vcMoreOpen(id){
@@ -7178,7 +7200,7 @@ function vcRowFlags(){
   const w=document.getElementById('vc-cpn-walk'),f=document.getElementById('vc-cpn-form');
   if(w)w.style.display=(_vcWalk&&f&&w.contains(f)&&f.innerHTML.trim())?'block':'none';
 }
-// ── v15.52.0 SIMPLER ONLINE FORM ── a box marked vc-oh waits behind a link. It opens when tapped, or by itself when it holds a value.
+// ── v15.53.0 SIMPLER ONLINE FORM ── a box marked vc-oh waits behind a link. It opens when tapped, or by itself when it holds a value.
 const _VC_ONL={bill:['vc-bill-card','inv-date'],wa:['vc-f-wa','c-whatsapp'],gst:['vc-f-gst','c-gstin'],state:['vc-f-state','c-state'],disc:['vc-f-disc','discount'],cpn:['vc-cpn-home','form-cpn-code'],ship:['vc-ship-more','']};
 let _vcStHand=false,_vcPinSt=''; // state picked by hand; state that came from the PIN
 function _vcOnlEl(k){return document.getElementById(_VC_ONL[k][0]);}
@@ -7236,7 +7258,7 @@ function vcFormMode(mode,opts){
     if(pm)pm.value='Prepaid';
     const d=document.getElementById('inv-date');if(d){d.value=today();onInvDateChange();}
   }else{
-    if(dm&&(!dm.value||dm.value==='walkin'))dm.value='indiapost'; // v15.52.0: the usual courier
+    if(dm&&(!dm.value||dm.value==='walkin'))dm.value='indiapost'; // v15.53.0: the usual courier
     const sc=document.getElementById('sale-channel');
     if(sc&&sc.value==='Offline'){sc.value='';selChannel='';document.querySelectorAll('#sale-channel-chips .chip').forEach(c=>c.classList.remove('active'));}
     if(cs&&cs.value==='Punjab'&&!(document.getElementById('c-address')?.value||'').trim())cs.value='';
@@ -7381,7 +7403,7 @@ function updateItemDS(id,field,val,optText){
     it.dsSupName=sup?sup.name:(optText&&optText!=='— Select Supplier —'?optText:'');
   }else{
     it[field]=val;
-    if(field==='dsDate'){it._dsDayHand=!!val;vcDsDayFollow();} // v15.52.0: emptied = the bill date again
+    if(field==='dsDate'){it._dsDayHand=!!val;vcDsDayFollow();} // v15.53.0: emptied = the bill date again
   }
 }
 
@@ -7901,7 +7923,7 @@ function recalc(){
     <strong>${isGSTEnabled()?'Grand Total':'Total Amount'}</strong><strong style="color:var(--brown);">${f(grandIncl)}</strong></div>`;
   const sb=document.getElementById('summary-box');if(sb)sb.innerHTML=h;
   try{vcCpnFormRender();}catch(e){console.warn('coupon box',e);} // v14.67.0
-  try{vcOnlSync();}catch(e){console.warn('online form',e);} // v15.52.0
+  try{vcOnlSync();}catch(e){console.warn('online form',e);} // v15.53.0
   try{vcRowFlags();}catch(e){} // v14.69.0
 }
 function setChannel(el,val){
@@ -10557,7 +10579,7 @@ function onPinInput(val,typed){
   const state=/^\d{6}$/.test(pin)?getStateFromPin(pin):null;
   const match=state&&Array.from(stEl.options).find(o=>o.value===state||o.text===state||o.text.startsWith(state));
   if(match){stEl.value=match.value||match.text;_vcPinSt=stEl.value;_vcStHand=false;updateTaxType();return;}
-  // v15.52.0 BUGFIX: the state of the PIN typed before must not stay for a PIN the app does not know (CGST/SGST or IGST depends on it)
+  // v15.53.0 BUGFIX: the state of the PIN typed before must not stay for a PIN the app does not know (CGST/SGST or IGST depends on it)
   if(typed&&!_vcWalk&&!_vcStHand&&stEl.value&&(pin.length===6||stEl.value===_vcPinSt)){stEl.value='';_vcPinSt='';}
   updateTaxType();
 }
@@ -22408,6 +22430,12 @@ function uiCloseSheet(){
   document.removeEventListener('keydown',_uiSheetKey);
 }
 function _uiSheetKey(e){if(e.key==='Escape')uiCloseSheet();}
+function _uiSheetPlace(box,anchor){
+  const r=anchor.getBoundingClientRect(),w=box.offsetWidth,h=box.offsetHeight;
+  let top=r.bottom+6;if(top+h>window.innerHeight-12)top=Math.max(12,r.top-h-6);
+  let left=r.right-w;if(left<12)left=12;if(left+w>window.innerWidth-12)left=window.innerWidth-12-w;
+  box.style.top=top+'px';box.style.left=left+'px';
+}
 function uiSheet(title,items,anchor){
   uiCloseSheet();
   const wide=window.matchMedia('(min-width:768px)').matches&&anchor;
@@ -22432,10 +22460,7 @@ function uiSheet(title,items,anchor){
   }
   document.body.appendChild(bg);
   if(wide){
-    const r=anchor.getBoundingClientRect(),w=box.offsetWidth,h=box.offsetHeight;
-    let top=r.bottom+6;if(top+h>window.innerHeight-12)top=Math.max(12,r.top-h-6);
-    let left=r.right-w;if(left<12)left=12;if(left+w>window.innerWidth-12)left=window.innerWidth-12-w;
-    box.style.top=top+'px';box.style.left=left+'px';
+    _uiSheetPlace(box,anchor);
   }
   document.addEventListener('keydown',_uiSheetKey);
   const first=box.querySelector('.ui-sheet-item');if(first&&wide)first.focus();
@@ -22443,7 +22468,7 @@ function uiSheet(title,items,anchor){
 // v14.60.1 BUG FIX: on iPhone a tap near the bottom brings Safari's toolbar back, which is a resize; closing the menu
 // then swallowed the tap (Original for Recipient / All three did nothing). Only the small pop-up menu on wide screens
 // closes on resize now, because it is placed beside its button.
-window.addEventListener('resize',()=>{const bg=_ui$('ui-sheet-bg');if(bg&&bg.classList.contains('pop'))uiCloseSheet();});
+window.addEventListener('resize',()=>{const bg=_ui$('ui-sheet-bg');if(bg&&bg.classList.contains('pop')&&!bg.querySelector('input:focus'))uiCloseSheet();}); // a search box in it: a tablet's keyboard is a resize too
 
 // Invoice card "..." menu. The labels follow the same state the old buttons showed.
 // ── Dashboard eye icon ──
@@ -23244,7 +23269,7 @@ function vcSlipLoad(id){
   items=arr.map(i=>{itemId++;return{...i,id:itemId,
     _hsnHand:!_prodByNo(i.prodNo)&&i.hsn!==DEFAULT_HSN&&i.hsn!==vcLineHsn(i.desc)?String(i.hsn):'',
     ...(i.dsSupId&&i.dsDate&&s.date&&toISODate(i.dsDate)!==toISODate(s.date)?{_dsDayHand:true}:{})};}); // v15.38.0: an HSN typed by hand stays
-  vcDsDayFollow(); // v15.52.0: a dropship date set by hand on the slip stays, others are the bill date
+  vcDsDayFollow(); // v15.53.0: a dropship date set by hand on the slip stays, others are the bill date
   renderItems();
   const set=(k,v)=>{const e=document.getElementById(k);if(e)e.value=v;};
   set('shipping',s.shipping||0);set('discount',s.discount||0);set('c-name',s.custName||'');set('dispatch-method','walkin');
@@ -24822,7 +24847,37 @@ function vcPayStartBill(key){
 function vcPayLinkPick(btn){
   const v=vcPayViewNow();
   if(!v.toBill.length){toast('No received payment waiting for a bill');return;}
-  uiSheet('Which payment is this bill for?',v.toBill.map(r=>({label:_payInr(r.paid)+' · '+_payTimeTxt((r.pays[0]&&r.pays[0].txnAt)||(r.claim&&r.claim.paidAt))+(r.utrs.length?' · Ref '+r.utrs.join(', '):''),fn:()=>vcPayLinkHere(r.key)})),btn);
+  let due=0;try{due=calcTotals(items,parseFloat(document.getElementById('shipping')?.value)||0,formDiscParts().total).grandIncl-payCashAmt(_vcPayCash);}catch(e){}
+  const list=payPickOrder(v.toBill,_vcAddrFormNums(),due),find=list.length>5;
+  uiSheet('Which payment is this bill for?',[],btn);
+  const bg=document.getElementById('ui-sheet-bg'),box=bg.querySelector('.ui-sheet'),out=document.createElement('div');
+  bg.classList.add('pk');box.setAttribute('role','dialog');box.setAttribute('aria-label','Which payment is this bill for?');
+  if(find)box.insertAdjacentHTML('beforeend','<div class="fg pk-find"><input id="pk-q" type="search" enterkeyhint="search" autocomplete="off" maxlength="60" aria-label="Search payments" placeholder="Search name, phone or amount"/></div>');
+  out.className='pk-list';box.appendChild(out);
+  const draw=q=>{
+    const l=list.filter(({r})=>payFind(q,{amts:[r.paid].concat(r.pays.map(p=>p.amount)),text:r.pays.map(p=>p.payer).filter(Boolean).join(' '),nums:r.utrs,phones:r.claim?[payWaPhone(r.claim.phone)]:[]}));
+    out.innerHTML=l.map(_payPickRow).join('')||'<div class="pk-none">Nothing found</div>';
+    out.scrollTop=0;
+  };
+  draw('');
+  out.addEventListener('click',e=>{const b=e.target.closest('.pk-row');if(!b)return;uiCloseSheet();vcPayLinkHere(b.dataset.key);});
+  if(find)document.getElementById('pk-q').addEventListener('input',e=>draw(e.target.value));
+  if(bg.classList.contains('pop')){_uiSheetPlace(box,btn);box.style.left=Math.min(btn.getBoundingClientRect().left,window.innerWidth-12-box.offsetWidth)+'px';(document.getElementById('pk-q')||out.querySelector('.pk-row')).focus();return;}
+  // iPhone: the keyboard covers the bottom of the screen, so the list moves up above it
+  const vv=window.visualViewport;if(!vv)return;
+  const fit=()=>{
+    if(!bg.isConnected){vv.removeEventListener('resize',fit);vv.removeEventListener('scroll',fit);return;}
+    const kb=window.innerHeight-vv.height>80&&vv.scale<1.05;
+    bg.style.top=kb?vv.offsetTop+'px':'';bg.style.bottom=kb?'auto':'';bg.style.height=kb?vv.height+'px':'';
+  };
+  vv.addEventListener('resize',fit);vv.addEventListener('scroll',fit);
+}
+function _payPickRow(x){
+  const r=x.r,c=r.claim,ph=c&&payWaPhone(c.phone)?vcFormatPhone(c.phone,false).replace(/^\+91 /,''):'';
+  const who=_payName((r.pays.find(p=>p.payer)||{}).payer)||(r.pays.length&&r.pays.every(p=>p.mode==='cash')?'Cash':'');
+  const id=[who,ph||(r.utrs.length?'Ref '+r.utrs.join(', '):'')].filter(Boolean).map(esc).join(' · ')||'No name or phone';
+  return'<button type="button" class="pk-row" data-key="'+esc(r.key)+'"><span class="pp-a">'+esc(_payShort(_payInr(r.paid)))+'</span><span class="pp-t">'+esc(_payWhen(_payRowAt(r)))+'</span><span class="pk-w">'+id+'</span>'
+    +(x.why?'<span class="pk-why">'+(x.why==='phone'?'Same phone number':'Same amount')+'</span>':'')+'</button>';
 }
 // v14.72.0: "Link a received payment" on the bill form links to the bill on screen. No new customer tab, and a Walk-in
 // bill stays Walk-in (was: went through vcPayStartBill, which the v14.70.0 tabs open in a new tab when the form is busy).
@@ -24846,7 +24901,7 @@ function vcPayLinkCard(){
   }
   const _lc=_vcPayLink?payCashAmt(_vcPayLink.cash):0; // v14.83.0: cash taken with the QR
   const _cashBox='<div class="fg" style="margin:14px 0 0;"><label for="vc-pay-cash">💵 Cash received ₹ (if paid part or all in cash)</label><input id="vc-pay-cash" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0" style="max-width:220px;width:100%;" value="'+(payCashAmt(_vcPayCash)||'')+'" oninput="vcPayCashInput(this)"/></div>';
-  const _seg='<div class="vc-mode-sw vc-pmseg" id="vc-pm-seg" role="group" aria-label="Payment"><button type="button" class="vc-mode-b" id="vc-pm-pre" onclick="vcPayModeSet(\'Prepaid\')">Prepaid</button><button type="button" class="vc-mode-b" id="vc-pm-cod" onclick="vcPayModeSet(\'COD\')">Cash on delivery</button></div>'; // v15.52.0: Online
+  const _seg='<div class="vc-mode-sw vc-pmseg" id="vc-pm-seg" role="group" aria-label="Payment"><button type="button" class="vc-mode-b" id="vc-pm-pre" onclick="vcPayModeSet(\'Prepaid\')">Prepaid</button><button type="button" class="vc-mode-b" id="vc-pm-cod" onclick="vcPayModeSet(\'COD\')">Cash on delivery</button></div>'; // v15.53.0: Online
   if(_vcPayLink)c.innerHTML='<div class="card-title">💳 Paid by UPI'+(_lc?' + Cash':'')+'</div>'+_seg+'<div style="font-size:15px;font-weight:600;">'+esc(_payInr(_vcPayLink.paid))+'</div>'
     +(_lc?'<div class="list-sub">UPI '+esc(_payInr(Math.max(0,_vcPayLink.paid-_lc)))+' + Cash '+esc(_payInr(_lc))+' (taken with the QR)</div>':'')
     +'<div class="list-sub" style="margin-bottom:10px;">'+(_vcPayLink.utrs.length?'Ref '+esc(_vcPayLink.utrs.join(', ')):'No UPI reference')+'</div><button class="btn btn-o btn-sm" onclick="vcPayUnlinkBill()">Remove link</button>'+_cashBox;
@@ -25606,7 +25661,7 @@ function vcTabApply(s){
     const ch=String(f['sale-channel']||'');selChannel=ch;
     document.querySelectorAll('#sale-channel-chips .chip').forEach(c=>c.classList.toggle('active',!!ch&&c.textContent.trim()===ch));
     _shipManual=!!s.shipManual;
-    {const dm=document.getElementById('dispatch-method');if(s.walk===false&&dm&&!dm.value)dm.value='indiapost';} // v15.52.0
+    {const dm=document.getElementById('dispatch-method');if(s.walk===false&&dm&&!dm.value)dm.value='indiapost';} // v15.53.0
     updateDispatchFields();
     const sh=document.getElementById('shipping');if(sh)sh.value=f.shipping!=null?String(f.shipping):'0';
     if(s.walk===false){try{onInvDateChange();}catch(e){}}
