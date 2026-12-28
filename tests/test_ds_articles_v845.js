@@ -132,7 +132,7 @@ for(const [n,o] of [['Punjab customer',{}],['other state, discount',{state:'Delh
   const res=[];
   for(const hand of [false,true]){const {p}=await start();try{
     await bill(p);let i;
-    if(hand){i=await id(p);await p.fill('#idesc-'+i,'Cotton Phulkari');await p.fill('#iprice-'+i,'1950');await p.fill('#icost-'+i,'1450');await p.evaluate(i=>{toggleDSItem(i);updateItemDS(i,'dsSupId','S1');},i);}
+    if(hand){i=await id(p);await p.click('#irow-'+i+' .vc-morelk'); /* v15.53.0: name, cost and dropship wait behind one link */await p.fill('#idesc-'+i,'Cotton Phulkari');await p.fill('#iprice-'+i,'1950');await p.fill('#icost-'+i,'1450');await p.evaluate(i=>{toggleDSItem(i);updateItemDS(i,'dsSupId','S1');},i);}
     else i=await pick(p,'phulk','a1'); // the price comes from the list
     await p.evaluate(()=>addItem());const j=await id(p,1);await p.fill('#iprod-'+j,'7'); // one own suit on the same bill
     const inv=await save(p,o);assert.equal(!!inv.itemsArr[0].dsArt,!hand);

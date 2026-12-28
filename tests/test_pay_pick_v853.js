@@ -84,7 +84,7 @@ P('Billed on the other phone while the list was open: says so, links nothing',as
   await open(p);await p.evaluate(()=>{payClaims.find(c=>c.id==='C7').invId='X';});await p.locator('.pk-row',{hasText:'2,100'}).click();
   assert.equal(await p.evaluate(()=>_vcPayLink),null);assert.match(await p.innerText('body'),/no longer waiting for a bill/);
 });
-P('No payments waiting: a message, no empty list',async p=>{await p.locator('#vc-paylink-card button').first().click();assert.equal(await p.locator('#ui-sheet-bg').count(),0);assert.match(await p.innerText('body'),/No received payment waiting/);},()=>({claims:[],alerts:[],recs:[]}));
+P('No payments waiting: a message, no empty list',async p=>{await p.click('#vc-paylink-card >> text=Link a received payment');assert.equal(await p.locator('#ui-sheet-bg').count(),0);assert.match(await p.innerText('body'),/No received payment waiting/);},()=>({claims:[],alerts:[],recs:[]}));
 P('Walk-in bill: same list, stays Walk-in',async p=>{await p.evaluate(()=>vcFormMode('walkin'));await open(p);await p.locator('.pk-row').first().click();assert.equal(await p.evaluate(()=>!!_vcWalk&&_vcPayLink.claimId),'C7');});
 // ── search ──
 P('Search box only when there are more than 5',async p=>{await open(p);assert.equal(await p.locator('#pk-q').count(),0);assert.equal((await rows(p)).length,5);},()=>data(5));
