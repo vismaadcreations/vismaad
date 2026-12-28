@@ -3,10 +3,13 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.53.0
+APP: Vismaad Creations v15.54.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 29-Dec-2026 - v15.53.0: SIMPLER ONLINE BILL FORM. Nothing to set up. Code.gs unchanged. No calculation and no saved data is changed. The owner approved it from pictures and asked for the shipping to stay closed, because Rs 50 for each suit is standard.
+LAST_CHANGE: 29-Dec-2026 - v15.54.0: AGE OF STOCK RIGHT IN THE MORNING TOO. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner confirmed the diagnosis.
+(AG1) BUG FIX: getAgeDays counted from 12 noon of the day a suit was added, so until noon every age on Home and Inventory was a day short. It now counts calendar days.
+TESTS: test_stock_age_v854.js.
+PREV_CHANGE: 29-Dec-2026 - v15.53.0: SIMPLER ONLINE BILL FORM. Nothing to set up. Code.gs unchanged. No calculation and no saved data is changed. The owner approved it from pictures and asked for the shipping to stay closed, because Rs 50 for each suit is standard.
 (OF1) Online shows only phone, name, address, PIN, the suits and the payment (class vc-onl; vc-oh = hidden until its link is tapped, vc-lk = the links). A box that holds a value opens by itself (vcOnlSync). Show all fields shows the rest, Sale Channel included. Walk-in looks as before.
 (OF2) Shipping is one closed line: amount, courier, tracking number. India Post is chosen at the start (a blank was already saved as India Post).
 (OF3) The state comes from the PIN and shows as words. BUGFIX: a PIN changed to one the app does not know kept the old state, so the GST could be wrong. Now the state is cleared and asked for (onPinInput).
@@ -11448,7 +11451,8 @@ function renderDashboard(){
 // ═══════════════════════════════════════════
 // INVENTORY
 // ═══════════════════════════════════════════
-function getAgeDays(d){try{return Math.floor((Date.now()-new Date(d+'T12:00:00').getTime())/864e5);}catch{return 0;}}
+// v15.54.0: whole calendar days (Indian day), the same at any hour. Was counted from 12 noon, so a day short every morning.
+function getAgeDays(d){return Math.max(0,Math.round((Date.parse(_payIstDay(Date.now())+'T00:00:00Z')-Date.parse(d+'T00:00:00Z'))/864e5));}
 function ageColor(days){
   if(days<30)return{bg:'#27ae60',fg:'#fff',lbl:'<1 mo'};
   if(days<60)return{bg:'#f39c12',fg:'#fff',lbl:'1–2 mo'};
