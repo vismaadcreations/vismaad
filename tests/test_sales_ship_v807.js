@@ -37,7 +37,7 @@ for(const [l,vp] of [['phone',PH],['small phone',SM],['laptop',LP]]){
 with_('Laptop: shipping sits between bill and amount, one bill per row, actions below',LP,async p=>{const a=await card(p,2).locator('.sc-id').boundingBox(),s=await line(p,2).boundingBox(),m=await card(p,2).locator('.sc-amt').boundingBox(),c1=await card(p,1).boundingBox(),c2=await card(p,2).boundingBox();
  assert.ok(s.x>=a.x+a.width-1&&s.x+s.width<=m.x+1);assert.ok(Math.abs(s.y-a.y)<12);assert.equal(c1.x,c2.x);assert.ok(c2.height<175,'height '+c2.height)});
 with_('Delivered, out for delivery, missing old details, by hand, marked by hand, cancelled',PH,async p=>{
- let t=await line(p,6).innerText();assert.match(t,/took 3 days/);assert.match(t,/Delivered/);assert.match(t,/Delivered in Jaipur/);assert.equal(await line(p,6).locator('i.on').count(),4);
+ let t=await line(p,6).innerText();assert.match(t,/^Delivered .+ · Jaipur/);assert.equal(await line(p,6).locator('i.on').count(),0,'no bar once it is there');
  t=await line(p,4).innerText();assert.match(t,/Out for delivery/i);assert.equal(await line(p,4).locator('i.on').count(),3);
  t=await line(p,9).innerText();assert.match(t,/Posted on/);assert.doesNotMatch(t,/undefined|null|NaN|Invalid/);
  assert.equal(await card(p,7).locator('.vsh').count(),0);assert.equal(await card(p,13).locator('.vsh').count(),0);
