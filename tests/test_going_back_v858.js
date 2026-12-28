@@ -1,4 +1,4 @@
-// v15.57.0: a bill opens on its own page, New Invoice holds only the new bill, every page remembers its place, Back / swipe / Android back
+// v15.58.0: a bill opens on its own page, New Invoice holds only the new bill, every page remembers its place, Back / swipe / Android back
 // go to where you came from, and messages never cover an open window. Made-up data only.
 const {makeBackend,openApp,waitIdle}=require('./harness');const assert=require('assert');
 const NOW=Date.now(),D=n=>new Date(NOW-n*864e5+330*6e4).toISOString().slice(0,10),J=x=>JSON.parse(JSON.stringify(x)),X='"><img src=x onerror=window.hk=1>';
