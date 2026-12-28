@@ -17,7 +17,7 @@ async function start(o){
   return{be,p:page};
 }
 const run=(n,f,o)=>T(n,async()=>{const x=await start(o);try{await f(x.p,x.be);assert.deepEqual(x.p.errors,[]);}finally{await x.p.close2();}});
-const list=p=>p.evaluate(()=>showSubPage('dsart'));
+const list=async p=>{await p.evaluate(()=>showSubPage('dsart'));await p.click('#inv-add-btn');}; // v15.46.0: a tab of Inventory; the form opens with its Add button
 const bill=(p,m)=>p.evaluate(m=>{closeSubPage();showPage('invoice',document.getElementById('bnav-invoice'));vcFormMode(m||'online');},m);
 const add=async(p,name,cost,sup,price)=>{await p.fill('#da-name',name);await p.fill('#da-cost',String(cost));await p.fill('#da-price',price==null?'':String(price));if(sup!==undefined)await p.selectOption('#da-sup',sup);await p.click('#da-save');};
 const live=p=>p.evaluate(()=>daList().map(x=>[x.n,x.name,x.cost,x.supId]));
@@ -57,7 +57,7 @@ run('list: name, cost and supplier are needed, and the same article is not added
   await add(p,'Cotton Phulkari',100,'S2');assert.equal(await n(),4); // another supplier's suit
 });
 run('list: the only supplier is chosen already',async p=>{await list(p);await add(p,'Net suit',900);assert.deepEqual((await live(p))[0].slice(1),['Net suit',900,'S1']);},{arts:[],sup:[S1]});
-run('list: no supplier saved yet: says where to add one, saves nothing',async p=>{await list(p);assert.match(await text(p,'#sub-page-content'),/Suppliers/);await add(p,'Net suit',900);assert.equal((await live(p)).length,0);},{arts:[],sup:[]});
+run('list: no supplier saved yet: says where to add one, saves nothing',async p=>{await list(p);assert.match(await text(p,'#da-page'),/Suppliers/);await add(p,'Net suit',900);assert.equal((await live(p)).length,0);},{arts:[],sup:[]});
 run('list: search by name, supplier and code',async p=>{
   await list(p);const f=async q=>{await p.fill('#da-find',q);return p.$$eval('#da-list [data-da]',e=>e.map(x=>x.dataset.da).sort());};
   assert.deepEqual(await f('cotton'),['a1','a3']);assert.deepEqual(await f('bela'),['a2']);assert.deepEqual(await f('DS-3'),['a3']);assert.deepEqual(await f('zzz'),[]);
@@ -67,8 +67,8 @@ run('list: another device sees it; a removed one stays removed; two devices with
   assert.equal(typeof (await live(p))[0][2],'number');
   const c=(await live(p)).map(x=>x[0]);assert.equal(new Set(c).size,2);assert.ok(c.includes(1));
 },{noLocal:true,arts:[ARTS[0],{...ARTS[2],n:1,createdAt:new Date(NOW).toISOString()},{...ARTS[1],gone:true}]});
-run('list: reachable from More and from Inventory',async p=>{
-  assert.equal(await p.locator('#page-more button[onclick="showSubPage(\'dsart\')"]').count(),1);assert.equal(await p.locator('#page-inventory button[onclick="showSubPage(\'dsart\')"]').count(),1);
+run('list: reachable from its tab on Inventory',async p=>{
+  await p.click('#bnav-inventory');await p.click('#inv-tab-ds');assert.ok(await p.locator('#da-list').isVisible());
 });
 
 // ── on the bill ──
@@ -164,7 +164,7 @@ run('never in Inventory, stock count, price list or the customer catalogue',asyn
   await list(p);await add(p,'Secret Suit',777,'S1');await p.waitForTimeout(1500);
   assert.deepEqual(await p.evaluate(()=>inventory.map(x=>x.prodNo)),[7]);
   assert.ok(!be.log.some(l=>/Catalogue|Inventory/.test(l.sheet||'')&&/write/.test(l.action||'')&&/Secret/.test(decodeURIComponent(l.url||''))));
-  assert.doesNotMatch(await p.evaluate(()=>{renderInventory();return document.getElementById('page-inventory').innerText;}),/Secret Suit|Cotton Phulkari/);
+  assert.doesNotMatch(await p.evaluate(()=>{vcInvTab('');renderInventory();return document.getElementById('page-inventory').innerText;}),/Secret Suit|Cotton Phulkari/);
   assert.doesNotMatch(require('fs').readFileSync(__dirname+'/../catalogue.html','utf8'),/DropArticles/);
 });
 
