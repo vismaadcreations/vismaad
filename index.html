@@ -3,10 +3,17 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.47.0
+APP: Vismaad Creations v15.48.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 28-Dec-2026 - v15.47.0: DROPSHIP REPORT, PURCHASES AND OUTREACH IN THE SAME STYLE. Nothing to set up. Code.gs unchanged. No calculation is changed. The owner approved it from a picture; nothing is removed.
+LAST_CHANGE: 28-Dec-2026 - v15.48.0: DROPSHIP ARTICLES EASY TO REACH IN THE BILL'S NAME SEARCH. Nothing to set up. Code.gs unchanged. No saved data and no calculation is changed. The owner found them hard to reach below all the stock and approved the five points.
+(NS1) Two buttons on top of the search list, My stock and Dropship, each with its number of matches (_nsInput, vcNsTab). They stay in view. A tapped button stays while typing goes on; a new search starts afresh.
+(NS2) Nothing in stock matches: the list opens on Dropship by itself. Out-of-stock suits stay at the bottom of My stock.
+(NS3) The word "ds" shows dropship articles only; "ds cotton" searches in them.
+(NS4) In Dropship the articles billed last come first (_daByBilled), then the newest added.
+With no dropship article saved, the list looks as before.
+TESTS: test_bill_search_v849.js; test_ds_articles_v845.js follows the two buttons.
+PREV_CHANGE: 28-Dec-2026 - v15.47.0: DROPSHIP REPORT, PURCHASES AND OUTREACH IN THE SAME STYLE. Nothing to set up. Code.gs unchanged. No calculation is changed. The owner approved it from a picture; nothing is removed.
 (SS1) One row for the three pages (vcRow, vcHead, vcFold): date tile, name and amount, details and one status word.
 (SS2) Dropship Report: what is owed and the profit on top; "Needs you" (cost or shipping missing, refund due); then what to pay under each supplier with one Mark as paid (_dsPayStart), which ticks that supplier only and asks before saving. "…" marks one suit (_dsMenu). Paid suits, Shipping dues, All suits with sale and profit, Cancelled or returned, and Dates, supplier and Excel open with a tap and stay open (_dsOpen).
 (SS3) Purchases: this month on top, then month by month (vcPurList). Delete is under "…".
@@ -1809,6 +1816,10 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
 <style>/* v14.66.1 name search list */
 .ns-list{margin-top:6px;border:1.5px solid var(--gold);border-radius:10px;background:#fff;max-height:45vh;overflow-y:auto;-webkit-overflow-scrolling:touch;box-shadow:0 4px 14px rgba(0,0,0,.08);}
 .ns-head{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;font-size:12px;color:#636366;border-bottom:1px solid #eee;position:sticky;top:0;background:#fff;}
+.ns-tabs{display:flex;flex:1;min-width:0;gap:2px;background:#e1e6ef;border-radius:12px;padding:3px;}
+.ns-tabs button{flex:1;min-width:0;border:0;background:none;border-radius:10px;min-height:40px;padding:0 4px;font:600 14px var(--font);color:#4b5468;cursor:pointer;white-space:nowrap;}
+.ns-tabs button[aria-selected=true]{background:#fff;color:var(--accent-text);box-shadow:0 1px 3px rgba(20,40,80,.18);}
+.ns-tabs button:disabled{opacity:.5;cursor:default;}.ns-tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
 .ns-x{border:none;background:transparent;font-size:16px;padding:4px 8px;cursor:pointer;color:#636366;}
 .ns-item{display:block;width:100%;text-align:left;border:none;border-bottom:1px solid #f1f1f1;background:#fff;padding:11px 12px;font-size:14px;line-height:1.35;cursor:pointer;color:#1c1c1e;font-family:inherit;}
 .ns-item:hover,.ns-item:focus{background:var(--cream);outline:none;}
@@ -7409,24 +7420,36 @@ function _nsMatches(rowId,q){
   return out;
 }
 const _NS_MAX=150;
+let _nsTab=''; // v15.48.0: the button tapped in the open list, 'stock' or 'ds'. '' = the list chooses
+function vcNsTab(rowId,tab){
+  _nsTab=tab==='ds'?'ds':'stock';_nsInput(rowId,document.getElementById('iname-'+rowId)?.value);
+  const box=document.getElementById('nsl-'+rowId);if(box)box.scrollTop=0;
+}
 function _nsInput(rowId,val){
   rowId=parseInt(rowId);
   const box=document.getElementById('nsl-'+rowId);if(!box)return;
   if(!String(val||'').trim()){box.style.display='none';box.innerHTML='';return;}
-  const r=_nsMatches(rowId,val);
+  const wasHidden=box.style.display==='none';if(wasHidden)_nsTab='';
+  // v15.48.0: My stock and Dropship are two buttons on top, each with its number of matches. The word "ds" means dropship articles only.
+  const has=daList().length>0,dsOnly=has&&/(^|\s)ds(\s|$)/i.test(val);
+  const r=dsOnly?{inStock:[],oos:[]}:_nsMatches(rowId,val),da=has?_daByBilled(daMatches(val)):[],nStock=r.inStock.length+r.oos.length;
+  let tab=_nsTab||(r.inStock.length?'stock':'ds');
+  if(tab==='ds'&&!da.length&&!dsOnly)tab='stock';else if(tab==='stock'&&!nStock&&(da.length||dsOnly))tab='ds';
   const line=(p,oos)=>{
     const n=parseInt(p.prodNo),left=_formAvail(p,rowId),pr=parseFloat(p.sellPrice)||0;
     return '<button type="button" class="ns-item'+(oos?' ns-oos':'')+'" onmousedown="event.preventDefault()" onclick="_nsPick('+rowId+','+n+')">'
       +'<strong>#'+n+'</strong> · '+esc(p.name||'')+' · '+left+' left'+(pr?' · ₹'+pr.toLocaleString('en-IN'):'')+'</button>';
   };
-  let h='<div class="ns-head"><span>'+(r.inStock.length?r.inStock.length+' in stock':'None in stock')+'</span><button type="button" class="ns-x" onmousedown="event.preventDefault()" onclick="_nsClose('+rowId+')" aria-label="Close list">✕</button></div>';
-  h+=r.inStock.slice(0,_NS_MAX).map(p=>line(p,false)).join('');
-  if(r.oos.length)h+='<div class="ns-sec">Out of stock (dropship)</div>'+r.oos.slice(0,_NS_MAX).map(p=>line(p,true)).join('');
-  const da=daMatches(val); // v15.44.0. No cost here: the customer may be looking at the screen
-  if(da.length)h+='<div class="ns-sec">Dropship articles</div>'+da.slice(0,_NS_MAX).map(a=>'<button type="button" class="ns-item" data-da-pick="'+esc(a.id)+'" onmousedown="event.preventDefault()" onclick="daPick('+rowId+',this.dataset.daPick)"><strong>DS-'+a.n+'</strong> · '+esc(a.name)+(a.price?' · ₹'+fmtNum(a.price):'')+'</button>').join('');
-  if(!r.inStock.length&&!r.oos.length&&!da.length)h+='<div class="ns-none">No product matches</div>';
-  if(r.inStock.length>_NS_MAX||r.oos.length>_NS_MAX||da.length>_NS_MAX)h+='<div class="ns-none">Type more to see the rest</div>';
-  const wasHidden=box.style.display==='none';
+  const tb=(k,t,n)=>'<button type="button" role="tab" data-ns-tab="'+k+'" aria-selected="'+(tab===k)+'"'+(n||tab===k?'':' disabled')+' onmousedown="event.preventDefault()" onclick="vcNsTab('+rowId+',this.dataset.nsTab)">'+t+' <b>'+n+'</b></button>';
+  let h='<div class="ns-head">'+(has?'<div class="ns-tabs" role="tablist" aria-label="Search in">'+tb('stock','My stock',nStock)+tb('ds','Dropship',da.length)+'</div>':'<span>'+(r.inStock.length?r.inStock.length+' in stock':'None in stock')+'</span>')+'<button type="button" class="ns-x" onmousedown="event.preventDefault()" onclick="_nsClose('+rowId+')" aria-label="Close list">✕</button></div>';
+  if(tab==='ds'){ // No cost here: the customer may be looking at the screen
+    h+=da.slice(0,_NS_MAX).map(a=>'<button type="button" class="ns-item" data-da-pick="'+esc(a.id)+'" onmousedown="event.preventDefault()" onclick="daPick('+rowId+',this.dataset.daPick)"><strong>DS-'+a.n+'</strong> · '+esc(a.name)+(a.price?' · ₹'+fmtNum(a.price):'')+'</button>').join('')||'<div class="ns-none">No dropship article matches</div>';
+  }else{
+    h+=r.inStock.slice(0,_NS_MAX).map(p=>line(p,false)).join('');
+    if(r.oos.length)h+='<div class="ns-sec">Out of stock (dropship)</div>'+r.oos.slice(0,_NS_MAX).map(p=>line(p,true)).join('');
+    if(!nStock)h+='<div class="ns-none">No product matches</div>';
+  }
+  if(tab==='ds'?da.length>_NS_MAX:r.inStock.length>_NS_MAX||r.oos.length>_NS_MAX)h+='<div class="ns-none">Type more to see the rest</div>';
   box.innerHTML=h;box.style.display='block';
   if(wasHidden){const inp=document.getElementById('iname-'+rowId);try{if(inp)inp.scrollIntoView({block:'start',behavior:'smooth'});}catch(e){}}
 }
@@ -24340,6 +24363,15 @@ function daMatches(q){
   const w=String(q||'').toLowerCase().replace(/#/g,' ').split(/\s+/).filter(Boolean);if(!w.length)return[];
   const sup=_daSupMap();
   return daList().filter(a=>{const h=('ds-'+a.n+' ds'+a.n+' '+a.name+' '+(sup.get(a.supId)||'')).toLowerCase();return w.every(t=>h.includes(t));});
+}
+// v15.48.0: for the bill's search: the article billed last on top, then the newest added. Cancelled and returned bills do not count.
+function _daByBilled(l){
+  const at=new Map(l.map(a=>[a.id,'']));
+  (Array.isArray(invoices)?invoices:[]).forEach(v=>{
+    if(!v||!Array.isArray(v.items)||!v.items.some(i=>i&&i.dsArt)||isVoidInvoice(v))return;
+    const d=toISODate(v.invDate)||'0';v.items.forEach(i=>{const k=i&&i.dsArt?String(i.dsArt):'';if(at.has(k)&&d>at.get(k))at.set(k,d);});
+  });
+  return l.slice().sort((a,b)=>{const x=at.get(a.id),y=at.get(b.id);return x<y?1:x>y?-1:0;});
 }
 // v15.46.0: Inventory's tabs. tab 'ds' = Dropship articles, '' = My stock (always first when Inventory opens)
 function vcInvTab(tab){
