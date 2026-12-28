@@ -3,10 +3,16 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.54.0
+APP: Vismaad Creations v15.55.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 29-Dec-2026 - v15.54.0: AGE OF STOCK RIGHT IN THE MORNING TOO. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner confirmed the diagnosis.
+LAST_CHANGE: 29-Dec-2026 - v15.55.0: BILL TEXT KEEPS ITS SIZE ON IPHONE, CALMER BILL. Nothing to set up. Code.gs unchanged. No saved data and no calculation is changed. The owner approved the seven points and the dispatch date.
+(BL1) Cause: iPhone enlarges long lines by itself on a page wider than the screen, so Discount, UPI adjustment, Amount in words and Thank you came out too big. -webkit-text-size-adjust:100% on #print-area and #inv-preview-html (carried into the PDF frame and print.html by _vcPrintCss) and on the label page (_vcLegacyPage). It cannot be reproduced on a computer: an iPhone must confirm it.
+(BL2) buildInvoiceHTML: Shipping, Discount, Coupon and UPI adjustment are lines of the same size (_sumRow), without "Less" and "(pre-GST)". Shipping has no serial number and no quantity; its SAC 9965, taxable value and tax stay (GST Rule 46).
+(BL3) The same number saved as phone and WhatsApp in two ways is shown once; a different one is marked WhatsApp. No phone, chat, calendar or search pictures (also on the credit note).
+(BL4) The dispatch date is off every bill and slip. It stays in the app for tracking, late parcels and messages.
+TESTS: test_bill_look_v855.js.
+PREV_CHANGE: 29-Dec-2026 - v15.54.0: AGE OF STOCK RIGHT IN THE MORNING TOO. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner confirmed the diagnosis.
 (AG1) BUG FIX: getAgeDays counted from 12 noon of the day a suit was added, so until noon every age on Home and Inventory was a day short. It now counts calendar days.
 TESTS: test_stock_age_v854.js.
 PREV_CHANGE: 29-Dec-2026 - v15.53.0: SIMPLER ONLINE BILL FORM. Nothing to set up. Code.gs unchanged. No calculation and no saved data is changed. The owner approved it from pictures and asked for the shipping to stay closed, because Rs 50 for each suit is standard.
@@ -1319,6 +1325,8 @@ body{
   --goldp:#f5e6c8;--cream:#fdf8f2;--warm:#fffdf9;--border:#e2d4bc;
 }
 #print-area{font-family:'DM Sans',sans-serif;color:#1a1208;}
+/* v15.55.0: iPhone enlarges long lines on a wide page by itself; printed pages, PDFs and the bill preview keep the sizes set */
+#print-area,#inv-preview-html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
 @media print{html,body{background:#fff!important;}} /* v15.35.0: was cream, so the paper below a bill looked yellow */
 /* Inline filled-brown elements (selected filters, switches, active pills) take the accent */
 [style*="background:var(--brown)"]:not(#print-area *):not(#inv-preview-html *):not(#sub-page-container>div),
@@ -8251,26 +8259,29 @@ function buildInvoiceHTML(data){
       +'<td style="padding:6px 8px;text-align:right;font-weight:600;">'+f(lineIncl)+'</td>'
       +'</tr>';
   }).join('');
-  const shipRow=storedShipping>0
+  const discColspan=(_full?6:4)+(_showDisc?1:0);
+  // v15.55.0: shipping is not a suit, so it has no serial number and no quantity. Its SAC and tax stay (tax line, or the full layout's columns).
+  const _sumRow=(name,amt,col)=>'<tr><td colspan="'+discColspan+'" style="padding:5px 8px;text-align:right;'+(col||'')+'">'+name+'</td><td style="padding:5px 8px;text-align:right;'+(col||'')+'">'+amt+'</td></tr>';
+  const _shipName='Shipping'+(data.tracking?'<br/><span style="font-size:10px;color:#888;">'+esc(data.tracking)+'</span>':'');
+  const shipRow=!(storedShipping>0)?''
+    :_full
     ?'<tr style="border-bottom:1px solid #e2d4bc;">'
-      +'<td style="padding:6px 8px;">'+(validItems.length+1)+'</td>'
-      +'<td style="padding:6px 8px;"><strong>Shipping Charges</strong>'+(data.tracking?'<br/><span style="font-size:10px;color:#888;">'+esc(data.tracking)+'</span>':'')+'</td>'
-      +(_full?'<td style="padding:6px 8px;">9965</td>':'')
-      +'<td style="padding:6px 8px;text-align:center;">1</td>'
-      +'<td style="padding:6px 8px;text-align:right;">'+f(storedShipping)+'</td>'
+      +'<td></td>'
+      +'<td style="padding:6px 8px;"><strong>'+_shipName+'</strong></td>'
+      +'<td style="padding:6px 8px;">9965</td>'
+      +'<td></td><td></td>'
       +_discTd(0)
-      +(_full?'<td style="padding:6px 8px;text-align:right;">'+f(displayShipTaxable)+'</td>':'')
+      +'<td style="padding:6px 8px;text-align:right;">'+f(displayShipTaxable)+'</td>'
       +'<td style="padding:6px 8px;text-align:right;font-weight:600;">'+f(storedShipping)+'</td>'
       +'</tr>'
-    :'';
-  const discColspan=(_full?6:4)+(_showDisc?1:0);
+    :_sumRow(_shipName,f(storedShipping));
   // H3: discount shown above GST summary (pre-tax deduction)
   // v14.50.0: the UPI paise adjustment is part of the discount figure but printed on its own line
   const _qrAdj=_qrAdj0,_cpnAmt=Math.max(0,Math.min(Math.round((storedDiscount-_qrAdj-_lineDiscSum)*100)/100,parseFloat(data.cpnAmt)||0)); // v14.67.0
   const _manDisc=Math.max(0,Math.round((storedDiscount-_qrAdj-_lineDiscSum-_cpnAmt)*100)/100);
-  const discRow=(_manDisc>0?'<tr><td colspan="'+discColspan+'" style="padding:5px 8px;text-align:right;color:#c0392b;">'+(_showDisc?'Less: Overall discount (pre-GST)':'Less: Discount (pre-GST)')+'</td><td style="padding:5px 8px;text-align:right;color:#c0392b;">−'+f(_manDisc)+'</td></tr>':'')
-    +(_cpnAmt>0?'<tr><td colspan="'+discColspan+'" style="padding:5px 8px;text-align:right;color:#c0392b;">Less: Coupon '+esc(String(data.cpnCode||'').slice(0,20))+' (pre-GST)</td><td style="padding:5px 8px;text-align:right;color:#c0392b;">−'+f(_cpnAmt)+'</td></tr>':'')
-    +(_qrAdj>0?'<tr><td colspan="'+discColspan+'" style="padding:5px 8px;text-align:right;color:#c0392b;">Less: UPI payment adjustment (pre-GST)</td><td style="padding:5px 8px;text-align:right;color:#c0392b;">−'+f(_qrAdj)+'</td></tr>':'');
+  const discRow=(_manDisc>0?_sumRow(_showDisc?'Overall discount':'Discount','−'+f(_manDisc),'color:#c0392b;'):'')
+    +(_cpnAmt>0?_sumRow('Coupon '+esc(String(data.cpnCode||'').slice(0,20)),'−'+f(_cpnAmt),'color:#c0392b;'):'')
+    +(_qrAdj>0?_sumRow('UPI adjustment','−'+f(_qrAdj),'color:#c0392b;'):'');
   const hsnSuit=esc([...new Set(validItems.map(i=>i.hsn||'540754'))].join('/'));
   const gstRows=_isIntra
     ?'<tr><td style="padding:3px 8px;">CGST</td><td style="padding:3px 8px;">'+hsnSuit+'</td><td style="padding:3px 8px;">'+f(displaySuitTaxable)+'</td><td style="padding:3px 8px;">2.5%</td><td style="padding:3px 8px;">'+f(displaySuitGST/2)+'</td></tr>'
@@ -8282,26 +8293,27 @@ function buildInvoiceHTML(data){
   // Build dispatch section before template literal to avoid nested backtick conflicts
   const dispatchMethod2=data.dispatchMethod!=null?data.dispatchMethod:(data.tracking?'indiapost':'');
   const courierLabel={indiapost:'India Post Parcel',courier:data.courierName||'Courier',hand:'Hand Delivery',walkin:'Walk-in / Collected in person','':''}[dispatchMethod2]||dispatchMethod2;
-  let dispatchHtml='';
+  let dispatchHtml=''; // v15.55.0: no dispatch date on the bill (not needed by GST, and wrong when a parcel goes late); it stays in the app
   if(dispatchMethod2==='walkin'){
     dispatchHtml='<div style="font-size:9px;font-weight:700;text-transform:uppercase;color:#888;margin-bottom:3px;">Delivery</div>'
-      +'<div style="font-size:13px;font-weight:700;">Walk-in / Collected in person</div>'
-      +(data.dispatchDate?'<div style="font-size:11px;color:#555;">📅 '+fd(data.dispatchDate)+'</div>':'');
+      +'<div style="font-size:13px;font-weight:700;">Walk-in / Collected in person</div>';
   }else if(dispatchMethod2==='hand'){
     dispatchHtml='<div style="font-size:9px;font-weight:700;text-transform:uppercase;color:#888;margin-bottom:3px;">Delivery</div>'
-      +'<div style="font-size:13px;font-weight:700;">Hand Delivery</div>'
-      +(data.dispatchDate?'<div style="font-size:11px;color:#555;">📅 '+fd(data.dispatchDate)+'</div>':'');
+      +'<div style="font-size:13px;font-weight:700;">Hand Delivery</div>';
   }else if(courierLabel){
     dispatchHtml='<div style="font-size:9px;font-weight:700;text-transform:uppercase;color:#888;margin-bottom:3px;">Dispatched Via</div>'
       +'<div style="font-size:13px;font-weight:700;">'+esc(courierLabel)+'</div>'
-      +'<div style="font-size:11px;color:#555;">'+(data.tracking?'🔍 <strong>'+esc(data.tracking)+'</strong><br/>':'')+(data.dispatchDate?'📅 '+fd(data.dispatchDate):'')+'</div>';
+      +(data.tracking?'<div style="font-size:11px;color:#555;"><strong>'+esc(data.tracking)+'</strong></div>':'');
   }
 
+  // v15.55.0: the same number written in two ways (9876543210, +91 98765 43210) is shown once
+  const _ph=String(data.custPhone??'').trim(),_wa=String(data.custWhatsapp??'').trim(),_phK=phoneKey(_ph);
+  const _phones=(_ph?esc(_ph)+'<br/>':'')+(_wa&&_wa!==_ph&&!(_phK&&_phK===phoneKey(_wa))?'WhatsApp: '+esc(_wa)+'<br/>':'');
   // v14.97.0: one big Total box (the order slip's payment QR sits beside it, so the slip is as tall as the bill)
   const _totalBox='<div style="display:flex;gap:12px;align-items:stretch;margin-bottom:12px;">'
     +(data.slip&&data.slipQr?'<div style="text-align:center;flex-shrink:0;"><img data-slip-qr src="'+esc(data.slipQr)+'" style="width:96px;height:96px;display:block;"/><div style="font-size:9px;color:#555;">Scan to pay</div></div>':'')
     +'<div data-bill-total style="flex:1;background:#f5e6c8;border-radius:6px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">'
-    +'<div style="font-size:10px;color:#5c3d1e;flex:1;min-width:140px;">Amount in words: <strong>'+vcBillWords(displayGrand,numberToWords)+'</strong></div>'
+    +'<div data-bill-words style="font-size:10px;color:#5c3d1e;flex:1;min-width:140px;">Amount in words: <strong>'+vcBillWords(displayGrand,numberToWords)+'</strong></div>'
     +'<div style="text-align:right;"><div style="font-size:10px;font-weight:700;letter-spacing:1px;color:#5c3d1e;">TOTAL</div><div data-bill-total-amt style="font-size:22px;font-weight:700;color:#5c3d1e;line-height:1.1;">'+f(displayGrand)+'</div></div></div></div>';
   // v14.97.0: every tax value GST Rule 46 needs, in one small line (simple bill only)
   const _r2=n=>Math.round(n*100)/100,_pos=esc(data.custState||'—')+' ('+getStateCode(data.custState||'')+')';
@@ -8334,7 +8346,7 @@ function buildInvoiceHTML(data){
       <div>
         <div style="font-size:9px;font-weight:700;text-transform:uppercase;color:#888;margin-bottom:3px;">${data.slip?'Customer':'Billed To'}</div>
         <div style="font-size:13px;font-weight:700;">${esc(data.custName)}</div>
-        <div style="font-size:11px;color:#555;line-height:1.6;">${data.custPhone?'📞 '+esc(data.custPhone)+'<br/>':''}${data.custWhatsapp&&data.custWhatsapp!==data.custPhone?'💬 '+esc(data.custWhatsapp)+'<br/>':''}${data.custAddress?esc(data.custAddress).replace(/\n/g,'<br/>')+'<br/>':''}${data.custState?'<strong>'+esc(data.custState)+'</strong>'+(gstMode?' ('+getStateCode(data.custState)+')':''):''}</div>
+        <div style="font-size:11px;color:#555;line-height:1.6;">${_phones}${data.custAddress?esc(data.custAddress).replace(/\n/g,'<br/>')+'<br/>':''}${data.custState?'<strong>'+esc(data.custState)+'</strong>'+(gstMode?' ('+getStateCode(data.custState)+')':''):''}</div>
         ${gstMode&&data.custGstin?'<div style="font-size:11px;color:#555;margin-top:3px;"><strong>Buyer GSTIN:</strong> '+esc(data.custGstin)+'</div>':''}
       </div>
       <div>${dispatchHtml}</div>
@@ -9280,7 +9292,7 @@ const _VC_GV_FONT='<link href="https://fonts.googleapis.com/css2?family=Great+Vi
 const _VC_LG_LABEL={head:_VC_GV_FONT,script:'window.onload=function(){var go=function(){window.print();};if(document.fonts&&document.fonts.ready){document.fonts.ready.then(function(){setTimeout(go,600);});}else{setTimeout(go,1600);}};',keep:30000};
 const _VC_LG_PARCEL={head:_VC_GV_FONT,script:'window.onload=function(){setTimeout(function(){window.print();},500);};',keep:60000};
 function _vcLegacyPage(css,body,lg){
-  const html='<!DOCTYPE html><html><head><meta charset="UTF-8"/>'+(lg.head||'')+'<style>'+css+'</style><script>'+lg.script+'</'+'script></head><body>'+body+'</body></html>';
+  const html='<!DOCTYPE html><html><head><meta charset="UTF-8"/>'+(lg.head||'')+'<style>html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}'+css+'</style><script>'+lg.script+'</'+'script></head><body>'+body+'</body></html>';
   const url=URL.createObjectURL(new Blob([html],{type:'text/html'}));
   _vcOpenPage(url);
   setTimeout(()=>URL.revokeObjectURL(url),lg.keep||30000);
@@ -11151,7 +11163,7 @@ function printCreditNote(cn){
     <div style="margin-bottom:14px;">
       <div style="font-size:9px;font-weight:700;text-transform:uppercase;color:#888;margin-bottom:3px;">Customer</div>
       <div style="font-size:13px;font-weight:700;">${esc(cn.custName)}</div>
-      <div style="font-size:11px;color:#555;">${cn.custPhone?'📞 '+esc(cn.custPhone)+' · ':''}${esc(cn.custState||'')}</div>
+      <div style="font-size:11px;color:#555;">${cn.custPhone?esc(cn.custPhone)+' · ':''}${esc(cn.custState||'')}</div>
     </div>
     <table style="width:100%;border-collapse:collapse;margin-bottom:14px;">
       <thead><tr style="background:#c0392b;color:#fff;">
