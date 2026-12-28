@@ -105,9 +105,10 @@ for(const [label,vp] of [['phone',{width:390,height:844}],['computer',{width:128
     try{
       await page.evaluate(()=>showSubPage('tracking'));await page.waitForTimeout(300);
       await importRows(page,HDR,ROWS);await page.waitForTimeout(800);
+      for(const b of await page.locator('#tracking-results-area .vsh').all())await b.click();
       const txt=await page.locator('#tracking-results-area').innerText();
-      assert.match(txt,/Dispatched/);assert.match(txt,/Ambala TMO/);assert.match(txt,/02-12-2026, 6:30 am/);
-      assert.match(txt,/Booked at Govt Printing Press SO/);assert.match(txt,/Ref 1600400000000408/);assert.match(txt,/Tariff ₹105\.25/);assert.match(txt,/To Dehradun/);
+      assert.match(txt,/Left Ambala/);assert.match(txt,/02-12-2026, 6:30 am/);
+      assert.match(txt,/Booked\s+Govt Printing Press SO/);assert.match(txt,/Ref 1600400000000408/);assert.match(txt,/Postage\s+₹105\.25/);assert.match(txt,/Going to\s+Dehradun/);
       assert.match(txt,/No tariff in sheet/);assert.match(txt,/No latest event/);
       const box=await page.locator('#ipt-done').innerText();
       assert.match(box,/5 shipping costs updated from India Post/);assert.match(box,/2 with no tariff/);assert.match(box,/1 with no latest event/);
@@ -153,7 +154,7 @@ T('Download all: every India Post number on active bills, newest first, in files
   try{
     await page.evaluate(()=>{window.__files=[];window.vcSaveXlsx=(wb,name)=>window.__files.push({name,n:XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1}).length-1,first:XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1})[1][0]});});
     await page.evaluate(()=>showSubPage('tracking'));await page.waitForTimeout(400);
-    await page.click('#ipt-all-btn');await page.waitForFunction(()=>window.__files.length>=2,null,{timeout:15000});
+    await page.click('#trk-tools-btn');await page.click('#ipt-all-btn');await page.waitForFunction(()=>window.__files.length>=2,null,{timeout:15000});
     const f=await page.evaluate(()=>window.__files);
     assert.deepEqual(f.map(x=>x.n),[1000,203]);assert.match(f[0].name,/part1/);
     assert.ok(await page.evaluate(()=>+lsGet('vc_ip_export_at',0)>0),'auto-import armed');

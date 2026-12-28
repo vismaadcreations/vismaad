@@ -49,7 +49,7 @@ for(const [label,vp] of [['phone',{width:390,height:844}],['computer',{width:128
       await page.waitForTimeout(500);
       const t=await page.locator('#ipt-card').innerText();
       assert.match(t,/Last updated today, \d{1,2}:\d{2} (am|pm)/,'time shown without reopening the page');
-      assert.match(t,/2 parcels not delivered yet/);
+      assert.match(t,/Update India Post tracking \(2\)/);
       const box=page.locator('#ipt-done');assert.ok(await box.isVisible());
       const bt=await box.innerText();
       assert.match(bt,/Imported at \d{1,2}:\d{2} (am|pm) from bulk-articles\.xlsx/);assert.match(bt,/2 records/);assert.match(bt,/1 newly delivered/);

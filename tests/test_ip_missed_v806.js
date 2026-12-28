@@ -30,7 +30,7 @@ const imp=(page,rows,name)=>page.evaluate(async([h,rows,name])=>{
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([h].concat(rows)),'Sheet1');
   return vcIpImportFile(new File([XLSX.write(wb,{type:'array',bookType:'xlsx'})],name||'r.xlsx'),{auto:false});
 },[HDR,rows,name]);
-const txt=async(page,sel)=>{const l=page.locator(sel);return(await l.count())&&(await l.first().isVisible())?l.first().innerText():'';};
+const txt=async(page,sel)=>{const l=page.locator(sel);/* v15.40.0: one line that opens */if(/missed|behind/.test(sel)&&await l.count())await l.first().evaluate(e=>{e.open=true});return(await l.count())&&(await l.first().isVisible())?l.first().innerText():'';};
 const uploaded=page=>page.waitForFunction(()=>_trkUploadPending===0,null,{timeout:60000});
 const home=async page=>{await page.evaluate(()=>{showPage('dash');renderDashboard();});await page.waitForTimeout(200);return txt(page,'#dash-ip-note');};
 

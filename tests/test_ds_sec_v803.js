@@ -10,7 +10,7 @@ T('Home: code hidden in a bill number or date is shown as text and does not run'
   const p=await start([inv('A',{invNo:X}),inv('B',{invDate:'2026-12-20'+X}),inv('C',{invNo:'A&B/<1>'}),inv('D',{invNo:''}),inv('E')]);
   try{const t=await p.locator('#dash-orders').innerText();
     assert.equal(await p.evaluate(()=>window.__x),undefined);assert.equal(await p.locator('#dash-orders img').count(),0);
-    assert.ok(t.includes(X));assert.ok(t.includes('A&B/<1>'));assert.ok(t.includes('INV-E'));assert.match(t,/C D\s*([📦\uE900-\uE9FF] DS)?\s*— ·/u);assert.deepEqual(p.errors,[]);
+    assert.ok(t.includes(X));assert.ok(t.includes('A&B/<1>'));assert.ok(t.includes('INV-E'));assert.match(t,/C D\s*Today · DS/u);assert.deepEqual(p.errors,[]);
   }finally{await p.close2();}
 });
 T('Dropship report file: formula-like text is plain text, numbers and normal names unchanged',async()=>{
