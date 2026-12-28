@@ -12,6 +12,10 @@ LAST_CHANGE: 29-Dec-2026 - v15.61.0: NUMBERS ON HOME'S ICONS, A PRINT PAGE, TAKE
 (NB3) Take payment is one button on Home. It fills the copied number by itself: Android and computers after allowing it once; iPhone shows its own Paste button (vcPayClipAuto). Paste number and the "Number copied" strip are gone.
 (NB4) Payments page: "Not billed from earlier days" and "Not checked with bank" show on top (vcPayWarnHtml).
 TESTS: test_home_badges_v861.js.
+PREV_CHANGE: 29-Dec-2026 - v15.60.0: BACK BUTTON VISIBLE ON IPHONE. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner reported it with a picture.
+(BI1) BUGFIX: #bill-page and #sub-page-container (all More pages) were inside #scroll-area. On iPhone -webkit-overflow-scrolling:touch makes that a layer of its own, so both were drawn under the app's header and their Back button was hidden. Both now sit outside it. A computer does not show this fault: the test makes the same layer with isolation.
+(BI2) The tab bar stays in view on a bill and on the More pages, as it already did on iPhone.
+TESTS: test_back_iphone_v860.js.
 PREV_CHANGE: 29-Dec-2026 - v15.59.0: THREE SMALL FLAWS ON THE BILL. Nothing to set up. Code.gs unchanged. No amount is changed. The owner saw them on the iPhone and approved the fixes.
 (SF1) The invoice number and every amount stay on one line (the minus sign no longer sits apart from its amount).
 (SF2) The brown strip is as wide as the lines and boxes: the app's 500px table rule was wider than the bill on a phone. Layout and text sizes are the same.
@@ -1362,7 +1366,7 @@ body{
 [style*="background:#f0fff4"]:not(#print-area *),[style*="background:#f5f0ff"]:not(#print-area *){
   background:var(--bg-grouped)!important;border-color:transparent!important;}
 [style*="background:#f0e8d8"]:not(#print-area *),[style*="background: rgb(240, 232, 216)"]:not(#print-area *){background:var(--bg-grouped)!important;}
-#scroll-area [style*="DM Sans"],.modal [style*="DM Sans"],#setup-screen [style*="DM Sans"]{font-family:var(--font)!important;}
+:is(#scroll-area,#sub-page-container) [style*="DM Sans"],.modal [style*="DM Sans"],#setup-screen [style*="DM Sans"]{font-family:var(--font)!important;}
 
 
 /* ── LEGIBILITY: hard-coded light greys and bright status colours used for text
@@ -1476,10 +1480,10 @@ body{
 .fg select{
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238E8E93' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")!important;
   background-repeat:no-repeat!important;background-position:right 12px center!important;padding-right:34px!important;}
-#scroll-area input:focus,#scroll-area select:focus,#scroll-area textarea:focus,.modal input:focus,.modal select:focus,.modal textarea:focus{outline:none;border-color:var(--accent)!important;}
+:is(#scroll-area,#sub-page-container) input:focus,:is(#scroll-area,#sub-page-container) select:focus,:is(#scroll-area,#sub-page-container) textarea:focus,.modal input:focus,.modal select:focus,.modal textarea:focus{outline:none;border-color:var(--accent)!important;}
 .sb-line input{font-family:var(--font);background:var(--surface);border:1px solid var(--field-border);}
 .sb-line label{color:var(--label2);}
-#scroll-area input[type=checkbox],.modal input[type=checkbox]{accent-color:var(--accent);}
+:is(#scroll-area,#sub-page-container) input[type=checkbox],.modal input[type=checkbox]{accent-color:var(--accent);}
 
 /* ── BUTTONS: Apple style. Filled (main), tinted (secondary), red tinted (delete).
       Capsule shape, sized to the text, consistent heights, hover/press feedback. ── */
@@ -1557,6 +1561,8 @@ body{
 #sub-page-title{font-family:var(--font)!important;font-size:17px!important;font-weight:600!important;color:var(--label);}
 #sub-sync-label{color:var(--label2);opacity:1!important;}
 
+/* v15.60.0: the tabs stay in reach on a bill and on the More pages (150, 151); windows start at 200 */
+.bnav{z-index:155;}
 /* v15.58.0: the page of one bill */
 #bill-page{display:none;position:fixed;inset:0;z-index:151;flex-direction:column;background:radial-gradient(1100px 650px at 0% 0%,rgba(0,113,227,.08),transparent 60%),var(--bg-grouped);}
 #bill-page.open{display:flex;}
@@ -1565,7 +1571,7 @@ body{
 @media(hover:hover){#bill-back:hover{background:var(--fill);}}
 #bill-page-title{flex:1;min-width:0;font-size:17px;font-weight:600;color:var(--label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 #bill-page-scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-top:calc(var(--header-h) + env(safe-area-inset-top));}
-.bp-in{max-width:900px;margin:0 auto;padding:16px 16px calc(env(safe-area-inset-bottom) + 40px);}
+.bp-in{max-width:900px;margin:0 auto;padding:16px 16px calc(var(--nav-h) + env(safe-area-inset-bottom) + 32px);}
 /* A message moves to the top when a window is open below it; a tall window gives it room */
 body.msg-up .toast,body.msg-up #undo-toast{top:calc(env(safe-area-inset-top) + 8px)!important;bottom:auto!important;}
 body.msg-tight .modal-bg.open,body.msg-tight .ui-sheet-bg:not(.pop){box-sizing:border-box;padding-top:var(--msg-b);}
@@ -1596,8 +1602,8 @@ body.msg-tight .modal-bg.open>.modal{max-height:calc(100vh - var(--msg-b));max-h
    ══════════════════════════════════════════════════════════════════════ */
 
 /* ── P1: one style for every inline-styled field in the app shell ── */
-#scroll-area input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]):not([type=range]):not([style*="e74c3c"]):not([style*="c0392b"]),
-#scroll-area select:not([style*="e74c3c"]),#scroll-area textarea:not([style*="e74c3c"]),
+:is(#scroll-area,#sub-page-container) input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]):not([type=range]):not([style*="e74c3c"]):not([style*="c0392b"]),
+:is(#scroll-area,#sub-page-container) select:not([style*="e74c3c"]),:is(#scroll-area,#sub-page-container) textarea:not([style*="e74c3c"]),
 #sub-page-container input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]):not([type=range]):not([style*="e74c3c"]),
 #sub-page-container select,#sub-page-container textarea,
 .modal input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]):not([type=range]):not([style*="e74c3c"]),
@@ -2804,6 +2810,11 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
 
 
 <!-- ════ SUB-PAGES (slide in from right) ════ -->
+
+</div><!-- end scroll-area -->
+
+<!-- v15.60.0: these two pages must stay OUTSIDE the scrolling area: on iPhone it is a layer of its own, and inside it they
+     were drawn under the app's header, which hid their Back button -->
 <div id="sub-page-container" style="display:none;position:fixed;inset:0;background:var(--cream);z-index:150;flex-direction:column;">
   <div style="background:var(--brown);color:#fff;display:flex;align-items:center;padding:0 16px;padding-top:env(safe-area-inset-top);min-height:calc(var(--header-h) + env(safe-area-inset-top));gap:12px;flex-shrink:0;position:relative;z-index:10;">
     <button id="sub-back" onclick="vcBack()" style="background:rgba(255,255,255,.15);border:none;border-radius:8px;color:#fff;padding:10px 14px;font-size:15px;cursor:pointer;min-height:44px;flex-shrink:0;">‹ Back</button>
@@ -2836,8 +2847,6 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
   </div>
   </div></div>
 </div>
-
-</div><!-- end scroll-area -->
 
 <!-- v14.44.1: popups moved out of the scrolling area so they always sit above the tab bar -->
 <div class="modal-bg" id="followup-popup" style="z-index:99990;">
