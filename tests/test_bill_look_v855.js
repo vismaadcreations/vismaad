@@ -166,4 +166,25 @@ U('Half paise: the summary on the New Invoice page too',async p=>{
   assert.ok(!/\.\d{3}/.test(t),t);
 });
 
+// ── v15.59.0: seen on the owner's iPhone in the on-screen bill ──
+const NARROW=[['simple',{}],['suit discount',{itemsArr:[Object.assign({},ITEM,{desc:'Organza handwork cutdana with a long name',prodNo:'340',qty:1,unitPrice:13095}),Object.assign({},ITEM,{id:2,qty:1,unitPrice:950,discVal:'450'})],shipping:0,discount:450,qrAdj:0,grandTotal:13595}],
+  ['GSTIN buyer, suit discount, lakhs',{custGstin:'07AAAAA0000A1Z5',custState:'Delhi',isIntra:false,tracking:'CP000000000IN',itemsArr:[Object.assign({},ITEM,{prodNo:'340',qty:20,unitPrice:13095,discVal:'2450'})],discount:49000,qrAdj:0,grandTotal:213000}],
+  ['slip',{slip:true,slipQr:'data:image/png;base64,iVBORw0KGgo='}],['bill of supply',{isGST:false,dispatchMethod:'walkin'}]];
+for(const w of [320,390,430,1200,'print'])U('Bill at '+w+': strip as wide as the boxes, invoice number and every amount on one line, nothing past the edge',async p=>{
+  if(w!=='print')await p.setViewportSize({width:w,height:900});
+  for(const [n,o] of NARROW){
+    const r=await p.evaluate(async([i,w])=>{const prn=w==='print',a=document.getElementById(prn?'print-area':'inv-preview-html');
+      if(prn)a.style.cssText='display:block;position:absolute;left:0;top:0;width:718px;';else{showPage('invoice',document.getElementById('bnav-invoice'));const b=document.getElementById('bill-page');if(b)b.classList.add('open');document.getElementById('inv-preview-section').style.display='block';}
+      a.innerHTML=buildInvoiceHTML(i);if(!prn){vcFitInvPreview();await new Promise(r=>setTimeout(r,80));}
+      const bill=a.firstElementChild,B=bill.getBoundingClientRect(),z=e=>e.getBoundingClientRect(),lines=e=>{const g=document.createRange();g.selectNodeContents(e);return new Set([...g.getClientRects()].filter(q=>q.width>0.5).map(q=>Math.round((q.top+q.bottom)/2/4))).size;};
+      const strip=z(bill.querySelector('thead tr')),hr=z(bill.querySelector('hr')),box=bill.querySelector('[data-bill-total]');
+      const wrapped=[...bill.querySelectorAll('td')].filter(e=>/^−?₹[\d,.]+$/.test(e.textContent.trim())&&lines(e)>1).map(e=>e.textContent);
+      const no=[...bill.querySelectorAll('div')].find(e=>!e.querySelector('div')&&/^(Invoice|Bill) No\.:/.test(e.textContent.trim()));
+      const out={seen:B.width>50,strip:[strip.left,strip.right].map(Math.round),hr:[hr.left,hr.right].map(Math.round),box:box?Math.round(z(box).right):null,wrapped,no:no?lines(no):0,out:[...bill.querySelectorAll('*')].filter(e=>z(e).right>B.right+1).length,card:prn?0:Math.round(B.right-z(a.parentElement).right)};
+      if(prn)a.removeAttribute('style');return out;},[INV(o),w]);
+    const m=n+' '+JSON.stringify(r);assert.ok(r.seen,m);assert.ok(Math.abs(r.strip[0]-r.hr[0])<=1&&Math.abs(r.strip[1]-r.hr[1])<=1,m);if(r.box!==null)assert.ok(Math.abs(r.box-r.strip[1])<=1,m);
+    assert.deepEqual(r.wrapped,[],m);assert.equal(r.no,o.slip?0:1,m);assert.equal(r.out,0,m);assert.ok(r.card<=1,m);
+  }
+});
+
 (async()=>{let f=0;for(const t of tests){try{await t.f();console.log('✅',t.n);}catch(e){f++;console.log('❌',t.n,'\n   ',(e.message||'').slice(0,700));}}console.log(`\n${tests.length-f}/${tests.length} passed`);process.exit(f?1:0);})();
