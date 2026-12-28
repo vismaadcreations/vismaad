@@ -46,17 +46,32 @@ U('print.html really shows the bill with a fixed text size',async p=>{
 });
 U('Label page of its own (iPhone Safari): text size is fixed',async p=>{
   const h=await p.evaluate(async()=>{let u;const o=window._vcOpenPage;window._vcOpenPage=x=>{u=x;};_vcLegacyPage('td{font-size:9px}','<table><tr><td>x</td></tr></table>',{script:''});window._vcOpenPage=o;return (await fetch(u)).text();});
-  assert.ok(/html\{[^}]*-webkit-text-size-adjust:100%/.test(h),h.slice(0,400));
+  assert.ok(/html\{[^}]*-webkit-text-size-adjust:100%/.test(h),h.slice(0,700));
 });
 
 // ── 2, 3. sizes ──
-U('Discount, adjustment and shipping lines are the size of the suit rows; words small, TOTAL biggest',async p=>{
-  const r=await p.evaluate(i=>{const a=document.getElementById('inv-preview-html');document.getElementById('inv-preview-section').style.display='block';a.innerHTML=buildInvoiceHTML(i);
-    const fs=e=>parseFloat(getComputedStyle(e).fontSize);const tb=a.querySelector('[data-bill-total]');
-    return{cells:[...a.querySelector('tbody').querySelectorAll('td')].map(fs),words:fs(tb.querySelector('[data-bill-words]')),total:fs(tb.querySelector('[data-bill-total-amt]'))};},INV());
-  assert.equal(new Set(r.cells).size,1,r.cells.join());assert.ok(r.words<=10,'words '+r.words);assert.ok(r.total>=2*r.words);
+const LOOKS=[{},{custGstin:'03AAAAA0000A1Z5'},{custGstin:'07AAAAA0000A1Z5',custState:'Delhi',isIntra:false,tracking:'CP000000000IN',cpnAmt:10,cpnCode:'VC10',discount:80.02,itemsArr:[Object.assign({},ITEM,{prodNo:'101',discVal:'50'})]},{slip:true,slipQr:'data:image/png;base64,iVBORw0KGgo='},{isGST:false,dispatchMethod:'walkin'}];
+U('Design: only four text sizes on every bill and slip (20, 14, 12, 10), in print and in the preview',async p=>{
+  for(const o of LOOKS){
+    const r=await p.evaluate(i=>{const out={};for(const id of ['print-area','inv-preview-html']){const a=document.getElementById(id);a.innerHTML=buildInvoiceHTML(i);const w=document.createTreeWalker(a,4);out[id]={};
+      while(w.nextNode())if(w.currentNode.textContent.trim()){const f=getComputedStyle(w.currentNode.parentElement).fontSize;(out[id][f]=out[id][f]||[]).push(w.currentNode.textContent.trim().slice(0,30));}}return out;},INV(Object.assign({copyLabel:'ORIGINAL FOR RECIPIENT',payRefs:'633912345678'},o)));
+    for(const id in r){assert.deepEqual(Object.keys(r[id]).sort(),['10px','12px','14px','20px'],id+JSON.stringify(r[id]));assert.deepEqual(r[id]['20px'],['Vismaad Creations']);}
+  }
 });
-
+U('Design: every amount ends at the same right edge as the total; the rows and lines are 12, the total 14',async p=>{
+  for(const o of LOOKS){
+    const r=await p.evaluate(i=>{const a=document.getElementById('print-area');a.style.cssText='display:block;position:absolute;left:0;top:0;width:794px;';a.innerHTML='<div style="padding:38px">'+buildInvoiceHTML(i)+'</div>';
+      const edge=e=>{const g=document.createRange();g.selectNodeContents(e);return Math.round(g.getBoundingClientRect().right);},fs=e=>getComputedStyle(e).fontSize;
+      const am=[...a.querySelectorAll('tbody')[0].rows].map(x=>x.lastElementChild),t=a.querySelector('[data-bill-total-amt]')||a.querySelector('tfoot td:last-child');
+      const out={edges:am.map(edge),total:edge(t),fs:am.map(fs),tfs:fs(t),wide:a.scrollWidth};a.removeAttribute('style');return out;},INV(o));
+    assert.ok(r.edges.every(x=>Math.abs(x-r.total)<=1),JSON.stringify(r));assert.ok(r.fs.every(x=>x==='12px'));assert.equal(r.tfs,'14px');assert.ok(r.wide<=794);
+  }
+});
+U('Design: walk-in payment QR is on the bill in the bill\'s own sizes, with no pictures in the words',async p=>{
+  const r=await p.evaluate(i=>{document.getElementById('print-area').innerHTML='';S.upiId='x@upi';S.upiName='T';S.upiPhone='9999999999';invoices.push(i);currentInv=i;openUpiQrModal(i);doUpiQrPrint();
+    const a=document.getElementById('print-area'),q=a.querySelector('[data-bill-qr]');return q&&{t:q.textContent,sizes:[...new Set([...q.querySelectorAll('div')].filter(e=>!e.children.length&&e.textContent).map(e=>getComputedStyle(e).fontSize))].sort()};},INV({dispatchMethod:'walkin',channel:'walkin'}));
+  assert.ok(r,'QR block');assert.ok(r.t.includes('₹1,859.98')&&r.t.includes('x@upi'));assert.ok(!/\p{Extended_Pictographic}/u.test(r.t));assert.deepEqual(r.sizes,['10px','12px','14px']);
+});
 // ── 4. phone once ──
 for(const [n,ph,wa,want] of [
   ['same number, written differently','9876543210','+91 98765 43210',['9876543210']],
@@ -128,4 +143,27 @@ U('Bad input stays harmless: code in phone, WhatsApp, coupon and tracking is sho
   assert.ok(!/<img src="?x|<i>/.test(b.html));
 });
 
-(async()=>{let f=0;for(const t of tests){try{await t.f();console.log('✅',t.n);}catch(e){f++;console.log('❌',t.n,'\n   ',(e.message||'').slice(0,400));}}console.log(`\n${tests.length-f}/${tests.length} passed`);process.exit(f?1:0);})();
+// ── v15.57.0: CGST and SGST in whole paise ──
+U('Half paise: every rupee figure has two decimals; CGST equals SGST and is the same on both layouts',async p=>{
+  const r=await p.evaluate(base=>{const out=[];const get=(o)=>{const d=document.createElement('div');d.innerHTML=buildInvoiceHTML(Object.assign({},base,o));return d;};
+    for(let k=0;k<300;k++){const price=1+k*7.01,ship=k%3?0:50+k*0.37,o={shipping:ship,discount:0,qrAdj:0,grandTotal:Math.round((price+ship)*100)/100,itemsArr:[Object.assign({},base.itemsArr[0],{qty:1,unitPrice:Math.round(price*100)/100})]};
+      const F=get(Object.assign({custGstin:'03AAAAA0000A1Z5'},o)),D=get(o),S=D.textContent;
+      const three=[...F.querySelectorAll('td,div'),...D.querySelectorAll('td,div')].some(e=>!e.querySelector('td')&&/₹[\d,]+\.\d{3}/.test(e.textContent)); // cell by cell: joined cells run together
+      const tax=[...F.querySelectorAll('table')[1].rows].slice(1).map(x=>x.cells[4].textContent);
+      const line=[...S.matchAll(/[CS]GST [\d.]+% (₹[\d,.]+)/g)].map(m=>m[1]);
+      if(three||tax.join()!==line.join()||tax[0]!==tax[1])out.push([price,tax,line]);}
+    return out;},INV());
+  assert.deepEqual(r,[]);
+});
+U('Half paise: ₹83.81 of tax shows as ₹41.91 each, IGST stays ₹83.81',async p=>{
+  const a=(await bill(p,{custGstin:'03AAAAA0000A1Z5'})).text;assert.ok(a.includes('2.5%₹41.91')&&!a.includes('41.905')&&a.includes('9%₹7.63'),a);
+  const b=(await bill(p,{custGstin:'07AAAAA0000A1Z5',custState:'Delhi',isIntra:false})).text;assert.ok(b.includes('5%₹83.81'),b);
+});
+U('Half paise: the summary on the New Invoice page too',async p=>{
+  const r=await p.evaluate(()=>[vcHalfTax(83.81),vcHalfTax(2.01),vcHalfTax(0.01),vcHalfTax(0),vcHalfTax(100),vcHalfTax('x')]);
+  assert.deepEqual(r,[41.91,1.01,0.01,0,50,0]);
+  const t=await p.evaluate(()=>{showPage('invoice',document.getElementById('bnav-invoice'));vcFormMode('walk');items=[{id:1,prodNo:'',desc:'Test',hsn:'511211',qty:1,unitPrice:1759.98,discType:'rs',discVal:''}];itemId=1;renderItems();document.getElementById('c-state').value='Punjab';recalc();return document.getElementById('summary-box').textContent;});
+  assert.ok(!/\.\d{3}/.test(t),t);
+});
+
+(async()=>{let f=0;for(const t of tests){try{await t.f();console.log('✅',t.n);}catch(e){f++;console.log('❌',t.n,'\n   ',(e.message||'').slice(0,700));}}console.log(`\n${tests.length-f}/${tests.length} passed`);process.exit(f?1:0);})();
