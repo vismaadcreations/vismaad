@@ -3,10 +3,16 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.39.0
+APP: Vismaad Creations v15.40.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 28-Dec-2026 - v15.39.0: SIMPLER PAYMENTS PAGE. Nothing to set up. Code.gs unchanged. Saved payments and the matching rules are not changed.
+LAST_CHANGE: 28-Dec-2026 - v15.40.0: SALES, TRACKING AND HOME SHOW A BILL THE SAME SIMPLE WAY. Nothing to set up. Code.gs unchanged. Display only: no saved data is changed. The owner approved it from pictures (design audit, 1 to 3 of 8).
+(DR1) One row for a bill: suit photo (the colour sold, vcBillPic), customer name, suit, day, short bill number (vcBillShort), then where the parcel is in plain words: "Left Ambala today" (vcSay, vcPlace, vcDayWord). vcShState decides the words for Sales, Home and Tracking alike. The tap-open details keep the courier's own office names.
+(DR2) Sales: a tap on the row opens the bill. View, Share, Edit and the religion label are in the "…" menu. "Select" shows the tick boxes (vcSelMode).
+(DR3) Tracking: Needs you (late, not checked for days, no number), On the way, then Delivered folded. One search box for name, bill, number, city, PIN (vcTrkFinds) and one row of buttons in place of six filters. Import, download, page link and Clear All are behind "…" and open by themselves while a file is out for checking. A bill with two parcels is one row. Undelivered bills from before June 2026 are in their own folded line.
+(DR4) Home: late orders first. Messages, reels and GST pack are single lines (vcLn, #dash-lines). Stock card lists only suits over 45 days old, oldest first. Payments card is shorter.
+TESTS: test_design_rows_v841.js; tests of the old wording updated.
+PREV_CHANGE: 28-Dec-2026 - v15.39.0: SIMPLER PAYMENTS PAGE. Nothing to set up. Code.gs unchanged. Saved payments and the matching rules are not changed.
 (PP1) Top: Take payment, when the payments were last checked, and three boxes: Received today (Indian day, billed or not, without Not a sale; payToday), To bill and Waiting (a tap jumps to the list).
 (PP2) Received comes first, newest on top (_payNewest; was in the order the sales were made). Money from the last 30 minutes is green with JUST IN. Times read "4 min ago", "Today 5:37 pm" (_payWhen).
 (PP3) One or two buttons on each row. The other buttons and the full details (reference, price, address) are under "…" (vcPayRowMenu, vcPayWaitMenu, _payFacts).
@@ -1486,12 +1492,11 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 
 /* ── v15.7.0: Sales card with shipping inside ── */
 .sc{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;}
-.sc-id{min-width:0;}.sc-id .d{font-size:12px;color:#636366;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.sc-id{min-width:0;}
 .sc-amt{text-align:right;}
 .sc-nm,.sc-sh,.sc-act{grid-column:1/-1;min-width:0;}
-.sc-nm{margin-top:5px;font-size:12px;color:#636366;overflow-wrap:anywhere;}
-.sc-nm .n{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:14px;font-weight:500;color:var(--label);margin-bottom:2px;}
-#sales-list.many>.card{content-visibility:auto;contain-intrinsic-size:auto 230px;} /* bills off the screen are not drawn until scrolled to */
+.sc-nm{margin-top:1px;font-size:13px;color:#636366;overflow-wrap:anywhere;}
+#sales-list.many>.card{content-visibility:auto;contain-intrinsic-size:auto 100px;} /* bills off the screen are not drawn until scrolled to */
 .vsh{display:block;width:100%;min-height:44px;box-sizing:border-box;text-align:left;font:400 12px/1.45 var(--font);border:0;border-radius:10px;background:#f3f5f9;padding:8px 10px;margin-top:8px;color:#3a3a3c;cursor:pointer;overflow-wrap:anywhere;}
 .vsh:focus-visible,#sales-ds-btn:focus-visible,#sales-chips button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
 .vsh b,.vjr b{font-weight:600;color:var(--label);}
@@ -1513,12 +1518,36 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 .vsh-add input{flex:1 1 120px;min-width:0;border:1.5px solid var(--accent);border-radius:10px;background:#fff;padding:9px 10px;font-size:16px;text-transform:uppercase;}
 .vsh-add .btn{width:auto;flex:none;padding-left:12px;padding-right:12px;}
 .vsh-msg{flex:1 0 100%;font-size:12px;font-weight:600;color:#b3261e;}.vsh-msg:empty{display:none;}
-#dash-orders .dpo{display:grid;grid-template-columns:minmax(0,1fr) auto;cursor:pointer;}
-.dpo>div:first-child{min-width:0;overflow-wrap:anywhere;}.dpo>.vsh,.dpo>.vjr,.dpo>.vsh-add{grid-column:1/-1;min-width:0;}.dpo>.vjr,.dpo>.vsh-add{cursor:auto;}
+/* v15.40.0: one row for a bill on Sales, Home and Tracking */
+.bill-ph{width:44px;height:56px;border-radius:9px;object-fit:cover;object-position:50% 22%;flex:none;background:#EEF1F6;box-shadow:0 0 0 .5px rgba(0,0,0,.1);display:flex;align-items:center;justify-content:center;color:#8E8E93;font-size:18px;}
+.vsh.p{background:none;padding:5px 0 7px;margin-top:0;font-size:13.5px;}
+.vsh.p .w{font-size:13px;}.vsh.p .bar{margin:6px 0 0;}.vsh.p.red .r>:first-child{color:#b3261e;}
+.dsb{font-weight:700;color:#B45309;white-space:nowrap;}
+#sales-list>.card{margin:0!important;border-radius:0;box-shadow:none;padding:11px 14px 4px;border-bottom:.5px solid var(--sep);cursor:pointer;}
+#sales-list>.card:first-of-type{border-radius:16px 16px 0 0;}#sales-list>.card:last-child{border-radius:0 0 16px 16px;border-bottom:0;}#sales-list>.card:first-of-type:last-child{border-radius:16px;}
+.sc-w{display:flex;align-items:flex-start;gap:11px;}.sc-w>.sc{flex:1;min-width:0;}.sc-w>.ui-morebtn{background:none;margin:-6px -10px 0 -6px;min-width:36px;min-height:36px;}
+.sc-n{font:600 16px/1.3 var(--font);color:var(--label);background:none;border:0;padding:0;text-align:left;cursor:pointer;overflow-wrap:anywhere;}
+.sc-n:focus-visible,.vc-ln:focus-visible,#trk-chips button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px;}
+#sales-list:not(.sel) .sale-cb,.ui-selrow:not(.sel) .ui-selall{display:none;}#sales-list .sale-cb{margin:18px 0 0;flex:none;}
+.dpo{display:grid!important;grid-template-columns:44px minmax(0,1fr) auto;column-gap:11px;cursor:pointer;align-items:start;}
+.dpo>.bill-ph{grid-area:1/1/span 6/2;}.dpo>.dpo-m{grid-area:1/2;min-width:0;overflow-wrap:anywhere;}.dpo>.list-right{grid-area:1/3;}
+.dpo>.vsh,.dpo>.vjr,.dpo>.vsh-add,.dpo>.dpo-x{grid-column:2/-1;min-width:0;}.dpo>.vjr,.dpo>.vsh-add{cursor:auto;}
+.dpo .list-main{font-size:16px;font-weight:600;}.dpo-x{font-size:12.5px;font-weight:600;color:#7a5200;padding-bottom:6px;}
+#dash-orders .dpo,#tracking-results-area .dpo{padding:11px 0 4px;}#dash-orders>.dpo:first-child,#tracking-results-area .card-title+.dpo{padding-top:0;}
 @media(min-width:1100px){
-  #dash-orders .dpo{grid-template-columns:240px minmax(0,1fr) 120px;column-gap:12px;}
-  .dpo>div:first-child{grid-area:1/1;}.dpo>.list-right{grid-area:1/3;}.dpo>.vsh{grid-column:2;margin-top:0;}.dpo>.vsh~.vsh{margin-top:8px;}
+  .dpo{grid-template-columns:44px 240px minmax(0,1fr) 110px;}
+  .dpo>.list-right{grid-area:1/4;}.dpo>.vsh,.dpo>.vjr,.dpo>.vsh-add,.dpo>.dpo-x{grid-column:3;}.dpo>.dpo-m{grid-row:1/span 2;}
 }
+.vc-ln{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:48px;padding:8px 0;background:none;border:0;border-top:.5px solid var(--sep);font:400 15px/1.35 var(--font);color:var(--label);text-align:left;cursor:pointer;}
+.vc-ln>:last-child{color:#636366;white-space:nowrap;flex:none;}.vc-ln small{display:block;font-size:12.5px;color:#636366;}
+#dash-lines{padding-top:2px;padding-bottom:2px;}#dash-lines .card-title,#dash-lines .card{all:unset;}
+#dash-lines>div:first-child .vc-ln:first-child{border-top:0;}
+#trk-chips{display:flex;gap:6px;margin-bottom:12px;}
+#trk-chips button{min-height:36px;border-radius:18px;padding:0 13px;font:600 13px var(--font);background:#fff;color:#3a3a3c;border:1px solid #d9dde5;cursor:pointer;white-space:nowrap;}
+#trk-chips button.late{color:#b3261e;}#trk-chips button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff;}
+#trk-q{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:12px;border:1px solid #cfd3dc;background:#fff;font-size:16px;margin-bottom:10px;}
+#ipt-card .trk-top{display:flex;gap:8px;}#ipt-card .trk-top .btn-p{flex:1;}#trk-tools-btn{width:48px;flex:none;padding-left:0;padding-right:0;}
+.trk-when{font-size:13px;color:#636366;margin:7px 4px 12px;}#trk-tools{margin-bottom:14px;}#trk-tools[hidden]{display:none;}
 #sales-chips{display:flex;gap:6px;margin-bottom:8px;}
 #sales-chips button{min-height:36px;border-radius:18px;padding:0 13px;font:600 13px var(--font);background:#fff;color:#3a3a3c;border:1px solid #d9dde5;cursor:pointer;white-space:nowrap;}
 #sales-ds-btn{min-height:36px;min-width:44px;margin-left:auto;border-radius:18px;padding:0 13px;font:600 13px var(--font);background:#fff;color:#3a3a3c;border:1px solid #d9dde5;cursor:pointer;white-space:nowrap;}
@@ -1531,9 +1560,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
   .sc-sh>:first-child{margin-top:0;}
 }
 
-/* ── S3: invoice card action row ── */
-.ui-cardactions{display:flex;align-items:center;gap:6px;margin-top:10px;flex-wrap:nowrap;}
-.ui-cardactions .btn-sm{padding-left:12px;padding-right:12px;flex-shrink:1;min-width:0;white-space:nowrap;}
+/* ── S3: the menu button of a row ── */
 .ui-morebtn{display:inline-flex;align-items:center;justify-content:center;width:var(--btn-h-sm);height:var(--btn-h-sm);margin-left:auto;
   border-radius:999px;border:none;background:var(--accent-tint);color:var(--accent-text);cursor:pointer;flex-shrink:0;}
 .ui-morebtn:active{background:var(--accent-tint2);}
@@ -1629,7 +1656,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 
 /* ── D1: dashboard ── */
 #money-toggle-btn{width:40px;height:40px;}
-#dash-orders .list-row,#dash-aging .list-row{padding:11px 0;}
+#dash-aging .list-row{padding:11px 0;gap:11px;justify-content:flex-start;}
 
 /* ── v15.9.0: elegant letters for titles and main amounts ── */
 .sec-title,.card-title,.modal-title,#sub-page-title,.stat-val,.list-amt,.sc-amt .amt{font-family:var(--serif)!important;font-variant-numeric:lining-nums;letter-spacing:0;}
@@ -1637,14 +1664,10 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 .sc-amt .amt,.list-amt{font-size:17px;line-height:1.25;white-space:nowrap;}
 
 /* ── v15.10.0: calmer cards ── */
-#sales-list .ui-cardactions{gap:4px;border-top:.5px solid var(--sep);padding-top:3px;margin-top:9px;}
-#sales-list .ui-cardactions .btn-sm{background:none;padding-left:0;padding-right:14px;}
-#sales-list .ui-cardactions .ui-morebtn{background:none;margin-right:-8px;}
-#sales-list>.card{padding-bottom:8px;}
 .inv-act{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;border-radius:10px;padding:6px 6px 6px 10px;font-size:13px;font-weight:600;}
 .inv-act.quiet{background:none!important;color:#7A5200!important;padding:0;margin-top:1px;font-weight:500;}
 #inv-list .inv-act.quiet .btn{background:none;padding-left:12px;padding-right:0;min-height:36px!important;}
-@media(hover:hover){#sales-list .ui-cardactions .btn-sm:hover,.inv-act.quiet .btn:hover{background:none;text-decoration:underline;}}
+@media(hover:hover){.inv-act.quiet .btn:hover{background:none;text-decoration:underline;}}
 
 /* ── v15.10.0: small movements ── */
 #nav-pill{position:absolute;left:0;top:0;border-radius:26px;background:var(--accent-tint);pointer-events:none;transition:transform .42s cubic-bezier(.3,1.35,.5,1),width .3s,height .3s;}
@@ -1920,30 +1943,22 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
   <div class="card" id="vc-pay-card" style="display:none;"></div>
   <div class="card" id="dash-await" style="display:none;"></div>
   <div class="card" id="dash-cpn" style="display:none;"></div>
-  <div class="card" id="dash-gst" style="display:none;"></div>
   <div class="card" id="dash-print" style="display:none;"></div>
   <div class="card" id="dash-reels" style="display:none;"></div>
   <div class="card">
     <div class="card-title">📦 Pending Orders</div>
     <div id="dash-orders"><div style="color:#aaa;font-size:13px;text-align:center;padding:20px;">Loading…</div></div>
   </div>
-  <!-- Outreach widget -->
-  <div class="card" id="dash-outreach" style="display:none;">
-    <div class="card-title">📬 Customer Outreach</div>
-    <div id="dash-outreach-content"></div>
-    <button class="btn btn-o" style="margin-top:10px;width:100%;" onclick="showSubPage('outreach')">Open Outreach Centre →</button>
+  <!-- v15.40.0: one line per job -->
+  <div class="card" id="dash-lines" style="display:none;">
+    <div id="dash-outreach" style="display:none;"></div>
+    <div id="dash-posting-queue" style="display:none;"></div>
+    <div id="dash-gst" style="display:none;"></div>
   </div>
-  <!-- Posting Queue Widget -->
-  <div class="card" id="dash-posting-queue" style="display:none;">
-    <div class="card-title">📱 Posting Queue</div>
-    <div id="dash-posting-content"></div>
-    <button class="btn btn-o" style="margin-top:10px;width:100%;" onclick="showPage('inventory',document.getElementById('bnav-inventory'))">Open Inventory →</button>
-  </div>
-
 
   <div class="card">
-    <div class="card-title">⚠️ Low / Aging Stock</div>
-    <div id="dash-aging"><div style="color:#aaa;font-size:13px;text-align:center;padding:20px;">Loading…</div></div>
+    <div class="card-title">⏳ Not selling (over 45 days)</div>
+    <div id="dash-aging"><div style="color:#636366;font-size:13px;text-align:center;padding:20px;">Loading…</div></div>
   </div>
 </div>
 
@@ -2271,6 +2286,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
   <div class="ui-scrollrow" id="sales-chips" role="group" aria-label="Show by status"></div>
   <!-- v15.5.0: selection and the Filters button on one line; every filter row sits in #sales-filt -->
   <div class="ui-selrow" style="gap:10px;">
+    <button type="button" class="ui-linkbtn" id="sales-sel-btn" aria-pressed="false" onclick="vcSelMode()">Select</button>
     <label class="ui-selall"><input type="checkbox" id="sel-all-cb" onchange="toggleSelectAll(this)"/><span id="sel-count">Select all</span></label>
     <button type="button" id="sales-ds-btn" aria-pressed="false" aria-label="Only dropship bills" onclick="setSalesDsFilter(_salesDs==='only'?'all':'only')">DS</button>
     <button type="button" class="btn btn-o btn-sm" id="sales-filt-btn" style="width:auto;" aria-expanded="false" aria-controls="sales-filt" onclick="vcSalesFiltToggle()">Filters ▾</button>
@@ -6418,7 +6434,7 @@ function showPage(id,btn){
     const _iph=document.getElementById('ip-hsn');if(_iph&&!_iph.options.length){_hsnManual.ip=false;initHsnSelect('ip',DEFAULT_HSN);}
     sbInitForm(); // v14.38.0
   }
-  if(id==='sales')renderSales();
+  if(id==='sales')renderSales();else if(_salesSel)vcSelMode(false); // v15.40.0
   if(id==='more'){renderSyncInfo();try{vcBkRefresh(false);}catch(e){}} // v15.12.0: backup card
   vcNavPill();if(_was!==id||_sub)vcSettle(pg); // v15.10.0
 }
@@ -6457,7 +6473,7 @@ function showSubPage(id){
   if(id==='pl')renderPLSubPage();
   if(id==='labels')loadLabelDefaults();
   if(id==='outreach')renderOutreachPage();
-  if(id==='tracking'){renderTrackingPage();_renderTrkUploadNote();_vcIpRenderFolder();vcIpAutoCheck(false);} // v14.85.0
+  if(id==='tracking'){_trkTools=null;vcTrkTools(_trkToolsOpen());_trkTools=null;renderTrackingPage();_renderTrkUploadNote();_vcIpRenderFolder();vcIpAutoCheck(false);} // v14.85.0
   if(id==='dsreport')renderDSReport();
   if(id==='courierspend')setCourierSpendPeriod('thismonth');
   if(id==='stockcount')scInitPage(); // v14.46.0
@@ -8214,47 +8230,98 @@ function vcShWarn(inv,td){
   return stale?{cls:'warn',text:'Not checked for '+_shPl(chk)}:null;
 }
 const _shAddBox=()=>'<div class="vsh-add"><input id="vsh-no" aria-label="Tracking number" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="200" placeholder="EE123456789IN" value="'+esc(_shAdd.val)+'" oninput="vcShAddType(this.value)" onkeydown="if(event.key===\'Enter\')vcShAddSave()"/><button type="button" class="btn btn-o btn-sm" onclick="openTrackScanner(\'vsh-no\')">📷 Scan</button><button type="button" class="btn btn-p btn-sm" onclick="vcShAddSave()">Save</button><div class="vsh-msg" role="alert">'+esc(_shAdd.msg)+'</div></div>';
+// ═══ v15.40.0 PLAIN WORDS FOR A BILL ROW (Sales, Home, Tracking) ═══
+const _VC_MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+// 'Today', 'Yesterday', '25 Dec'; the year only when it is not obvious
+function vcDayWord(v){
+  const d=_salesIso(v);if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return'';
+  const n=_shDays(d,_shIst());if(n===0)return'Today';if(n===1)return'Yesterday';
+  return+d.slice(8)+' '+_VC_MON[+d.slice(5,7)-1]+(n>300||n<-60?' '+d.slice(0,4):'');
+}
+const _vcOn=v=>{const w=vcDayWord(v);return!w?'':/^[TY]/.test(w)?' '+w.toLowerCase():' on '+w;};
+// India Post office codes at the end of a place name say nothing to a reader: "Ambala RMS" is Ambala
+function vcPlace(p){const s=_shTxt(p);return s.replace(/(?:\s+(?:H\.?O|S\.?O|B\.?O|G\.?P\.?O|RMS|NSH|ICH|PH|SPC|BPC|TMO)\.?)+$/i,'')||s;}
+const _VC_SAY=new Map([['dispatched',['Left','On the way']],['despatched',['Left','On the way']],['received',['Reached','Reached a post office']],['arrived',['Reached','Reached a post office']],['booked',['Posted from','Posted']],['bagged',['Packed at','Packed to go']],['delivered',['Delivered in','Delivered']],['out for delivery',['Out for delivery in','Out for delivery']]]);
+// A courier's scan in plain words; anything not in the list is shown as the courier wrote it. Not escaped.
+function vcSay(e,p){
+  const t=_shTxt(e),at=vcPlace(p),w=_VC_SAY.get(t.toLowerCase().replace(/^item\s+/,''));
+  return w?(at?w[0]+' '+at:w[1]):[t,at].filter(Boolean).join(' · ');
+}
+// "Bill 087" for this financial year's bills, the full number for any other
+function vcBillShort(no){
+  const s=String(no||''),m=s.match(/^INV\/(\d{4})-\d{2}\/(\d+)$/);if(!m)return s;
+  const t=_shIst();return+m[1]===+t.slice(0,4)-(+t.slice(5,7)<4?1:0)?'Bill '+m[2]:s;
+}
+// Photo of the first suit on the bill that has one, in the colour that was sold when it is known
+function vcBillPic(its){
+  for(const it of its||[]){
+    const p=it&&it.prodNo?_prodByNo(it.prodNo):null;if(!p||!Array.isArray(p.variants))continue;
+    const v=it.variantId?p.variants.filter(x=>x&&String(x.id)===String(it.variantId)):[];
+    for(const a of[v,p.variants]){const h=a.length?vcInvThumb({variants:a}):'';if(h.startsWith('<img'))return h.replace('class="inv-ph"','class="bill-ph"').replace('width="50" height="62"','width="44" height="56"').replace('VC_NO_PHOTO','VC_NO_SUIT');}
+  }
+  return VC_NO_SUIT;
+}
+const VC_NO_SUIT='<span class="bill-ph" aria-hidden="true">👗</span>';
+function vcDsMark(its){const n=its.filter(x=>x&&x.dsSupId).length;return!n?'':' · <span class="dsb">'+(n===its.length?'DS':'Part DS')+'</span>';}
+function vcBillSub(inv,its){return[esc(inv.itemsSummary),esc(vcDayWord(inv.invDate)||fmtDate(inv.invDate)),'<span title="'+esc(inv.invNo)+'">'+esc(vcBillShort(inv.invNo))+'</span>'].filter(x=>x&&!/><\/span>$/.test(x)).join(' · ')+vcDsMark(its);}
+// What the parcel line of a row says: {cls, text, day, bar, warn}
+function vcShState(inv,no){
+  const td=tdGet(no),manual=inv.deliveredManual===true||inv.deliveredManual==='true';
+  if(!td||(isGhostTrackingRecord(td)&&!_isDeliveredStatus(td.status))){
+    if(manual)return{cls:'green',text:'Marked delivered'+_vcOn(inv.deliveredManualOn)};
+    const age=_shDays(_salesIso(inv.invDate)||_shIst(),_shIst()),old=!vcShDone(inv)&&age>=SHIP_STALE_DAYS;
+    return{cls:old?'warn':'',text:'No update from '+getCourierInfo(no,inv.dispatchMethod,inv.courierOverride).name+' yet',warn:old?'Bill is '+_shPl(age)+' old':''};
+  }
+  const l=vcShLast(td),bk=vcBookedIso(td.bookedOn),del=_isDeliveredStatus(td.status);
+  if(del||manual){
+    const on=_salesIso(del?_shTxt(td.deliveredOn):inv.deliveredManualOn),k=bk&&on?_shDays(bk,on):-1;
+    return{cls:'green',text:(del?vcSay('delivered',l.p):'Marked delivered')+_vcOn(on),day:k>=0?'took '+_shPl(k):'',bar:4};
+  }
+  const w=vcShWarn(inv,td),odd=_dashOddStatus(td,l),k=/out for delivery/i.test(td.status+' '+l.e)?3:/^\s*(item\s+)?book/i.test(l.e)?1:2,d=bk&&!vcShDone(inv)?_shDays(bk,_shIst()):-1;
+  const when=l.iso?_vcIpIst(l.iso).date:(l.e?'':bk);
+  return{cls:w?w.cls:'',text:(odd?vcSay(odd,l.p):vcSay(l.e,l.p)||(bk?'Posted':_shTxt(td.status)||'On the way'))+_vcOn(when),day:d>=0?'day '+d:'',bar:k,warn:w?w.text:''};
+}
+function vcShLineHtml(st,open,tap,of){
+  const right=[of,st.day].filter(Boolean).join(' · ')+(open?' ⌄':' ›');
+  return'<button type="button" class="vsh p '+(st.cls||'')+'" aria-expanded="'+open+'" onclick="'+tap+'"><span class="r"><span>'+esc(st.text)+'</span><span>'+right+'</span></span>'
+    +(st.bar?'<span class="bar">'+[1,2,3,4].map(j=>'<i'+(j<=st.bar?' class="on"':'')+'></i>').join('')+'</span>':'')+(st.warn?'<span class="w">'+esc(st.warn)+'</span>':'')+'</button>';
+}
+// The line of a bill that has no number yet, with the box to add one
+function vcShNoNum(inv,open,tap){
+  const sent=vcShDone(inv)||inv.isShipped===true||inv.isShipped==='true'||inv.status==='Shipped',age=_shDays(_salesIso(inv.invDate)||_shIst(),_shIst()),late=sent&&!vcShDone(inv)&&age>6;
+  return'<button type="button" class="vsh p '+(late?'red':sent?'':'warn')+'" aria-expanded="'+open+'" onclick="'+tap+'"><span class="r"><span'+(sent?'':' class="w"')+'>'+(sent?'Posted, no tracking number':'No tracking number')+'</span><span class="vsh-plus">'+(open?'Close':'+ Add number')+'</span></span>'
+    +(late?'<span class="w">Late · bill is '+_shPl(age)+' old</span>':'')+'</button>'+(open?_shAddBox():'');
+}
 function vcShLines(inv,idx){
   const nos=_shNos(inv),dm=inv.dispatchMethod||'',id=String(inv.id);
-  const row=(a,b)=>'<span class="r"><span>'+a+'</span>'+(b?'<span>'+b+'</span>':'')+'</span>';
-  if(!nos.length){
-    if(dm==='walkin'||dm==='hand'||isVoidInvoice(inv))return'';
-    const sent=vcShDone(inv)||inv.isShipped===true||inv.isShipped==='true'||inv.status==='Shipped',open=!!_shAdd&&!_shAdd.dash&&_shAdd.id===id;
-    return'<button type="button" class="vsh'+(sent?'':' warn')+'" aria-expanded="'+open+'" onclick="vcShAddToggle('+idx+')"><span class="r"><span'+(sent?'':' class="w"')+'>'+(sent?'Posted, no tracking number':'No tracking number yet')+'</span><span class="vsh-plus">'+(open?'Close':'+ Add number')+'</span></span></button>'
-      +(open?_shAddBox():'');
-  }
-  return nos.map((no,n)=>{
-    const td=tdGet(no),ci=getCourierInfo(no,dm,inv.courierOverride),open=_shOpen.has(id+'|'+no),arrow=open?' ⌄':' ›';
-    const head='<b>'+esc(ci.name)+'</b> '+esc(no);
-    const wrap=(cls,h)=>'<button type="button" class="vsh '+cls+'" aria-expanded="'+open+'" onclick="vcShTap('+idx+','+n+')">'+h+'</button>'+(open?vcShJourney(inv,idx,n):'');
-    const manual=inv.deliveredManual===true||inv.deliveredManual==='true';
-    if(!td||(isGhostTrackingRecord(td)&&!_isDeliveredStatus(td.status)&&!manual)){
-      if(manual)return wrap('green',row(head,arrow)+'<b>Marked delivered</b> '+esc(fmtDate(inv.deliveredManualOn)));
-      const age=_shDays(_salesIso(inv.invDate)||_shIst(),_shIst()),old=!vcShDone(inv)&&age>=SHIP_STALE_DAYS;
-      return wrap(old?'warn':'',row(head,arrow)+(old?'<span class="w">No update yet · bill is '+_shPl(age)+' old</span>':'No update from '+esc(ci.name)+' yet'));
-    }
-    const l=vcShLast(td),bk=vcBookedIso(td.bookedOn),del=_isDeliveredStatus(td.status);
-    if(del||manual){
-      const on=del?_shTxt(td.deliveredOn):inv.deliveredManualOn,di=_salesIso(on),k=bk&&di?_shDays(bk,di):-1;
-      return wrap('green',row(head,(k>=0?'took '+_shPl(k):'')+arrow)+'<span class="bar"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><b>'+(del?'Delivered':'Marked delivered')+'</b>'+(di?' '+esc(fmtDate(di)):'')+(del&&l.p?' · '+esc(l.p):''));
-    }
-    const w=vcShWarn(inv,td),k=/out for delivery/i.test(td.status+' '+l.e)?3:/^\s*(item\s+)?book/i.test(l.e)?1:2,day=bk&&!vcShDone(inv)?_shDays(bk,_shIst()):-1;
-    return wrap(w?w.cls:'',row(head,(day>=0?'day '+day:'')+arrow)+'<span class="bar">'+[1,2,3,4].map(j=>'<i'+(j<=k?' class="on"':'')+'></i>').join('')+'</span><b>'+esc(l.e||td.status||'In Transit')+'</b>'
-      +[l.p,l.d||(!l.e&&bk?'booked '+fmtDate(bk):'')].filter(Boolean).map(x=>' · '+esc(x)).join('')+(w?'<span class="w">'+esc(w.text)+'</span>':''));
-  }).join('');
+  if(!nos.length)return dm==='walkin'||dm==='hand'||isVoidInvoice(inv)?'':vcShNoNum(inv,!!_shAdd&&!_shAdd.dash&&_shAdd.id===id,'vcShAddToggle('+idx+')');
+  return nos.map((no,n)=>{const open=_shOpen.has(id+'|'+no);return vcShLineHtml(vcShState(inv,no),open,'vcShTap('+idx+','+n+')',nos.length>1?(n+1)+' of '+nos.length:'')+(open?vcShJourney(inv,idx,n):'');}).join('');
+}
+// Sales: a tap on a row opens the bill, or ticks it while selecting. The buttons, the parcel line and its details keep their own taps.
+let _salesSel=false;
+function vcSelMode(on){
+  _salesSel=on===undefined?!_salesSel:!!on;
+  const b=document.getElementById('sales-sel-btn');if(b){b.textContent=_salesSel?'Done':'Select';b.setAttribute('aria-pressed',String(_salesSel));b.parentElement.classList.toggle('sel',_salesSel);}
+  document.getElementById('sales-list')?.classList.toggle('sel',_salesSel);
+  if(!_salesSel)uiClearSelection();
+}
+function vcSaleTap(e,idx){
+  const t=e.target;if(t.closest('.vsh,.vjr,.vsh-add,.ui-morebtn,.sc-act,.sale-cb,a'))return;
+  if(!_salesSel){viewInvoiceByIdx(idx);return;}
+  const c=document.querySelector('.sale-cb[data-idx="'+idx+'"]');if(c){c.checked=!c.checked;updateSelCount();}
 }
 function vcShJourney(inv,idx,n){
   const nos=_shNos(inv),no=nos[n],td=tdGet(no)||{},ci=getCourierInfo(no,inv.dispatchMethod,inv.courierOverride),l=vcShLast(td),many=nos.length>1?' (whole bill)':'';
-  let s=_vcScansList(td.scans).reverse().map(x=>[x[1],x[2],_vcIpIst(x[0]).text]);
-  if(!s.length&&l.e)s=[[l.e,l.p,l.full]];
+  let s=_vcScansList(td.scans).reverse().map(x=>[vcSay(x[1],x[2]),_vcIpIst(x[0]).text]);
+  if(!s.length&&l.e)s=[[vcSay(l.e,l.p),l.full]];
   const f=[],add=(k,v)=>{if(v)f.push('<span>'+k+'</span><span>'+esc(v)+'</span>');},paid=parseFloat(inv.shippingCost)||0,chg=parseFloat(inv.shipping)||0,tar=_vcIpTariff(td.tariff),bk=vcBookedIso(td.bookedOn),up=_vcIpIst(td.updatedAt);
-  add('Booked at',_shTxt(td.bookedAt));add('Booked on',bk?fmtDate(bk):'');add('Going to',_shTxt(td.destination));
+  add(esc(ci.name),no);add('Booked at',_shTxt(td.bookedAt));add('Booked on',bk?fmtDate(bk):'');add('Going to',_shTxt(td.destination));
   if(many&&tar)add('This parcel','₹'+tar.toFixed(2));
   add('Shipping charged'+many,chg?'₹'+chg.toLocaleString('en-IN'):'Free');
   add('You paid'+many,paid?'₹'+paid.toFixed(2):'Not entered yet');
   add('Last checked',up?up.text:'Not yet');
   const b=(t,fn)=>'<button type="button" class="btn btn-o btn-sm" onclick="vcShAct('+idx+','+n+',\''+fn+'\')">'+t+'</button>';
-  return'<div class="vjr"><div>'+(s.length?s.map((x,i)=>'<div class="tl'+(i===s.length-1?' last':'')+'"><b>'+esc(x[0])+'</b><div class="t">'+[x[1],x[2]].filter(Boolean).map(esc).join(' · ')+'</div></div>').join(''):'<div class="t" style="padding-bottom:8px;">No scans saved yet.</div>')+'</div><div class="f">'+f.join('')+'</div><div class="bt">'
+  return'<div class="vjr"><div>'+(s.length?s.map((x,i)=>'<div class="tl'+(i===s.length-1?' last':'')+'"><b>'+esc(x[0])+'</b><div class="t">'+esc(x[1])+'</div></div>').join(''):'<div class="t" style="padding-bottom:8px;">No scans saved yet.</div>')+'</div><div class="f">'+f.join('')+'</div><div class="bt">'
     +b('Copy no.','copy')+b(esc(ci.name),'site')+(isVoidInvoice(inv)?'':b('Send','send'))+'</div></div>';
 }
 // Redraws the shipping part of one bill only: quick, and the ticks on other bills stay.
@@ -8302,7 +8369,7 @@ async function vcShAddSave(){
     const before={...inv},old=inv.tracking||'',map=await resolveUnknownCouriers(nos,inv.courierOverride);
     inv.tracking=nos.join(', ');inv.courierOverride=map;inv.invUpdatedAt=new Date().toISOString();
     const dash=_shAdd&&_shAdd.dash;
-    vcLogEdit(before,inv);delete inv.html;_shAdd=null;save();renderSales();if(dash)renderDashboard();
+    vcLogEdit(before,inv);delete inv.html;_shAdd=null;save();renderSales();if(dash)renderDashboard();if(dash==='t')renderTrackingPage();
     _vcTrackSaved(inv,inv.tracking,old);
   }finally{_shSaving=false;}
 }
@@ -8380,41 +8447,22 @@ function renderSales(){
     const _sh=vcShLines(inv,idx),_once=_sh&&!isVoidInvoice(inv)&&_bk.label!=='Part Delivered'; // v15.10.0: the shipping line already says the status
     const shipped=_bk.bucket==='Delivered'||_bk.bucket==='HandDelivered'||_bk.label==='Part Delivered'
       ||inv.isShipped===true||inv.isShipped==='true'||inv.status==='Shipped';
-    const ph=phoneKey(inv.custWhatsapp||inv.custPhone||'');
-    const rel=getInvReligion(inv);
-    const col={Muslim:'#1a7f3c',Sikh:'#c47b00',Hindu:'#c0392b',Unknown:'#888'}[rel]||'#888';
-    // DS badge: scan itemsArr to determine full/partial dropship
-    const _dsItems=expandItems(inv.itemsArr||[]);
-    const _dsTagged=_dsItems.filter(it=>it.dsSupId&&it.dsSupId!=='');
-    const _dsBadge=_dsItems.length>0&&_dsTagged.length===_dsItems.length
-      ?'<span style="margin-left:5px;font-size:10px;font-weight:700;color:#fff;background:#e67e22;padding:1px 6px;border-radius:6px;">📦 DS</span>'
-      :_dsTagged.length>0
-        ?'<span style="margin-left:5px;font-size:10px;font-weight:700;color:#e67e22;background:#fff3e0;border:1px solid #e67e22;padding:1px 6px;border-radius:6px;">📦 Partial DS</span>'
-        :'';
+    const _its=expandItems(inv.itemsArr||[]);
     const _h=_salesH[String(inv.id)];
-    return`<div class="card" data-sid="${esc(String(inv.id))}" style="margin-bottom:10px;${_h?'contain-intrinsic-size:auto '+_h+'px;':''}">
-      <div style="display:flex;align-items:flex-start;gap:10px;">
-        <input type="checkbox" class="sale-cb" data-idx="${idx}" onchange="updateSelCount()" style="width:18px;height:18px;margin-top:3px;flex-shrink:0;"/>
-        <div class="sc" style="flex:1;min-width:0;">
-          <div class="sc-id"><div style="font-weight:700;font-size:15px;color:var(--brown);">${esc(inv.invNo)||'—'}${inv._dupWarning?'<span style="margin-left:5px;font-size:10px;font-weight:700;color:#fff;background:#e67e22;padding:1px 6px;border-radius:6px;">⚠️ DUPLICATE NO.</span>':''}${_dsBadge}</div>
-            <div class="d">${fmtDate(inv.invDate)} · ${esc(inv.custState)||'—'}${inv.channel?' · '+esc(inv.channel):''}</div></div>
-          <div class="sc-amt"><div class="amt" style="font-weight:700;color:var(--brown);">₹${parseFloat(inv.grandTotal||0).toLocaleString('en-IN')}</div>${_once?'':badge}</div>
-          <div class="sc-nm"><div class="n"><span>${esc(inv.custName)||'—'}</span>
-            <span style="font-size:10px;font-weight:700;color:#fff;background:${col};padding:1px 7px;border-radius:8px;">${rel}</span>
-            <button data-rphone="${ph}" data-rname="${esc(inv.custName||'')}" data-rcurrent="${rel}"
-              style="font-size:10px;color:#888;background:none;border:none;padding:0;cursor:pointer;text-decoration:underline;"
-              onclick="showReligionOverride(this)">Change</button></div>${esc(inv.itemsSummary)||''}</div>
+    return`<div class="card" data-sid="${esc(String(inv.id))}" style="${_h?'contain-intrinsic-size:auto '+_h+'px;':''}" onclick="vcSaleTap(event,${idx})">
+      <div class="sc-w">
+        <input type="checkbox" class="sale-cb" data-idx="${idx}" aria-label="Select ${esc(inv.custName||inv.invNo||'bill')}" onchange="updateSelCount()"/>
+        ${vcBillPic(_its)}
+        <div class="sc">
+          <div class="sc-id"><button type="button" class="sc-n">${esc(inv.custName)||'No name'}</button>${inv._dupWarning?'<span style="margin-left:5px;font-size:11.5px;font-weight:700;color:#fff;background:#B45309;padding:1px 6px;border-radius:6px;">⚠️ DUPLICATE NO.</span>':''}</div>
+          <div class="sc-amt"><div class="amt" style="font-weight:700;color:var(--brown);">₹${(parseFloat(inv.grandTotal)||0).toLocaleString('en-IN')}</div>${_once?'':badge}</div>
+          <div class="sc-nm">${vcBillSub(inv,_its)}</div>
           <div class="sc-sh">${_sh}</div>
           <div class="sc-act">
-          <div class="ui-cardactions">
-            <button class="btn btn-o btn-sm" onclick="viewInvoiceByIdx(${idx})">${vcIc('👁')} View</button>
-            <button class="btn btn-o btn-sm" onclick="openShareModal(salesFiltered[${idx}])">${vcIc('📤')} Share</button>
-            <button class="btn btn-o btn-sm" onclick="editInvoiceByIdx(${idx})">${vcIc('✏')} Edit</button>
-            <button type="button" class="ui-morebtn" aria-label="More actions" title="More actions" data-shipped="${shipped?1:0}" data-mdel="${manualDelivered?1:0}" data-st="${esc(_invSt)}" onclick="uiInvMenu(${idx},this)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18" cy="12" r="1.3" fill="currentColor"/></svg></button>
-          </div>
           ${vcDnBlock(inv)}${(()=>{const invCNs=creditNotes.filter(cn=>String(cn.refInvId)===String(inv.id));if(!invCNs.length)return'';return'<div style="margin-top:8px;border-top:1px solid #e8dcc8;padding-top:8px;">'+invCNs.map(cn=>'<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;"><div><span style="font-size:11px;font-weight:700;color:#c0392b;">'+esc(cn.cnNo)+'</span> <span style="font-size:11px;color:#888;">'+fmtDate(cn.cnDate)+' · '+esc(cn.reason)+'</span></div><div style="display:flex;align-items:center;gap:6px;"><span style="font-size:12px;font-weight:700;color:#c0392b;">−₹'+parseFloat(cn.creditAmount||0).toLocaleString('en-IN')+'</span><button class="btn btn-o btn-sm" style="padding:4px 8px;font-size:10px;min-height:0;" onclick="printCreditNote('+JSON.stringify(cn).replace(/"/g,'&quot;')+')">🖨️</button></div></div>').join('')+'</div>'})()}
           </div>
         </div>
+        <button type="button" class="ui-morebtn" aria-label="More actions" title="More actions" data-shipped="${shipped?1:0}" data-mdel="${manualDelivered?1:0}" data-st="${esc(_invSt)}" onclick="uiInvMenu(${idx},this)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18" cy="12" r="1.3" fill="currentColor"/></svg></button>
       </div>
     </div>`;
   }catch(e){_salesBad.push(String(inv.invNo||inv.id));return'';}}).join('');
@@ -10861,69 +10909,62 @@ let _dashOpen=new Set(); // details open on Home: billId|number (apart from Sale
 const _dashInv=id=>invoices.find(i=>String(i.id)===id);
 // A status that says more than "on the way" (Exception, Expired, Delivery Attempted) is shown in place of the last scan
 function _dashOddStatus(td,l){const s=_shTxt(td.status);return s&&l.e&&!_isDeliveredStatus(s)&&!/^(in transit|pending|not delivered|undelivered|shipped|booked)$/i.test(s)&&!l.e.toLowerCase().includes(s.toLowerCase())?s:'';}
-function vcDashLines(inv){
+// w: where the row is drawn, 'h' Home or 't' Tracking (the Add number box shows on one of them only)
+function vcDashLines(inv,w){
   const nos=_shNos(inv),id=String(inv.id);
-  const line=(cls,open,tap,a,b,w)=>'<button type="button" class="vsh '+cls+'" aria-expanded="'+open+'" onclick="'+tap+'"><span class="r"><span>'+a+'</span><span'+(tap==='vcDashAdd(this)'?' class="vsh-plus"':'')+'>'+b+'</span></span>'+(w?'<span class="w">'+esc(w)+'</span>':'')+'</button>';
-  const age=_shDays(_salesIso(inv.invDate)||_shIst(),_shIst());
-  if(!nos.length){
-    const sent=inv.isShipped===true||inv.isShipped==='true'||inv.status==='Shipped',late=sent&&age>6,open=!!_shAdd&&!!_shAdd.dash&&_shAdd.id===id;
-    return line(late?'red':sent?'':'warn',open,'vcDashAdd(this)',sent?'<b>Posted, no tracking number</b>':'<span class="w">No tracking number yet</span>',open?'Close':'+ Add number',late?'Late · bill is '+_shPl(age)+' old':'')+(open?_shAddBox():'');
-  }
-  return nos.map((no,n)=>{
-    const td=tdGet(no),ci=getCourierInfo(no,inv.dispatchMethod,inv.courierOverride),open=_dashOpen.has(id+'|'+no),of=nos.length>1?(n+1)+' of '+nos.length:'';
-    const wrap=(cls,a,day,w)=>line(cls,open,'vcDashTap(this,'+n+')',a,[of,day].filter(Boolean).join(' · ')+(open?' ⌄':' ›'),w)+(open?vcDashJourney(inv,no):'');
-    if(!td||(isGhostTrackingRecord(td)&&!_isDeliveredStatus(td.status))){
-      const old=age>=SHIP_STALE_DAYS;
-      return wrap(old?'warn':'','No update from '+esc(ci.name)+' yet','',old?'Bill is '+_shPl(age)+' old':'');
-    }
-    const l=vcShLast(td),bk=vcBookedIso(td.bookedOn),del=_isDeliveredStatus(td.status),w=vcShWarn(inv,td),d=bk&&!del?_shDays(bk,_shIst()):-1;
-    return wrap(del?'green':w?w.cls:'','<b>'+esc(del?'Delivered':_dashOddStatus(td,l)||l.e||td.status||'In Transit')+'</b>'+(l.p?' · '+esc(l.p):''),d>=0?'day '+d:'',w?w.text:'');
-  }).join('');
+  if(!nos.length)return vcShNoNum(inv,!!_shAdd&&_shAdd.dash===w&&_shAdd.id===id,'vcDashAdd(this)');
+  return nos.map((no,n)=>{const td=tdGet(no),open=_dashOpen.has(id+'|'+no),miss=w==='t'?_vcIpGaps(td):'';
+    return vcShLineHtml(vcShState(inv,no),open,'vcDashTap(this,'+n+')',nos.length>1?(n+1)+' of '+nos.length:'')+(miss?'<div class="dpo-x">⚠️ '+miss+'</div>':'')+(open?vcDashJourney(inv,no,w):'');}).join('');
 }
-function vcDashJourney(inv,no){
+function vcDashJourney(inv,no,w){
   const td=tdGet(no)||{},ci=getCourierInfo(no,inv.dispatchMethod,inv.courierOverride),l=vcShLast(td),del=_isDeliveredStatus(td.status),lc=v=>String(v||'').trim().toLowerCase();
   const s=_vcScansList(td.scans).reverse(),odd=_dashOddStatus(td,l);
   if(!odd&&s.length&&(!l.e||lc(s[0][1])===lc(l.e))&&(!l.p||!_shTxt(s[0][2])||lc(s[0][2])===lc(l.p)))s.shift(); // the line above already says the newest scan
   const f=[],add=(k,v)=>{if(v)f.push('<span>'+esc(k)+'</span><span>'+esc(v)+'</span>');},bk=vcBookedIso(td.bookedOn),up=_vcIpIst(td.updatedAt),on=del?_salesIso(_shTxt(td.deliveredOn)):'';
   add(ci.name,no);
-  if(odd&&!s.some(x=>lc(x[1])===lc(l.e)))add('Last event',l.e);
+  if(odd&&!s.some(x=>lc(x[1])===lc(l.e)))add('Last event',vcSay(l.e,l.p));
   if(!s.some(x=>/book/i.test(x[1])))add('Booked',[_shTxt(td.bookedAt),bk?fmtDate(bk):''].filter(Boolean).join(' · '));
   if(!del)add('Going to',_shTxt(td.destination));
   add('Delivered on',on?fmtDate(on):'');
   if(!on)add('Last scan',l.full);
   add('Last checked',up?up.text:'Not yet');
+  if(w==='t'){const tr=_vcIpTariff(td.tariff);add('Postage',tr?'₹'+tr.toFixed(2):'');add('Reference',_shTxt(td.bookingRef));}
   const b=(t,fn)=>'<button type="button" class="btn btn-o btn-sm" data-no="'+esc(no)+'" onclick="vcDashAct(this,\''+fn+'\')">'+t+'</button>';
-  return'<div class="vjr">'+(s.length?'<div class="t" style="padding-bottom:6px;">'+(odd?'Scans so far':'Before this')+'</div><div>'+s.map((x,i)=>'<div class="tl'+(i===s.length-1?' last':'')+'"><b>'+esc(x[1])+'</b><div class="t">'+[x[2],(_vcIpIst(x[0])||{}).text].filter(Boolean).map(esc).join(' · ')+'</div></div>').join('')+'</div>'
+  return'<div class="vjr">'+(s.length?'<div class="t" style="padding-bottom:6px;">'+(odd?'Scans so far':'Before this')+'</div><div>'+s.map((x,i)=>'<div class="tl'+(i===s.length-1?' last':'')+'"><b>'+esc(vcSay(x[1],x[2]))+'</b><div class="t">'+esc((_vcIpIst(x[0])||{}).text||'')+'</div></div>').join('')+'</div>'
     :'<div class="t" style="padding-bottom:8px;">No earlier scans saved.</div>')+'<div class="f">'+f.join('')+'</div><div class="bt">'+b('Copy no.','copy')+b(esc(ci.name),'site')+b('Send','send')+'</div></div>';
 }
-function vcDashRow(inv){
-  const its=expandItems(inv.itemsArr||[]),ds=its.filter(x=>x.dsSupId).length;
-  const badge=!ds?'':ds===its.length
-    ?'<span style="font-size:10px;font-weight:700;color:#fff;background:#e67e22;padding:1px 6px;border-radius:6px;margin-left:4px;">📦 DS</span>'
-    :'<span style="font-size:10px;font-weight:700;color:#e67e22;background:#fff3e0;border:1px solid #e67e22;padding:1px 6px;border-radius:6px;margin-left:4px;">📦 Partial DS</span>';
-  return'<div class="list-row dpo" data-id="'+esc(String(inv.id))+'" onclick="vcDashRowTap(event,this)"><div><div class="list-main">'+esc(inv.custName)+badge+'</div><div class="list-sub">'+esc(inv.invNo||'—')+' · '+esc(fmtDate(inv.invDate))+'</div></div>'
-    +'<div class="list-right"><div class="list-amt">₹'+parseFloat(inv.grandTotal||0).toLocaleString('en-IN')+'</div></div>'+vcDashLines(inv)+'</div>';
+function vcDashRow(inv,w){
+  const its=expandItems(inv.itemsArr||[]);
+  return'<div class="list-row dpo" data-id="'+esc(String(inv.id))+'" data-w="'+w+'" onclick="vcDashRowTap(event,this)">'+vcBillPic(its)+'<div class="dpo-m"><div class="list-main">'+(esc(inv.custName)||'No name')+'</div><div class="list-sub" style="font-size:13px;">'+vcBillSub(inv,its)+'</div></div>'
+    +'<div class="list-right"><div class="list-amt">₹'+(parseFloat(inv.grandTotal)||0).toLocaleString('en-IN')+'</div></div>'+vcDashLines(inv,w)+'</div>';
 }
 function vcDashRowTap(e,el){if(!e.target.closest('.vsh,.vjr,.vsh-add'))openInvoiceFromDash(el.dataset.id);}
-function vcDashRedraw(id){
-  const el=[...document.querySelectorAll('#dash-orders .dpo')].find(x=>x.dataset.id===id),inv=_dashInv(id);
-  if(el&&inv)el.outerHTML=vcDashRow(inv);
-}
+const _dashRows=id=>[...document.querySelectorAll('.dpo')].filter(x=>x.dataset.id===id);
+function vcDashRedraw(id){const inv=_dashInv(id);if(inv)_dashRows(id).forEach(el=>{el.outerHTML=vcDashRow(inv,el.dataset.w);});}
 const _dashId=el=>el.closest('.dpo').dataset.id;
-function _dashFocus(id,n){[...document.querySelectorAll('#dash-orders .dpo')].find(x=>x.dataset.id===id)?.querySelectorAll('.vsh')[n]?.focus({preventScroll:true});}
+function _dashFocus(id,n,w){_dashRows(id).find(x=>x.dataset.w===w)?.querySelectorAll('.vsh')[n]?.focus({preventScroll:true});}
+// Redraws a list while the Add number box may be in use: what is typed and the cursor stay
+function _vshKeep(box,draw){
+  const a=document.activeElement,t=a&&a.id==='vsh-no'&&box.contains(a)?[a.selectionStart,a.selectionEnd]:null;
+  draw();
+  if(t){const n=document.getElementById('vsh-no');if(n){n.focus({preventScroll:true});try{n.setSelectionRange(t[0],t[1]);}catch(e){}}}
+}
 function vcDashTap(el,n){
-  const id=_dashId(el),inv=_dashInv(id);if(!inv)return;
+  const id=_dashId(el),w=el.closest('.dpo').dataset.w,inv=_dashInv(id);if(!inv)return;
   const k=id+'|'+_shNos(inv)[n];if(!_dashOpen.delete(k))_dashOpen.add(k);
-  vcDashRedraw(id);_dashFocus(id,n);
+  vcDashRedraw(id);_dashFocus(id,n,w);
 }
 function vcDashAct(el,act){const inv=_dashInv(_dashId(el));if(inv)_shDo(inv,el.dataset.no,act);}
 function vcDashAdd(el){
-  const id=_dashId(el),old=_shAdd,same=!!old&&!!old.dash&&old.id===id;
-  _shAdd=same?null:{id,val:'',msg:'',ok:'',dash:true};
+  const id=_dashId(el),w=el.closest('.dpo').dataset.w,old=_shAdd,same=!!old&&old.dash===w&&old.id===id;
+  _shAdd=same?null:{id,val:'',msg:'',ok:'',dash:w};
   if(old&&!old.dash)vcShRedraw(old.id);else if(old&&!same)vcDashRedraw(old.id);
   vcDashRedraw(id);
-  if(_shAdd)document.getElementById('vsh-no')?.focus();else _dashFocus(id,0);
+  if(_shAdd)document.getElementById('vsh-no')?.focus();else _dashFocus(id,0,w);
 }
+// v15.40.0: small jobs on Home are one line each, in one box that shows only when there is a job
+const vcLn=(label,right,tap,sub,attr)=>'<button type="button" class="vc-ln" '+(attr||'')+' onclick="'+tap+'"><span>'+label+(sub?'<small>'+sub+'</small>':'')+'</span><span>'+right+' ›</span></button>';
+function vcDashLinesBox(){const b=document.getElementById('dash-lines');if(b)b.style.display=[...b.children].some(x=>x.style.display!=='none')?'block':'none';}
 function renderDashboard(){
   const invoices=(typeof vcViewInvs==='function')?vcViewInvs():_vcAllInvs(); // v14.67.0: GST era only when that view is on
   try{renderAwaitCard();}catch(e){console.warn('await card',e);} // v14.65.0
@@ -11008,21 +11049,17 @@ function renderDashboard(){
   _grpAwaitingUpdate.sort(_oldestFirst);
   _grpOverdue.sort(_oldestFirst);
   _grpInTransit.sort(_oldestFirst);
-  const _pendingAll=[..._grpNoTracking,..._grpAwaitingUpdate,..._grpOverdue,..._grpInTransit];
-  const _ae=document.activeElement,_typing=_ae&&_ae.id==='vsh-no'&&dord&&dord.contains(_ae)?[_ae.selectionStart,_ae.selectionEnd]:null; // a sync must not stop the typing
-  if(dord)dord.innerHTML=_pendingAll.length?_pendingAll.map(vcDashRow).join(''):'<div style="color:#aaa;font-size:13px;text-align:center;padding:16px;">All orders delivered ✅</div>';
-  if(_typing){const n=document.getElementById('vsh-no');if(n){n.focus({preventScroll:true});try{n.setSelectionRange(_typing[0],_typing[1]);}catch(e){}}}
-  const agingAll=inventory.filter(p=>(parseInt(p.qty)||0)>0).sort((a,b)=>getAgeDays(b.dateAdded)-getAgeDays(a.dateAdded));
+  // v15.40.0: late first, then parcels not checked for days, then bills with no number
+  const _stale=inv=>_shNos(inv).some(t=>{const td=tdGet(t);return td&&vcShWarn(inv,td);});
+  const _pendingAll=[..._grpOverdue,..._grpInTransit.filter(_stale),..._grpNoTracking,..._grpAwaitingUpdate,..._grpInTransit.filter(i=>!_stale(i))];
+  if(dord)_vshKeep(dord,()=>{dord.innerHTML=_pendingAll.length?_pendingAll.map(x=>vcDashRow(x,'h')).join(''):'<div style="color:#636366;font-size:13px;text-align:center;padding:16px;">All orders delivered ✅</div>';});
+  const agingAll=inventory.filter(p=>(parseInt(p.qty)||0)>0&&getAgeDays(p.dateAdded)>45).sort((a,b)=>getAgeDays(b.dateAdded)-getAgeDays(a.dateAdded));
   const dag=document.getElementById('dash-aging');
-  if(dag)dag.innerHTML=agingAll.length?agingAll.slice(0,8).map(p=>{
-    const ac=ageColor(getAgeDays(p.dateAdded));
-    return`<div class="list-row"><div style="flex:1;">
-      <div style="display:flex;align-items:center;gap:8px;"><span style="font-size:16px;font-weight:700;color:var(--brown);">#${p.prodNo}</span>
-      <span style="background:${ac.bg};color:${ac.fg};padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;">${getAgeDays(p.dateAdded)}d</span></div>
-      <div style="font-size:13px;font-weight:500;">${esc(p.name)}</div>
-      <div style="font-size:11px;color:#888;">${p.qty} left · ${fmtDate(p.dateAdded)}</div>
-    </div></div>`;}).join('')+(agingAll.length>8?`<div style="text-align:center;padding:10px;font-size:13px;color:var(--gold);cursor:pointer;" onclick="showPage('inventory',document.getElementById('bnav-inventory'))">View all ${agingAll.length} →</div>`:'')
-    :'<div style="color:#aaa;font-size:13px;text-align:center;padding:16px;">No unsold stock ✅</div>';
+  if(dag)dag.innerHTML=agingAll.length?agingAll.slice(0,8).map(p=>'<div class="list-row">'+vcBillPic([{prodNo:p.prodNo}])+'<div style="flex:1;min-width:0;"><div class="list-main" style="font-size:16px;font-weight:600;">'+(esc(p.name)||'#'+esc(String(p.prodNo)))+'</div><div class="list-sub" style="font-size:13px;">#'+esc(String(p.prodNo))+' · '+(parseInt(p.qty)||0)+' left · '+getAgeDays(p.dateAdded)+' days in stock</div></div>'
+      +(p.sellPrice?'<div class="list-amt">₹'+(parseFloat(p.sellPrice)||0).toLocaleString('en-IN')+'</div>':'')+'</div>').join('')
+    +(agingAll.length>8?'<button type="button" class="vc-ln" onclick="showPage(\'inventory\',document.getElementById(\'bnav-inventory\'))"><span>See all '+agingAll.length+'</span><span>›</span></button>':'')
+    :'<div style="color:#636366;font-size:13px;text-align:center;padding:16px;">Nothing older than 45 days ✅</div>';
+  vcDashLinesBox();
 }
 
 // ═══════════════════════════════════════════
@@ -14360,44 +14397,24 @@ async function renderOutreachWidget(){
   });
 
   const widget=document.getElementById('dash-outreach');
-  const content=document.getElementById('dash-outreach-content');
-  if(!widget||!content)return;
+  if(!widget)return;
 
   const deliveryReviews=getPendingDeliveryReviews();
 
   if(followupsDue.length===0&&upcoming.length===0&&deliveryReviews.length===0){
-    widget.style.display='none';
+    widget.style.display='none';vcDashLinesBox();
     return;
   }
 
   widget.style.display='block';
   let html='';
-  if(deliveryReviews.length>0){
-    // v14.39.1: tappable — opens the send list (Send on WhatsApp / Already sent / Skip per row)
-    html+=`<div onclick="showSubPage('outreach')" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;margin:2px 0 6px;background:var(--goldp);border-radius:10px;cursor:pointer;">
-      <span style="font-size:14px;font-weight:600;color:var(--brown);">📦 ${deliveryReviews.length} delivery message${deliveryReviews.length>1?'s':''} to send</span>
-      <span style="font-size:13px;font-weight:600;color:var(--brown);white-space:nowrap;">${deliveryPromptsHere()?'Send →':'📱 on phone'}</span>
-    </div>`;
-  }
-  if(isFuPaused()){
-    html+=`<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);">
-      <span style="font-size:13px;color:#888;">⏸ Follow-ups paused</span>
-      <button class="btn btn-o btn-sm" style="min-height:32px;font-size:11px;" onclick="toggleFuPause()">▶️ Resume</button>
-    </div>`;
-  }else if(followupsDue.length>0){
-    html+=`<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);">
-      <span style="font-size:13px;">📬 ${followupsDue.length} follow-up${followupsDue.length>1?'s':''} due</span>
-      <span style="font-size:12px;color:#888;">${followupsDue.length} customer${followupsDue.length>1?'s':''}</span>
-    </div>`;
-  }
-  upcoming.forEach(u=>{
-    const label=u.days===0?'Today':u.days===1?'Tomorrow':`In ${u.days} days`;
-    html+=`<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);">
-      <span style="font-size:13px;">🎉 ${esc(u.festival.name)} — ${label}</span>
-      <span style="font-size:12px;color:#888;">${u.eligible} customer${u.eligible>1?'s':''}</span>
-    </div>`;
-  });
-  content.innerHTML=html;
+  // v15.40.0: one line per job
+  const go="showSubPage('outreach')";
+  if(deliveryReviews.length>0)html+=vcLn('📦 Delivery messages to send',deliveryReviews.length+(deliveryPromptsHere()?'':' · on phone'),go);
+  if(isFuPaused())html+=vcLn('⏸ Follow-ups paused','Resume','toggleFuPause()');
+  else if(followupsDue.length>0)html+=vcLn('📬 Follow-ups due',followupsDue.length,go);
+  upcoming.forEach(u=>{html+=vcLn('🎉 '+esc(u.festival.name)+', '+(u.days===0?'today':u.days===1?'tomorrow':'in '+u.days+' days'),u.eligible+' customer'+(u.eligible>1?'s':''),go);});
+  widget.innerHTML=html;vcDashLinesBox();
 }
 
 // ── 45-DAY FOLLOW-UP POPUP ──
@@ -14929,8 +14946,7 @@ function isOverdueToPost(p){
 // ── POSTING QUEUE DASHBOARD WIDGET ──
 function renderPostingQueue(){
   const widget=document.getElementById('dash-posting-queue');
-  const content=document.getElementById('dash-posting-content');
-  if(!widget||!content)return;
+  if(!widget)return;
 
   const unsold=inventory.filter(p=>parseInt(p.qty||0)>0);
 
@@ -14941,23 +14957,14 @@ function renderPostingQueue(){
   const heavyDue=unsold.filter(p=>p.dateReel&&getDaysFromReel(p)>=60);
 
   if(!overdue.length&&!story1Due.length&&!story2Due.length&&!discountDue.length&&!heavyDue.length){
-    widget.style.display='none';return;
+    widget.style.display='none';vcDashLinesBox();return;
   }
   widget.style.display='block';
 
-  let html='';
-  const row=(icon,label,count,color)=>count>0?`
-    <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);">
-      <span style="font-size:13px;">${icon} ${label}</span>
-      <span style="font-size:12px;font-weight:700;color:${color};">${count} product${count>1?'s':''}</span>
-    </div>`:'';
-
-  html+=row('⚠️','Reel not yet posted (overdue)',overdue.length,'#e74c3c');
-  html+=row('📱','Post Story 1 due',story1Due.length,'#3498db');
-  html+=row('📱','Post Story 2 due',story2Due.length,'#8e44ad');
-  html+=row('🏷️','Consider discount (45+ days)',discountDue.length,'#e67e22');
-  html+=row('🔻','Heavy discount / bundle (60+ days)',heavyDue.length,'#922b21');
-  content.innerHTML=html;
+  // v15.40.0: one line; what is due, in words, under it
+  const n=x=>x.length+' ',w=[overdue.length?n(overdue)+'to post':'',story1Due.length?n(story1Due)+'for Story 1':'',story2Due.length?n(story2Due)+'for Story 2':'',discountDue.length?n(discountDue)+'to discount (45+ days)':'',heavyDue.length?n(heavyDue)+'for a big discount or bundle (60+ days)':''].filter(Boolean);
+  widget.innerHTML=vcLn('📱 Reels and stories',overdue.length+story1Due.length+story2Due.length+discountDue.length+heavyDue.length,"showPage('inventory',document.getElementById('bnav-inventory'))",w.join(' · '));
+  vcDashLinesBox();
 }
 
 function getDaysFromReel(p){
@@ -15386,23 +15393,6 @@ function isTrackingOverdue(td, invDate){
 }
 
 // Get top 1000 invoices sorted newest first that have India Post tracking numbers
-function getTop1000Tracked(){
-  // Expand: one entry per tracking number (multi-package invoices become multiple rows)
-  const expanded=[];
-  [...invoices]
-    .sort((a,b)=>(b.invDate||'')>(a.invDate||'')?1:-1)
-    .forEach(inv=>{
-      if(!inv.tracking)return;
-      inv.tracking.split(',').forEach(function(t){
-        t=t.trim();
-        if(/^[A-Z]{2}\d{9}IN$/i.test(t)){
-          expanded.push({...inv,_singleTracking:t});
-        }
-      });
-    });
-  return expanded.slice(0,1000);
-}
-
 // Shared lazy-loader for SheetJS (same CDN used elsewhere in the app)
 function ensureXLSX(cb){
   if(window.XLSX){cb();return;}
@@ -15500,11 +15490,11 @@ function _vcIpMissedNow(){
 }
 function _vcIpMissedBox(){
   const n=x=>x+' undelivered parcel'+(x===1?' was':'s were'),m=_vcIpMissedNow();
-  if(m.length)return '<div id="ipt-missed" style="'+_VC_IP_AMBER+'">⚠️ <strong>'+n(m.length)+' not updated</strong> by the last import. '+(m.length===1?'Its':'Their')+' customer page still shows the older details.'
-    +_vcIpNameList(m.map(x=>[x[0],x[1]==='nodata'?'India Post had no details yet':'not in the file']))+'</div>';
+  if(m.length)return '<details id="ipt-missed" style="'+_VC_IP_AMBER+'"><summary>⚠️ <strong>'+n(m.length)+' not updated</strong> by the last import</summary>'+(m.length===1?'Its':'Their')+' customer page still shows the older details.'
+    +_vcIpNameList(m.map(x=>[x[0],x[1]==='nodata'?'India Post had no details yet':'not in the file']))+'</details>';
   const b=vcIpBehind();if(!b.length)return '';
-  return '<div id="ipt-behind" style="'+_VC_IP_AMBER+'">⚠️ <strong>'+n(b.length)+' not in the last update</strong>.'
-    +_vcIpNameList(b.map(t=>{const u=(tdGet(t)||{}).updatedAt;return[t,_vcIpIst(u)?'updated '+_vcIpAgoText(u):'never tracked yet'];}))+'</div>';
+  return '<details id="ipt-behind" style="'+_VC_IP_AMBER+'"><summary>⚠️ <strong>'+n(b.length)+' not in the last update</strong></summary>'
+    +_vcIpNameList(b.map(t=>{const u=(tdGet(t)||{}).updatedAt;return[t,_vcIpIst(u)?'updated '+_vcIpAgoText(u):'never tracked yet'];}))+'</details>';
 }
 // Updates not yet confirmed by the Google Sheet: {tracking number: its updatedAt}
 function _vcIpUnsent(){const m=lsGet('vc_ip_unsent',null);return m&&typeof m==='object'&&!Array.isArray(m)?m:{};}
@@ -15578,7 +15568,7 @@ function _vcIpSaveNos(nos,suffix){
 function _vcIpExported(){
   lsSet('vc_ip_export_at',Date.now());
   const done=document.getElementById('ipt-done');if(done)done.remove(); // v14.88.0: a new round starts
-  const st=document.getElementById('ipt-next-step');if(st)st.style.display='block';
+  const st=document.getElementById('ipt-next-step');if(st){st.style.display='block';vcTrkTools(true);}
 }
 // v15.0.0: every India Post number on active bills, delivered ones too (fills tariff and details on
 // older bills). Newest bill first, each number once, 1,000 per file (the size that always worked).
@@ -15605,7 +15595,7 @@ function vcIpUpdate(){
   const url=lsGet('vc_ip_bulk_url','');
   if(vcIpUrlOk(url))window.open(url,'_blank','noopener');
   else{
-    const r=document.getElementById('ipt-url-row');if(r)r.style.display='flex';
+    vcTrkTools(true);const r=document.getElementById('ipt-url-row');if(r)r.style.display='flex';
     toast('📎 Paste India Post\'s bulk tracking page link below so this button opens it next time',6000);
   }
   exportTrackingTemplate();
@@ -15717,6 +15707,7 @@ function _vcIpRenderFolder(state){
   if(!vcIpFolderSupported()){el.innerHTML='';return;}
   const name=lsGet('vc_ip_dir_name','');
   if(state==='prompt'){
+    vcTrkTools(true); // v15.40.0: needs a tap, so it must be seen
     el.innerHTML='<button class="btn btn-p btn-sm" id="ipt-allow-btn" style="width:100%;" onclick="vcIpAutoCheck(true)">📂 Allow Downloads check &amp; import now</button>';return;
   }
   el.innerHTML=name
@@ -15750,7 +15741,7 @@ function vcIpImportFile(file,opt){
           const res=_vcIpApplyRows(rows)||{updated:0,newDel:0};
           lsSet('vc_ip_last_import',{at:new Date().toISOString(),file:String(file.name||'').slice(0,120),n:res.updated,newDel:res.newDel,
             noTariff:res.noTariff||0,noEvent:res.noEvent||0,missed:(res.missed||[]).slice(0,300),shipN:(res.ship||[]).length,ship:(res.ship||[]).slice(0,300)}); // v14.88.0
-          _vcIpRefreshCard();
+          _trkTools=null;_vcIpRefreshCard();
           try{vcIpDashNote();}catch(e){}
           resolve('ok');
         }catch(err){toast('❌ Import error: '+err.message,6000);resolve('error');}
@@ -15846,23 +15837,10 @@ function _vcIpApplyShipping(arts){
   });
   return changes;
 }
-// Extra lines for an India Post parcel on the Tracking page
-function _vcIpDetail(td){
+// What the India Post sheet left out for a parcel (an amber line on the Tracking page)
+function _vcIpGaps(td){
   if(!td||td.source==='track123')return '';
-  const ok=v=>!_isNoDataValue(v),bits=[],t=_vcIpIst(td.lastEventTime),p=_vcIpTariff(td.tariff);
-  const chip=x=>'<span style="display:inline-block;background:#fff3cd;color:#7a5200;border:1px solid #f0c36d;border-radius:6px;padding:1px 7px;font-size:11px;font-weight:600;margin:3px 5px 0 0;">⚠️ '+x+'</span>';
-  let h='';
-  if(ok(td.lastEvent))h+='<div><span style="font-weight:600;">'+esc(td.lastEvent)+'</span>'
-    +(ok(td.lastEventLocation)?' <span style="color:#666;">📍 '+esc(td.lastEventLocation)+'</span>':'')
-    +(t?'<br/><span style="color:#777;font-size:11px;">'+esc(t.text)+'</span>':'')+'</div>';
-  if(ok(td.bookedAt))bits.push('Booked at '+esc(td.bookedAt));
-  if(ok(td.destination))bits.push('To '+esc(td.destination));
-  if(p)bits.push('Tariff ₹'+p.toFixed(2));
-  if(ok(td.bookingRef))bits.push(esc(td.bookingRef));
-  if(bits.length)h+='<div style="color:#777;font-size:11px;">'+bits.join(' · ')+'</div>';
-  if(!p&&td.noTariff)h+=chip('No tariff in sheet');
-  if(td.noEvent&&!ok(td.lastEvent))h+=chip('No latest event');
-  return h?'<div style="font-size:12px;color:#555;margin-top:5px;line-height:1.5;overflow-wrap:anywhere;">'+h+'</div>':'';
+  return[!_vcIpTariff(td.tariff)&&td.noTariff?'No tariff in sheet':'',td.noEvent&&_isNoDataValue(td.lastEvent)?'No latest event':''].filter(Boolean).join(' · ');
 }
 // v15.2.0: scans seen so far, for the customer's tracking page. Kept as text: [[time, event, place], ...], oldest first.
 const SCANS_MAX=20;
@@ -15998,31 +15976,25 @@ function _vcIpDoneExtra(li){
   if(miss.length)h+='<div style="margin-top:4px;color:#7a5200;font-weight:600;">⚠️ '+miss.join(', ')+' (marked in amber below)</div>';
   return h;
 }
-// Build the tracking sub-page HTML (static shell — table rendered by renderTrackingPage)
+// ═══ v15.40.0 TRACKING PAGE: what needs you first, one search box, tools behind the "…" button ═══
+let _trkQ='',_trkF='',_trkTools=null,_trkMax={},_trkFold=new Set(),_trkTimer=null;
+const TRK_CUTOFF='2026-06-01',TRK_STEP=50,TRK_CHIPS=[['','Not delivered'],['Late','Late'],['NoTracking','No number'],['AwaitingUpdate','No update yet'],['InTransit','On the way'],['Delivered','Delivered'],['Old','Older bills'],['All','All']];
+// The tools show while a file is out for checking (for half a day), and otherwise only when asked for
+function _trkToolsOpen(){
+  if(_trkTools!==null)return _trkTools;
+  const ex=+lsGet('vc_ip_export_at',0)||0,li=lsGet('vc_ip_last_import',null)||{};
+  return ex>(Date.parse(li.at)||0)&&Date.now()-ex<432e5;
+}
+function vcTrkTools(on){
+  _trkTools=on===undefined?!_trkToolsOpen():!!on;
+  const t=document.getElementById('trk-tools'),b=document.getElementById('trk-tools-btn');
+  if(t)t.hidden=!_trkTools;if(b)b.setAttribute('aria-expanded',String(_trkTools));
+}
 function buildTrackingPage(){
-  const total=Object.keys(trackingData).length;
-  const top=getTop1000Tracked();
-  const _activeCourierIds=new Set(invoices.filter(i=>{const s=i.invoiceStatus||'Active';return s==='Active';}).map(i=>String(i.id)));
-  const courierItems=getCourierTrackedInvoices().filter(i=>_activeCourierIds.has(String(i.id)));
-  const courierNos=[...new Set(courierItems.map(i=>i._singleTracking.trim().toUpperCase()))];
-  const courierTotal=courierNos.length;
-  const courierNonDelivered=courierNos.filter(t=>{
-    const td=tdGet(t);
-    // v14.34.0: manual delivery override counts as delivered here too
-    const ci=courierItems.find(i=>(i._singleTracking||'').trim().toUpperCase()===t);
-    if(ci&&(ci.deliveredManual===true||ci.deliveredManual==='true'))return false;
-    return!td||!td.source||isGhostTrackingRecord(td)||!/^delivered$/i.test(td.status||'');
-  }).length;
-  const key=S.track123Key1||S.track123Key2||'';
-  // v14.85.0: one-tap Update, undelivered-only file, auto-import from Downloads, drag-and-drop
-  const ipPend=vcIpPending().length,ipLast=vcIpLastUpdate();
-  return`<div class="card" id="ipt-card" style="margin-bottom:14px;" ondragover="event.preventDefault();this.style.outline='2px dashed #0A84FF';" ondragleave="this.style.outline='';" ondrop="_vcIpDrop(event)">
-    <div class="card-title">📡 India Post — Bulk Tracking</div>
-    <div style="font-size:13px;color:#888;margin-bottom:12px;line-height:1.6;">
-      Last updated <strong>${_vcIpWhenText(ipLast)}</strong> · <strong>${ipPend}</strong> parcel${ipPend!==1?'s':''} not delivered yet${ipPend>=IP_BULK_MAX?' (first '+IP_BULK_MAX+' go in the file)':''}<br/>
-      <span style="font-size:12px;">${total} tracking records stored</span>
-    </div>
-    <button class="btn btn-p" id="ipt-update-btn" style="width:100%;margin-bottom:8px;" onclick="vcIpUpdate()">🔄 Update India Post tracking${ipPend?' ('+ipPend+')':''}</button>
+  const total=Object.keys(trackingData).length,ipPend=vcIpPending().length,ipLast=vcIpLastUpdate(),open=_trkToolsOpen();
+  return`<div id="ipt-card" ondragover="event.preventDefault();this.style.outline='2px dashed #0A84FF';" ondragleave="this.style.outline='';" ondrop="_vcIpDrop(event)">
+    <div class="trk-top"><button class="btn btn-p" id="ipt-update-btn" onclick="vcIpUpdate()">🔄 Update India Post tracking${ipPend?' ('+ipPend+')':''}</button><button type="button" class="btn btn-o" id="trk-tools-btn" aria-label="Import, download and other tools" aria-expanded="${open}" onclick="vcTrkTools()">…</button></div>
+    <div class="trk-when">Last updated ${_vcIpWhenText(ipLast)}</div>
     ${(()=>{const li=lsGet('vc_ip_last_import',null);const ex=+lsGet('vc_ip_export_at',0)||0;
       if(!li||!li.at||new Date(li.at).getTime()<ex)return '';
       return '<div id="ipt-done" style="background:#e8f5e9;border:1px solid #81c784;border-radius:8px;padding:9px 11px;font-size:12.5px;color:#1b5e20;line-height:1.55;margin-bottom:8px;">✅ Imported at <strong>'+esc(_vcIpTime(li.at))+'</strong>'+(_vcIpDaysAgo(li.at)?' ('+esc(_vcIpAgoText(li.at))+')':'')+' from <strong>'+esc(li.file||'file')+'</strong>: '+(+li.n||0)+' record'+((+li.n||0)===1?'':'s')+', '+(+li.newDel||0)+' newly delivered'+_vcIpDoneExtra(li)+'</div>';})()}
@@ -16030,34 +16002,30 @@ function buildTrackingPage(){
     <div class="trk-unsent" style="display:none;${_VC_IP_AMBER}"></div>
     <div id="ipt-next-step" style="display:none;background:#eaf3ff;border:1px solid #9cc7ff;border-radius:8px;padding:9px 11px;font-size:12.5px;color:#0b4a8b;line-height:1.55;margin-bottom:8px;">
       <strong>Next:</strong> on India Post's page, upload the file just downloaded, tap Track, then download the results.<br/>
-      Come back here: ${vcIpFolderSupported()?'the results import by themselves if the Downloads folder is connected. Or ':''}tap <strong>Import results</strong>${vcIpFolderSupported()?' or drag the file onto this card':''}.
+      Come back here: ${vcIpFolderSupported()?'the results import by themselves if the Downloads folder is connected. Or ':''}tap <strong>Import results</strong>${vcIpFolderSupported()?' or drag the file onto this page':''}.
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-      <button class="btn btn-g" style="flex:1;min-width:140px;" onclick="document.getElementById('tracking-import').click()">📤 Import results</button>
-      <button class="btn btn-o" style="flex:1;min-width:140px;" onclick="exportTrackingTemplate()">⬇️ Download file only</button>
-      <button class="btn btn-o" id="ipt-all-btn" style="flex:1;min-width:140px;" onclick="vcIpExportAll()">⬇️ Download all (${vcIpAll().length})</button>
+    <div class="trk-upload-note" style="display:none;background:#fff8e1;border:1px solid #f5c26b;border-radius:8px;padding:8px 10px;font-size:12px;color:#7a5200;margin-bottom:8px;"></div>
+    <div class="card" id="trk-tools"${open?'':' hidden'}>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <button class="btn btn-g" style="flex:1;min-width:140px;" onclick="document.getElementById('tracking-import').click()">📤 Import results</button>
+        <button class="btn btn-o" style="flex:1;min-width:140px;" onclick="exportTrackingTemplate()">⬇️ Download file only</button>
+        <button class="btn btn-o" id="ipt-all-btn" style="flex:1;min-width:140px;" onclick="vcIpExportAll()">⬇️ Download all (${vcIpAll().length})</button>
+      </div>
+      <input type="file" id="tracking-import" accept=".xlsx,.xls" style="display:none;" onchange="handleTrackingImport(event)"/>
+      <div id="ipt-folder" style="margin-bottom:8px;"></div>
+      <div id="ipt-url-row" style="display:none;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+        <input id="ipt-url-input" type="url" inputmode="url" placeholder="Paste India Post bulk tracking page link" style="flex:1;min-width:200px;" value="${esc(lsGet('vc_ip_bulk_url',''))}"/>
+        <button class="btn btn-p btn-sm" id="ipt-url-save" onclick="vcIpSaveUrl()">Save link</button>
+      </div>
+      <button type="button" class="vc-ln" onclick="vcIpToggleUrl()"><span>🔗 India Post page link</span><span>Change ›</span></button>
+      <div style="font-size:12.5px;color:#636366;padding:8px 0;border-top:.5px solid var(--sep);">${total} tracking record${total===1?'':'s'} stored${ipPend>=IP_BULK_MAX?'. The first '+IP_BULK_MAX+' parcels go in the file':''}</div>
+      ${total?'<button class="btn btn-d btn-sm" onclick="showConfirmModal(\'🗑 Clear Tracking\',\'Clear all '+total+' stored tracking records? This cannot be undone.\',clearTrackingData,null)">🗑 Clear All Tracking Data</button>':''}
     </div>
-    <input type="file" id="tracking-import" accept=".xlsx,.xls" style="display:none;" onchange="handleTrackingImport(event)"/>
-    <div id="ipt-folder" style="margin-bottom:8px;"></div>
-    <div id="ipt-url-row" style="display:none;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
-      <input id="ipt-url-input" type="url" inputmode="url" placeholder="Paste India Post bulk tracking page link" style="flex:1;min-width:200px;" value="${esc(lsGet('vc_ip_bulk_url',''))}"/>
-      <button class="btn btn-p btn-sm" id="ipt-url-save" onclick="vcIpSaveUrl()">Save link</button>
-    </div>
-    <div style="text-align:right;margin-bottom:6px;"><a href="#" style="font-size:12px;color:#0A84FF;" onclick="event.preventDefault();vcIpToggleUrl();">🔗 India Post page link</a></div>
-    <div class="trk-upload-note" style="display:none;background:#fff8e1;border:1px solid #f5c26b;border-radius:8px;padding:8px 10px;font-size:12px;color:#7a5200;margin-top:8px;"></div>
-    ${total?'<button class="btn btn-d btn-sm" style="width:100%;margin-bottom:4px;" onclick="showConfirmModal(\'🗑 Clear Tracking\',\'Clear all '+total+' stored tracking records? This cannot be undone.\',clearTrackingData,null)">🗑 Clear All Tracking Data</button>':''}
   </div>
-  <div class="card" style="margin-bottom:14px;">
-    <div class="card-title">🚚 DTDC &amp; Blue Dart — Auto Tracking</div>
-    <div style="font-size:13px;color:#888;margin-bottom:12px;line-height:1.7;">
-      Status is fetched automatically via Track123 API. No manual export/import needed.<br/>
-      <strong>${courierTotal}</strong> DTDC/Blue Dart shipment${courierTotal!==1?'s':''} found in invoices${courierTotal>0?(courierNonDelivered>0?' · <strong style="color:#e67e22;">'+courierNonDelivered+' non-delivered</strong>':' · <strong style="color:#27ae60;">all delivered</strong>'):''}
-      ${!key?'<br/><span style="color:#e74c3c;font-weight:600;">⚠️ No Track123 API key set — add it in Settings → Courier Tracking</span>':''}
-    </div>
-    <button class="btn btn-p" style="width:100%;margin-bottom:8px;" onclick="refreshCourierTracking()">🔄 Refresh DTDC / Blue Dart Status</button>
-    ${!key?'<div style="font-size:12px;color:#888;text-align:center;">Get a free key at track123.com → Developers → API</div>':''}
-  </div>
-  <div id="tracking-table-area"><div id="tracking-filter-area"></div><div id="tracking-results-area"></div></div>`;}
+  <input id="trk-q" type="search" enterkeyhint="search" autocomplete="off" aria-label="Search parcels" placeholder="Name, bill, tracking number, city" value="${esc(_trkQ)}" oninput="vcTrkFind(this.value)"/>
+  <div id="trk-chips" class="ui-scrollrow" role="group" aria-label="Which parcels to show"></div>
+  <div id="tracking-results-area"></div>
+  <div class="card" id="trk-foot" style="padding-top:2px;padding-bottom:2px;"></div>`;}
 
 function clearTrackingData(){
   trackingData={};
@@ -16067,444 +16035,51 @@ function clearTrackingData(){
   toast('🗑 Tracking data cleared');
 }
 
-// Tracking page filter/sort state
-let _trackFilterStatus='all'; // all|delivered|intransit|overdue|awaiting|notracking
-let _trackSortBy='invdate_desc'; // invdate_desc|invdate_asc|bookeddate_desc|bookeddate_asc|status
-let _trackDateFilter='all'; // all|30|60|90
-let _trackSearchName=''; // customer name substring search
-let _trackSearchNo='';   // v14.29.0: tracking number / invoice no substring search
-let _trackSearchLoc='';  // delivery location (state/address) substring search
-
-// Render the tracking results table into the sub-page
-// Cached annotated list for renderTrackingResults to use without recomputing
-let _trackAnnotated=[];
-
+// Where a bill belongs on the Tracking page: the same words as the Sales buttons, or '' when it has no place here
+function vcTrkCat(inv){
+  const st=inv.invoiceStatus||'Active',nos=_shNos(inv);if(st==='Cancelled'||st==='Returned')return'';
+  let k=vcShKey(inv);
+  if(!nos.length)return k==='NoTracking'&&(inv.invDate||'')>=TRK_CUTOFF?k:''; // given by hand, or too old to matter
+  if(k==='HandDelivered')k='Delivered';
+  return k!=='Delivered'&&inv.invDate&&inv.invDate<TRK_CUTOFF?'Old':k;
+}
+function vcTrkFinds(inv,q){
+  const c=q.replace(/[\s-]/g,'').toLowerCase(),t=[inv.custName,inv.invNo,inv.tracking,inv.custAddress,inv.custState,inv.custPin,inv.itemsSummary].map(x=>String(x??'')).join(' ').toLowerCase();
+  return q.toLowerCase().split(/\s+/).filter(Boolean).every(w=>t.includes(w))||(c.length>3&&/\d/.test(c)&&String(inv.tracking||'').replace(/[\s-]/g,'').toLowerCase().includes(c))||vcShFinds(inv,q);
+}
+function vcTrkFind(v){_trkQ=v;clearTimeout(_trkTimer);_trkTimer=setTimeout(()=>{_trkMax={};renderTrackingPage();},200);}
+function vcTrkPick(k){_trkF=k;_trkMax={};renderTrackingPage();document.querySelector('#trk-chips [aria-pressed=true]')?.focus({preventScroll:true});}
+function vcTrkFold(g){if(!_trkFold.delete(g))_trkFold.add(g);renderTrackingPage();document.getElementById(g==='del'?'trk-del':'trk-old')?.focus({preventScroll:true});}
+function vcTrkMore(g){_trkMax[g]=(_trkMax[g]||TRK_STEP)+TRK_STEP;renderTrackingPage();}
 function renderTrackingPage(){
-  const area=document.getElementById('tracking-table-area');
-  if(!area)return;
-  // Merge India Post + DTDC/Blue Dart into one list, deduplicate by tracking number
-  // Exclude Cancelled/Returned invoices from tracking entirely
-  const _activeInvIds=new Set(invoices.filter(i=>{const s=i.invoiceStatus||'Active';return s==='Active';}).map(i=>String(i.id)));
-  const ipItems=getTop1000Tracked().filter(inv=>_activeInvIds.has(String(inv.id))).map(inv=>({...inv,_courierCode:inv._courierCode||'indiapost'}));
-  const courierItems=getCourierTrackedInvoices().filter(inv=>_activeInvIds.has(String(inv.id)));
-  const seenKeys=new Set(ipItems.map(inv=>(inv._singleTracking||'').trim().toUpperCase()));
-  const mergedExtra=courierItems.filter(inv=>!seenKeys.has((inv._singleTracking||'').trim().toUpperCase()));
-  const top=[...ipItems,...mergedExtra];
-
-  // Also include invoices with NO tracking number (shown as notracking category)
-  const seenInvIds=new Set(top.map(inv=>String(inv.id)));
-  const _pendingCutoff='2026-06-01';
-  const noTrackingInvs=invoices.filter(inv=>{
-    if(seenInvIds.has(String(inv.id)))return false;
-    // Exclude Cancelled/Returned invoices
-    const invSt=inv.invoiceStatus||'Active';
-    if(invSt==='Cancelled'||invSt==='Returned')return false;
-    // Exclude hand delivery and walk-in — no tracking by design
-    const dm=inv.dispatchMethod||'';
-    if(dm==='hand'||dm==='walkin')return false;
-    const trackNos=(inv.tracking||'').split(',').map(t=>t.trim()).filter(Boolean);
-    if(trackNos.length>0)return false;
-    // Only show non-delivered (check manual status)
-    // v14.34.0: was checking inv.status==='Delivered', which nothing in the app ever wrote —
-    // dead code. Now checks the actual deliveredManual override.
-    const manualShipped=inv.isShipped===true||inv.isShipped==='true'||inv.status==='Shipped';
-    const manualDelivered=inv.deliveredManual===true||inv.deliveredManual==='true';
-    if(manualDelivered)return false;
-    // Apply cutoff to all — old shipped-but-undelivered orders with no tracking hidden too
-    if((inv.invDate||'')<_pendingCutoff)return false;
-    return true;
-  }).map(inv=>({...inv,_singleTracking:'',_courierCode:''}));
-
-  if(!top.length&&!noTrackingInvs.length){
-    area.innerHTML='<div style="color:#aaa;text-align:center;padding:24px;font-size:13px;">No tracked shipments found.<br/>Add tracking numbers to your invoices first.</div>';
-    return;
-  }
-
-  // Annotate each with status category
-  const now=Date.now();
-  const annotated=top.map(inv=>{
-    const key=(inv._singleTracking||inv.tracking||'').trim().toUpperCase();
-    const td=trackingData[key];
-    const manualDelivered=inv.deliveredManual===true||inv.deliveredManual==='true'; // v14.34.0
-    let cat='awaiting';
-    if(manualDelivered){
-      cat='delivered'; // manual override wins over whatever the courier data says
-    }else if(td){
-      if(isGhostTrackingRecord(td))cat='awaiting'; // India Post ghost — not yet registered
-      else if(/^delivered$/i.test(td.status||''))cat='delivered';
-      else if(isTrackingOverdue(td,inv.invDate))cat='overdue';
-      else cat='intransit';
-    }
-    return{inv,td,cat};
+  const ra=document.getElementById('tracking-results-area');if(!ra)return;
+  const all=invoices.map(inv=>({inv,c:vcTrkCat(inv)})).filter(x=>x.c),n={'':0,All:all.length};
+  all.forEach(x=>{n[x.c]=(n[x.c]||0)+1;if(x.c!=='Delivered'&&x.c!=='Old')n['']++;});
+  if(_trkF&&!n[_trkF])_trkF='';
+  const ch=document.getElementById('trk-chips');
+  if(ch){const x=ch.scrollLeft;ch.innerHTML=TRK_CHIPS.filter(c=>!c[0]||n[c[0]]).map(c=>'<button type="button" class="'+(c[0]==='Late'?'late':'')+'" aria-pressed="'+(c[0]===_trkF)+'" onclick="vcTrkPick(\''+c[0]+'\')">'+c[1]+' '+(n[c[0]]||0)+'</button>').join('');ch.scrollLeft=x;}
+  const q=_trkQ.trim(),g={need:[],way:[],del:[],old:[]},rank={Late:0,NoTracking:2};
+  all.forEach(x=>{
+    if(_trkF&&_trkF!=='All'&&x.c!==_trkF||q&&!vcTrkFinds(x.inv,q))return;
+    if(x.c==='Delivered')return g.del.push(x);if(x.c==='Old')return g.old.push(x);
+    const nos=_shNos(x.inv);x.r=rank[x.c]??(nos.some(t=>{const td=tdGet(t);return td&&vcShWarn(x.inv,td);})?1:nos.some(t=>vcShState(x.inv,t).warn)?3:9);
+    (x.r<9?g.need:g.way).push(x);
   });
-  // Append no-tracking invoices
-  const annotatedNoTracking=noTrackingInvs.map(inv=>({inv,td:null,cat:'notracking'}));
-  const allAnnotated=[...annotated,...annotatedNoTracking];
-
-  // Date filter
-  const cutoff=_trackDateFilter!=='all'?now-parseInt(_trackDateFilter)*24*3600*1000:0;
-  let filtered=allAnnotated;
-  if(cutoff){
-    filtered=filtered.filter(({inv})=>{
-      const d=new Date(inv.invDate+'T00:00:00').getTime();
-      return d>=cutoff;
-    });
-  }
-
-  // Status filter
-  if(_trackFilterStatus!=='all'){
-    filtered=filtered.filter(({cat})=>cat===_trackFilterStatus);
-  }
-
-  // Customer name search
-  if(_trackSearchName.trim()){
-    const q=_trackSearchName.trim().toLowerCase();
-    filtered=filtered.filter(({inv})=>(inv.custName||'').toLowerCase().includes(q));
-  }
-
-  // Delivery location search (state + address)
-  if(_trackSearchLoc.trim()){
-    const q=_trackSearchLoc.trim().toLowerCase();
-    filtered=filtered.filter(({inv})=>
-      (inv.custState||'').toLowerCase().includes(q)||
-      (inv.custAddress||'').toLowerCase().includes(q)
-    );
-  }
-
-  // Sort
-  filtered.sort((a,b)=>{
-    if(_trackSortBy==='invdate_asc')return new Date(a.inv.invDate)-new Date(b.inv.invDate);
-    if(_trackSortBy==='invdate_desc')return new Date(b.inv.invDate)-new Date(a.inv.invDate);
-    if(_trackSortBy==='bookeddate_asc'){
-      const da=a.td&&a.td.bookedOn?(parseBookedOn(a.td.bookedOn)||new Date(0)):new Date(0);
-      const db=b.td&&b.td.bookedOn?(parseBookedOn(b.td.bookedOn)||new Date(0)):new Date(0);
-      return da-db;
-    }
-    if(_trackSortBy==='bookeddate_desc'){
-      const da=a.td&&a.td.bookedOn?(parseBookedOn(a.td.bookedOn)||new Date(0)):new Date(0);
-      const db=b.td&&b.td.bookedOn?(parseBookedOn(b.td.bookedOn)||new Date(0)):new Date(0);
-      return db-da;
-    }
-    if(_trackSortBy==='status'){
-      const order={delivered:0,intransit:1,overdue:2,awaiting:3,notracking:4};
-      return(order[a.cat]??4)-(order[b.cat]??4);
-    }
-    return 0;
-  });
-
-  // Stats and filter bar rendered via _renderTrackingFilterBar; results via renderTrackingResults
-
-  _trackAnnotated=allAnnotated; // cache for renderTrackingResults
-  const esc2=s=>String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-  const isMobile=window.innerWidth<768;
-
-  if(!filtered.length){
-    _renderTrackingFilterBar(area,allAnnotated,filtered);
-    const ra=document.getElementById('tracking-results-area');
-    if(ra)ra.innerHTML=`<div style="color:#aaa;text-align:center;padding:24px;font-size:13px;">No shipments match the current filters.</div>`;
-    return;
-  }
-
-  if(isMobile){
-    const cards=filtered.map(({inv,td,cat},i)=>{
-      const isDelivered=cat==='delivered';
-      const isOD=cat==='overdue';
-      const isNoTracking=cat==='notracking';
-      const isAwaiting=cat==='awaiting';
-      const cardBg=isOD?'border-color:#e74c3c;background:#fff8f8;':isDelivered?'border-color:#27ae60;background:#f0fff4;':isNoTracking?'border-color:#f39c12;background:#fffbf0;':'';
-      const stBadge=isNoTracking
-        ?'<span class="badge b-yellow">📭 No Tracking</span>'
-        :isAwaiting
-          ?'<span class="badge b-yellow">⏳ Awaiting Update</span>'
-          :isDelivered
-            ?'<span class="badge b-green">Delivered</span>'
-            :isOD
-              ?'<span class="badge b-red">⚠️ Overdue</span>'
-              :'<span class="badge b-blue">'+esc(td.status||'In Transit')+'</span>';
-      // Show parcel label if multi-tracking invoice
-      const multiNos=(inv.tracking||'').split(',').filter(t=>t.trim()).length;
-      const parcelNote=multiNos>1?`<span style="font-size:11px;color:var(--gold);margin-left:6px;">pkg ${(inv.tracking||'').split(',').map(t=>t.trim().toUpperCase()).filter(Boolean).indexOf(inv._singleTracking)+1}/${multiNos}</span>`:'';
-      const courierCode=inv._courierCode||detectCourier(inv._singleTracking||'')||((inv.courierOverride||{})[String(inv._singleTracking||'').toUpperCase()])||'indiapost';
-      const courierBadge=isNoTracking?'':courierCode==='dtdc'?'<span style="font-size:10px;background:#fff3cd;color:#856404;border-radius:4px;padding:1px 5px;margin-left:5px;">DTDC</span>':courierCode==='bluedart'?'<span style="font-size:10px;background:#cfe2ff;color:#084298;border-radius:4px;padding:1px 5px;margin-left:5px;">Blue Dart</span>':'<span style="font-size:10px;background:#e8e8e8;color:#555;border-radius:4px;padding:1px 5px;margin-left:5px;">India Post</span>';
-      const trackDisplay=isNoTracking?'':inv._singleTracking||inv.tracking;
-      const locLine=inv.custState?(inv.custAddress?inv.custAddress.split(/[\n,]/)[0].trim()+', ':'')+inv.custState:'';
-      return`<div class="card" style="margin-bottom:10px;padding:12px;${cardBg}">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;">
-          <div>
-            <span style="font-weight:700;color:var(--brown);font-size:14px;">${esc2(inv.invNo)}</span>
-            ${parcelNote}${courierBadge}
-            <span style="margin-left:6px;font-size:13px;">${esc2(inv.custName)}</span>
-          </div>
-          ${stBadge}
-        </div>
-        <div style="font-family:monospace;font-size:12px;color:#555;margin-bottom:4px;">${esc2(trackDisplay)}</div>
-        <div style="font-size:12px;color:#888;display:flex;gap:14px;flex-wrap:wrap;">
-          <span>Inv: ${fmtDate(inv.invDate)}</span>
-          ${td&&td.bookedOn&&parseBookedOn(td.bookedOn)?'<span>Booked: '+esc2(fmtDateTxt(td.bookedOn))+'</span>':''}
-          ${locLine?'<span>📍 '+esc2(locLine)+'</span>':''}
-        </div>
-        ${td&&td.source==='track123'&&(td.lastEventDetail||td.lastEvent)?
-          '<div style="font-size:12px;color:#555;margin-top:5px;line-height:1.5;">'
-          +(td.lastEventDetail?'<span style="font-weight:600;">'+esc2(td.lastEventDetail)+'</span>':'')
-          +(td.lastEventLocation?' <span style="color:#888;">📍 '+esc2(td.lastEventLocation)+'</span>':'')
-          +(td.lastEventTime?'<br/><span style="color:#aaa;font-size:11px;">'+esc2(fmtDateTxt(td.lastEventTime))+'</span>':'')
-          +'</div>'
-          :_vcIpDetail(td)}
-      </div>`;
-    }).join('');
-    _renderTrackingFilterBar(area,allAnnotated,filtered);
-    const ra=document.getElementById('tracking-results-area');
-    if(ra)ra.innerHTML=cards+`<div style="font-size:11px;color:#aaa;text-align:center;margin-top:8px;padding-bottom:8px;">⚠️ Overdue = &gt;6 days since booked, not yet delivered</div>`;
-  } else {
-    const rows=filtered.map(({inv,td,cat},i)=>{
-      const isDelivered=cat==='delivered';
-      const isOD=cat==='overdue';
-      const isNoTracking=cat==='notracking';
-      const isAwaiting=cat==='awaiting';
-      const rowBg=isOD?'background:#fde8e8;':isDelivered?'background:#f0fff4;':isNoTracking?'background:#fffbf0;':'';
-      const trackDisplay=inv._singleTracking||inv.tracking;
-      const multiNos=(inv.tracking||'').split(',').filter(t=>t.trim()).length;
-      const pkgLabel=multiNos>1?` <span style="font-size:10px;color:var(--gold);">pkg ${(inv.tracking||'').split(',').map(t=>t.trim().toUpperCase()).filter(Boolean).indexOf(inv._singleTracking)+1}/${multiNos}</span>`:'';
-      const courierCode=inv._courierCode||detectCourier(inv._singleTracking||'')||((inv.courierOverride||{})[String(inv._singleTracking||'').toUpperCase()])||'indiapost';
-      const courierBadge=!isNoTracking?(courierCode==='dtdc'?'<span style="font-size:10px;background:#fff3cd;color:#856404;border-radius:4px;padding:1px 5px;margin-left:4px;">DTDC</span>':courierCode==='bluedart'?'<span style="font-size:10px;background:#cfe2ff;color:#084298;border-radius:4px;padding:1px 5px;margin-left:4px;">Blue Dart</span>':'<span style="font-size:10px;background:#e8e8e8;color:#555;border-radius:4px;padding:1px 5px;margin-left:4px;">IP</span>'):'';
-      const locCell=inv.custState?esc2((inv.custAddress?inv.custAddress.split(/[\n,]/)[0].trim()+', ':'')+inv.custState):'—';
-      if(isNoTracking){
-        return`<tr style="${rowBg}">
-          <td style="font-weight:600;color:var(--brown);">${i+1}</td>
-          <td>${esc2(inv.invNo)}</td>
-          <td style="font-size:12px;">${esc2(inv.custName)}</td>
-          <td style="font-size:11px;color:#666;">${locCell}</td>
-          <td style="font-size:11px;color:#aaa;font-style:italic;">—</td>
-          <td>${fmtDate(inv.invDate)}</td>
-          <td colspan="3"><span class="badge b-yellow">📭 No Tracking</span></td>
-        </tr>`;
-      }
-      if(!td){
-        return`<tr>
-          <td style="font-weight:600;color:var(--brown);">${i+1}</td>
-          <td>${esc2(inv.invNo)}${pkgLabel}${courierBadge}</td>
-          <td style="font-size:12px;">${esc2(inv.custName)}</td>
-          <td style="font-size:11px;color:#666;">${locCell}</td>
-          <td style="font-size:11px;font-family:monospace;">${esc2(trackDisplay)}</td>
-          <td>${fmtDate(inv.invDate)}</td>
-          <td colspan="3"><span class="badge b-yellow">⏳ Awaiting Update</span></td>
-        </tr>`;
-      }
-      const stBadge=isDelivered
-        ?'<span class="badge b-green">Delivered</span>'
-        :isOD
-          ?'<span class="badge b-red">⚠️ Overdue</span>'
-          :'<span class="badge b-blue">'+esc(td.status||'In Transit')+'</span>';
-      return`<tr style="${rowBg}">
-        <td style="font-weight:600;color:var(--brown);">${i+1}</td>
-        <td>${esc2(inv.invNo)}${pkgLabel}${courierBadge}</td>
-        <td style="font-size:12px;">${esc2(inv.custName)}</td>
-        <td style="font-size:11px;color:#666;">${locCell}</td>
-        <td style="font-size:11px;font-family:monospace;">${esc2(trackDisplay)}</td>
-        <td>${fmtDate(inv.invDate)}</td>
-        <td>${parseBookedOn(td.bookedOn||'')?esc2(fmtDateTxt(td.bookedOn)):'—'}</td>
-        <td>${stBadge}</td>
-        <td style="font-size:11px;color:#555;max-width:180px;word-break:break-word;">${
-          td.source==='track123'&&(td.lastEventDetail||td.lastEvent)
-            ?('<span style="font-weight:600;">'+(td.lastEventDetail?esc2(td.lastEventDetail):(td.lastEvent?esc2(td.lastEvent):''))+'</span>'
-              +(td.lastEventLocation?'<br/><span style="color:#888;">📍 '+esc2(td.lastEventLocation)+'</span>':'')
-              +(td.lastEventTime?'<br/><span style="color:#aaa;font-size:10px;">'+esc2(fmtDateTxt(td.lastEventTime))+'</span>':''))
-            :_vcIpDetail(td)
-        }</td>
-      </tr>`;
-    }).join('');
-    _renderTrackingFilterBar(area,allAnnotated,filtered);
-    const ra=document.getElementById('tracking-results-area');
-    if(ra)ra.innerHTML=`<div class="card" style="padding:0;overflow:hidden;">
-      <div class="tbl-wrap flush">
-        <table style="min-width:700px;">
-          <thead><tr>
-            <th>#</th><th>Invoice</th><th>Customer</th><th>Location</th><th>Tracking No.</th>
-            <th>Inv. Date</th><th>Booked On</th><th>Status</th><th>Last Event</th>
-          </tr></thead>
-          <tbody>${rows}</tbody>
-        </table>
-      </div>
-    </div>
-    <div style="font-size:11px;color:#aaa;text-align:center;margin-top:8px;padding-bottom:8px;">
-      ⚠️ Flagged overdue = &gt;6 days since Booked On date and not yet delivered
-    </div>`;
-  }
+  const d=x=>String(x.inv.invDate||''),up=(a,b)=>d(a)<d(b)?-1:d(a)>d(b)?1:0;
+  g.need.sort((a,b)=>a.r-b.r||up(a,b));['way','del','old'].forEach(k=>g[k].sort((a,b)=>up(b,a)));
+  const list=k=>{const m=_trkMax[k]||TRK_STEP;return g[k].slice(0,m).map(x=>vcDashRow(x.inv,'t')).join('')+(g[k].length>m?'<button type="button" class="vc-ln" onclick="vcTrkMore(\''+k+'\')"><span>Show more</span><span>'+(g[k].length-m)+' left ›</span></button>':'');};
+  const box=(k,t)=>g[k].length?'<div class="card" data-g="'+k+'"><div class="card-title">'+t+' ('+g[k].length+')</div>'+list(k)+'</div>':'';
+  const fold=(k,id,t)=>!g[k].length?'':_trkF||q?box(k,t):'<div class="card" data-g="'+k+'" style="padding-top:2px;padding-bottom:2px;"><button type="button" class="vc-ln" id="'+id+'" style="border-top:0;" aria-expanded="'+_trkFold.has(k)+'" onclick="vcTrkFold(\''+k+'\')"><span>'+t+'</span><span>'+g[k].length+(_trkFold.has(k)?' ⌄':' ›')+'</span></button>'+(_trkFold.has(k)?list(k):'')+'</div>';
+  const none=t=>'<div class="card" style="color:#636366;text-align:center;padding:22px;font-size:14px;">'+t+'</div>';
+  const h=box('need','Needs you')+box('way','On the way');
+  _vshKeep(ra,()=>{ra.innerHTML=!all.length?none('No parcels yet. Add a tracking number to a bill and it shows here.')
+    :(h||(q||_trkF||!n.All?'':none('Nothing is waiting. Every parcel is delivered ✅')))+fold('del','trk-del','Delivered')+fold('old','trk-old','Older bills, before June 2026, not marked delivered')||none('No parcel matches. Check the spelling, or try part of the name or number.');});
+  const ft=document.getElementById('trk-foot');if(!ft)return;
+  const cs=new Map();getCourierTrackedInvoices().filter(i=>(i.invoiceStatus||'Active')==='Active').forEach(i=>cs.set(i._singleTracking.toUpperCase(),i));
+  const left=[...cs].filter(([t,i])=>{const td=tdGet(t);return!vcShDone(i)&&(!td||!td.source||isGhostTrackingRecord(td)||!_isDeliveredStatus(td.status));}).length;
+  ft.innerHTML='<div>'+vcLn('🚚 DTDC and Blue Dart','Refresh','refreshCourierTracking()',S.track123Key1||S.track123Key2?cs.size+' parcel'+(cs.size===1?'':'s')+(cs.size?left?', '+left+' not delivered':', all delivered':''):'⚠️ No Track123 key yet. Get a free one at track123.com, then add it in Settings, Courier Tracking.','style="border-top:0"')
+    +vcLn('📥 Import or download files','','vcTrkTools(true);document.getElementById(\'ipt-card\').scrollIntoView({block:\'start\'})')+'</div>';
 }
-
-// Render filter bar into tracking-filter-area without touching search inputs if focused
-function _renderTrackingFilterBar(area,annotated,filtered){
-  // If a search input is currently focused, only update the count line — don't rebuild filter bar
-  const focused=document.activeElement;
-  const filterArea=document.getElementById('tracking-filter-area');
-  if(!filterArea)return;
-  const isSearchFocused=focused&&(focused.id==='tk-search-name'||focused.id==='tk-search-loc');
-  if(isSearchFocused){
-    // Just update the count span
-    const countEl=document.getElementById('tk-count-line');
-    if(countEl)countEl.textContent='Showing '+filtered.length+' of '+annotated.length+' shipments'+((_trackFilterStatus!=='all'||_trackDateFilter!=='all'||_trackSearchNo||_trackSearchName||_trackSearchLoc)?' (filtered)':'');
-    return;
-  }
-  const statusOptions=[
-    {v:'all',l:'All'},{v:'delivered',l:'✅ Delivered'},{v:'intransit',l:'🔵 In Transit'},
-    {v:'overdue',l:'🔴 Overdue'},{v:'awaiting',l:'⏳ Awaiting Update'},{v:'notracking',l:'📭 No Tracking'}
-  ];
-  const dateOptions=[
-    {v:'all',l:'All time'},{v:'30',l:'Last 30 days'},{v:'60',l:'Last 60 days'},{v:'90',l:'Last 90 days'}
-  ];
-  const sortOptions=[
-    {v:'invdate_desc',l:'Invoice Date ↓'},{v:'invdate_asc',l:'Invoice Date ↑'},
-    {v:'bookeddate_desc',l:'Booked Date ↓'},{v:'bookeddate_asc',l:'Booked Date ↑'},
-    {v:'status',l:'Status (grouped)'}
-  ];
-  filterArea.innerHTML=`<div class="card" style="margin-bottom:12px;padding:12px 14px;">
-    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
-      <div style="flex:1;min-width:130px;">
-        <div style="font-size:11px;color:#888;margin-bottom:4px;font-weight:600;">STATUS</div>
-        <select onchange="setTrackFilter(this.value)" style="width:100%;padding:7px 8px;border-radius:8px;border:1.5px solid var(--border);background:var(--warm);font-size:13px;">
-          ${statusOptions.map(o=>`<option value="${o.v}" ${_trackFilterStatus===o.v?'selected':''}>${o.l}</option>`).join('')}
-        </select>
-      </div>
-      <div style="flex:1;min-width:130px;">
-        <div style="font-size:11px;color:#888;margin-bottom:4px;font-weight:600;">DATE RANGE</div>
-        <select onchange="setTrackDateFilter(this.value)" style="width:100%;padding:7px 8px;border-radius:8px;border:1.5px solid var(--border);background:var(--warm);font-size:13px;">
-          ${dateOptions.map(o=>`<option value="${o.v}" ${_trackDateFilter===o.v?'selected':''}>${o.l}</option>`).join('')}
-        </select>
-      </div>
-      <div style="flex:1;min-width:130px;">
-        <div style="font-size:11px;color:#888;margin-bottom:4px;font-weight:600;">SORT BY</div>
-        <select onchange="setTrackSort(this.value)" style="width:100%;padding:7px 8px;border-radius:8px;border:1.5px solid var(--border);background:var(--warm);font-size:13px;">
-          ${sortOptions.map(o=>`<option value="${o.v}" ${_trackSortBy===o.v?'selected':''}>${o.l}</option>`).join('')}
-        </select>
-      </div>
-    </div>
-    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-top:10px;">
-      <div style="flex:1;min-width:150px;">
-        <div style="font-size:11px;color:#888;margin-bottom:4px;font-weight:600;">TRACKING / INVOICE NO.</div>
-        <input id="tk-search-no" type="search" placeholder="Search tracking or invoice&hellip;" value="${_trackSearchNo.replace(/"/g,'&quot;')}"
-          oninput="setTrackSearchNo(this.value)"
-          style="width:100%;padding:7px 8px;border-radius:8px;border:1.5px solid var(--border);background:var(--warm);font-size:13px;box-sizing:border-box;"/>
-      </div>
-      <div style="flex:1;min-width:150px;">
-        <div style="font-size:11px;color:#888;margin-bottom:4px;font-weight:600;">CUSTOMER NAME</div>
-        <input id="tk-search-name" type="search" placeholder="Search customer…" value="${_trackSearchName.replace(/"/g,'&quot;')}"
-          oninput="setTrackSearchName(this.value)"
-          style="width:100%;padding:7px 8px;border-radius:8px;border:1.5px solid var(--border);background:var(--warm);font-size:13px;box-sizing:border-box;"/>
-      </div>
-      <div style="flex:1;min-width:150px;">
-        <div style="font-size:11px;color:#888;margin-bottom:4px;font-weight:600;">DELIVERY LOCATION</div>
-        <input id="tk-search-loc" type="search" placeholder="City, state or PIN…" value="${_trackSearchLoc.replace(/"/g,'&quot;')}"
-          oninput="setTrackSearchLoc(this.value)"
-          style="width:100%;padding:7px 8px;border-radius:8px;border:1.5px solid var(--border);background:var(--warm);font-size:13px;box-sizing:border-box;"/>
-      </div>
-      ${(_trackFilterStatus!=='all'||_trackDateFilter!=='all'||_trackSearchNo||_trackSearchName||_trackSearchLoc)?
-        `<button class="btn btn-o btn-sm" style="height:36px;margin-bottom:1px;" onclick="clearTrackFilters()">✕ Clear</button>`:''}
-    </div>
-    <div id="tk-count-line" style="font-size:12px;color:#888;margin-top:8px;">Showing ${filtered.length} of ${annotated.length} shipments${(_trackFilterStatus!=='all'||_trackDateFilter!=='all'||_trackSearchNo||_trackSearchName||_trackSearchLoc)?' (filtered)':''}</div>
-  </div>`;
-}
-
-// Re-render only the results portion (called by search inputs to avoid losing focus)
-function renderTrackingResults(){
-  const annotated=_trackAnnotated;
-  if(!annotated||!annotated.length)return;
-  const cutoff=_trackDateFilter!=='all'?Date.now()-parseInt(_trackDateFilter)*24*3600*1000:0;
-  let filtered=annotated;
-  if(cutoff)filtered=filtered.filter(({inv})=>new Date(inv.invDate+'T00:00:00').getTime()>=cutoff);
-  if(_trackFilterStatus!=='all')filtered=filtered.filter(({cat})=>cat===_trackFilterStatus);
-  if(_trackSearchNo.trim()){const q=_trackSearchNo.trim().toLowerCase();filtered=filtered.filter(({inv})=>(inv._singleTracking||inv.tracking||'').toLowerCase().includes(q)||(inv.invNo||'').toLowerCase().includes(q));}
-  if(_trackSearchName.trim()){const q=_trackSearchName.trim().toLowerCase();filtered=filtered.filter(({inv})=>(inv.custName||'').toLowerCase().includes(q));}
-  if(_trackSearchLoc.trim()){const q=_trackSearchLoc.trim().toLowerCase();filtered=filtered.filter(({inv})=>(inv.custState||'').toLowerCase().includes(q)||(inv.custAddress||'').toLowerCase().includes(q));}
-  filtered.sort((a,b)=>{
-    if(_trackSortBy==='invdate_asc')return new Date(a.inv.invDate)-new Date(b.inv.invDate);
-    if(_trackSortBy==='invdate_desc')return new Date(b.inv.invDate)-new Date(a.inv.invDate);
-    if(_trackSortBy==='bookeddate_asc'){const da=a.td&&a.td.bookedOn?(parseBookedOn(a.td.bookedOn)||new Date(0)):new Date(0);const db=b.td&&b.td.bookedOn?(parseBookedOn(b.td.bookedOn)||new Date(0)):new Date(0);return da-db;}
-    if(_trackSortBy==='bookeddate_desc'){const da=a.td&&a.td.bookedOn?(parseBookedOn(a.td.bookedOn)||new Date(0)):new Date(0);const db=b.td&&b.td.bookedOn?(parseBookedOn(b.td.bookedOn)||new Date(0)):new Date(0);return db-da;}
-    if(_trackSortBy==='status'){const order={delivered:0,intransit:1,overdue:2,awaiting:3,notracking:4};return(order[a.cat]??4)-(order[b.cat]??4);}
-    return 0;
-  });
-  // Update count line without touching inputs
-  const countEl=document.getElementById('tk-count-line');
-  if(countEl)countEl.textContent='Showing '+filtered.length+' of '+annotated.length+' shipments'+((_trackFilterStatus!=='all'||_trackDateFilter!=='all'||_trackSearchNo||_trackSearchName||_trackSearchLoc)?' (filtered)':'');
-  // Re-render results area
-  const esc2=s=>String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-  const isMobile=window.innerWidth<768;
-  let delivered=0,overdue=0,inTransit=0,awaiting=0,noTracking=0;
-  annotated.forEach(({cat})=>{if(cat==='delivered')delivered++;else if(cat==='overdue')overdue++;else if(cat==='intransit')inTransit++;else if(cat==='awaiting')awaiting++;else if(cat==='notracking')noTracking++;});
-  const statsHtml=`<div class="stat-grid cols3" style="margin-bottom:8px;">
-    <div class="stat-card" style="cursor:pointer;" onclick="setTrackFilter('delivered')"><div class="stat-val" style="color:#27ae60;">${delivered}</div><div class="stat-lbl">Delivered</div></div>
-    <div class="stat-card" style="cursor:pointer;" onclick="setTrackFilter('overdue')"><div class="stat-val" style="color:#e74c3c;">${overdue}</div><div class="stat-lbl">Overdue (&gt;6d)</div></div>
-    <div class="stat-card" style="cursor:pointer;" onclick="setTrackFilter('intransit')"><div class="stat-val" style="color:#2980b9;">${inTransit}</div><div class="stat-lbl">In Transit</div></div>
-  </div><div class="stat-grid" style="margin-bottom:14px;">
-    <div class="stat-card" style="cursor:pointer;" onclick="setTrackFilter('awaiting')"><div class="stat-val" style="color:#f39c12;">${awaiting}</div><div class="stat-lbl">⏳ Awaiting Update</div></div>
-    <div class="stat-card" style="cursor:pointer;" onclick="setTrackFilter('notracking')"><div class="stat-val" style="color:#e67e22;">${noTracking}</div><div class="stat-lbl">📭 No Tracking</div></div>
-  </div>`;
-  const ra=document.getElementById('tracking-results-area');
-  if(!ra)return;
-  if(!filtered.length){ra.innerHTML=statsHtml+'<div style="color:#aaa;text-align:center;padding:24px;font-size:13px;">No shipments match the current filters.</div>';return;}
-  if(isMobile){
-    const cards=filtered.map(({inv,td,cat},i)=>{
-      const isDelivered=cat==='delivered';const isOD=cat==='overdue';const isNoTracking=cat==='notracking';const isAwaiting=cat==='awaiting';
-      const trackDisplay=isNoTracking?'':inv._singleTracking||inv.tracking;
-      const cardBg=isOD?'border-color:#e74c3c;background:#fff8f8;':isDelivered?'border-color:#27ae60;background:#f0fff4;':isNoTracking?'border-color:#f39c12;background:#fffbf0;':'';
-      const stBadge=isNoTracking?'<span class="badge b-yellow">📭 No Tracking</span>':isAwaiting?'<span class="badge b-yellow">⏳ Awaiting Update</span>':isDelivered?'<span class="badge b-green">Delivered</span>':isOD?'<span class="badge b-red">⚠️ Overdue</span>':'<span class="badge b-blue">'+esc(td.status||'In Transit')+'</span>';
-      const multiNos=(inv.tracking||'').split(',').filter(t=>t.trim()).length;
-      const parcelNote=multiNos>1?`<span style="font-size:11px;color:var(--gold);margin-left:6px;">pkg ${(inv.tracking||'').split(',').map(t=>t.trim().toUpperCase()).filter(Boolean).indexOf(inv._singleTracking)+1}/${multiNos}</span>`:'';
-      const courierCode=inv._courierCode||detectCourier(inv._singleTracking||'')||((inv.courierOverride||{})[String(inv._singleTracking||'').toUpperCase()])||'indiapost';
-      const courierBadge=isNoTracking?'':courierCode==='dtdc'?'<span style="font-size:10px;background:#fff3cd;color:#856404;border-radius:4px;padding:1px 5px;margin-left:5px;">DTDC</span>':courierCode==='bluedart'?'<span style="font-size:10px;background:#cfe2ff;color:#084298;border-radius:4px;padding:1px 5px;margin-left:5px;">Blue Dart</span>':'<span style="font-size:10px;background:#e8e8e8;color:#555;border-radius:4px;padding:1px 5px;margin-left:5px;">India Post</span>';
-      const locLine=inv.custState?(inv.custAddress?inv.custAddress.split(/[\n,]/)[0].trim()+', ':'')+inv.custState:'';
-      const _tkItems=expandItems(inv.itemsArr||[]);
-      const _tkDSCount=_tkItems.filter(x=>x.dsSupId).length;
-      const _tkDSBadge=_tkDSCount===0?'':_tkDSCount===_tkItems.length
-        ?'<span style="font-size:10px;font-weight:700;color:#fff;background:#e67e22;padding:1px 5px;border-radius:5px;margin-left:4px;">📦 DS</span>'
-        :'<span style="font-size:10px;font-weight:700;color:#e67e22;background:#fff3e0;border:1px solid #e67e22;padding:1px 5px;border-radius:5px;margin-left:4px;">📦 Partial DS</span>';
-      return`<div class="card" style="margin-bottom:10px;padding:12px;${cardBg}">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;">
-          <div><span style="font-weight:700;color:var(--brown);font-size:14px;">${esc2(inv.invNo)}</span>${parcelNote}${courierBadge}<span style="margin-left:6px;font-size:13px;">${esc2(inv.custName)}</span>${_tkDSBadge}</div>
-          ${stBadge}
-        </div>
-        <div style="font-family:monospace;font-size:12px;color:#555;margin-bottom:4px;">${esc2(trackDisplay)}</div>
-        <div style="font-size:12px;color:#888;display:flex;gap:14px;flex-wrap:wrap;">
-          <span>Inv: ${fmtDate(inv.invDate)}</span>
-          ${td&&td.bookedOn&&parseBookedOn(td.bookedOn)?'<span>Booked: '+esc2(fmtDateTxt(td.bookedOn))+'</span>':''}
-          ${locLine?'<span>📍 '+esc2(locLine)+'</span>':''}
-        </div>
-        ${td&&td.source==='track123'&&(td.lastEventDetail||td.lastEvent)?'<div style="font-size:12px;color:#555;margin-top:5px;line-height:1.5;">'+(td.lastEventDetail?'<span style="font-weight:600;">'+esc2(td.lastEventDetail)+'</span>':'')+(td.lastEventLocation?' <span style="color:#888;">📍 '+esc2(td.lastEventLocation)+'</span>':'')+(td.lastEventTime?'<br/><span style="color:#aaa;font-size:11px;">'+esc2(fmtDateTxt(td.lastEventTime))+'</span>':'')+'</div>':_vcIpDetail(td)}
-      </div>`;
-    }).join('');
-    ra.innerHTML=statsHtml+cards+'<div style="font-size:11px;color:#aaa;text-align:center;margin-top:8px;padding-bottom:8px;">⚠️ Overdue = &gt;6 days since booked, not yet delivered</div>';
-  } else {
-    const rows=filtered.map(({inv,td,cat},i)=>{
-      const isDelivered=cat==='delivered';const isOD=cat==='overdue';const isNoTracking=cat==='notracking';const isAwaiting=cat==='awaiting';
-      const rowBg=isOD?'background:#fde8e8;':isDelivered?'background:#f0fff4;':isNoTracking?'background:#fffbf0;':'';
-      const trackDisplay=isNoTracking?'—':inv._singleTracking||inv.tracking;
-      const multiNos=(inv.tracking||'').split(',').filter(t=>t.trim()).length;
-      const pkgLabel=multiNos>1?` <span style="font-size:10px;color:var(--gold);">pkg ${(inv.tracking||'').split(',').map(t=>t.trim().toUpperCase()).filter(Boolean).indexOf(inv._singleTracking)+1}/${multiNos}</span>`:'';
-      const courierCode=inv._courierCode||detectCourier(inv._singleTracking||'')||((inv.courierOverride||{})[String(inv._singleTracking||'').toUpperCase()])||'indiapost';
-      const courierBadge=isNoTracking?'':courierCode==='dtdc'?'<span style="font-size:10px;background:#fff3cd;color:#856404;border-radius:4px;padding:1px 5px;margin-left:4px;">DTDC</span>':courierCode==='bluedart'?'<span style="font-size:10px;background:#cfe2ff;color:#084298;border-radius:4px;padding:1px 5px;margin-left:4px;">Blue Dart</span>':'<span style="font-size:10px;background:#e8e8e8;color:#555;border-radius:4px;padding:1px 5px;margin-left:4px;">IP</span>';
-      const locCell=inv.custState?esc2((inv.custAddress?inv.custAddress.split(/[\n,]/)[0].trim()+', ':'')+inv.custState):'—';
-      const _tkItems2=expandItems(inv.itemsArr||[]);
-      const _tkDSCount2=_tkItems2.filter(x=>x.dsSupId).length;
-      const _tkDSBadge2=_tkDSCount2===0?'':_tkDSCount2===_tkItems2.length
-        ?'<span style="font-size:10px;font-weight:700;color:#fff;background:#e67e22;padding:1px 5px;border-radius:5px;margin-left:4px;">📦 DS</span>'
-        :'<span style="font-size:10px;font-weight:700;color:#e67e22;background:#fff3e0;border:1px solid #e67e22;padding:1px 5px;border-radius:5px;margin-left:4px;">📦 Partial DS</span>';
-      if(isNoTracking)return`<tr style="${rowBg}"><td style="font-weight:600;color:var(--brown);">${i+1}</td><td>${esc2(inv.invNo)}${_tkDSBadge2}</td><td style="font-size:12px;">${esc2(inv.custName)}</td><td style="font-size:11px;color:#666;">${locCell}</td><td style="font-size:11px;color:#aaa;font-style:italic;">—</td><td>${fmtDate(inv.invDate)}</td><td colspan="3"><span class="badge b-yellow">📭 No Tracking</span></td></tr>`;
-      if(!td)return`<tr><td style="font-weight:600;color:var(--brown);">${i+1}</td><td>${esc2(inv.invNo)}${pkgLabel}${courierBadge}${_tkDSBadge2}</td><td style="font-size:12px;">${esc2(inv.custName)}</td><td style="font-size:11px;color:#666;">${locCell}</td><td style="font-size:11px;font-family:monospace;">${esc2(trackDisplay)}</td><td>${fmtDate(inv.invDate)}</td><td colspan="3"><span class="badge b-yellow">⏳ Awaiting Update</span></td></tr>`;
-      const stBadge=isDelivered?'<span class="badge b-green">Delivered</span>':isOD?'<span class="badge b-red">⚠️ Overdue</span>':'<span class="badge b-blue">'+esc(td.status||'In Transit')+'</span>';
-      return`<tr style="${rowBg}"><td style="font-weight:600;color:var(--brown);">${i+1}</td><td>${esc2(inv.invNo)}${pkgLabel}${courierBadge}${_tkDSBadge2}</td><td style="font-size:12px;">${esc2(inv.custName)}</td><td style="font-size:11px;color:#666;">${locCell}</td><td style="font-size:11px;font-family:monospace;">${esc2(trackDisplay)}</td><td>${fmtDate(inv.invDate)}</td><td>${parseBookedOn(td.bookedOn||'')?esc2(fmtDateTxt(td.bookedOn)):'—'}</td><td>${stBadge}</td><td style="font-size:11px;color:#555;max-width:180px;word-break:break-word;">${td.source==='track123'&&(td.lastEventDetail||td.lastEvent)?('<span style="font-weight:600;">'+(td.lastEventDetail?esc2(td.lastEventDetail):(td.lastEvent?esc2(td.lastEvent):''))+'</span>'+(td.lastEventLocation?'<br/><span style="color:#888;">📍 '+esc2(td.lastEventLocation)+'</span>':'')+(td.lastEventTime?'<br/><span style="color:#aaa;font-size:10px;">'+esc2(fmtDateTxt(td.lastEventTime))+'</span>':'')):_vcIpDetail(td)}</td></tr>`;
-    }).join('');
-    ra.innerHTML=statsHtml+`<div class="card" style="padding:0;overflow:hidden;"><div class="tbl-wrap flush"><table style="min-width:700px;"><thead><tr><th>#</th><th>Invoice</th><th>Customer</th><th>Location</th><th>Tracking No.</th><th>Inv. Date</th><th>Booked On</th><th>Status</th><th>Last Event</th></tr></thead><tbody>${rows}</tbody></table></div></div><div style="font-size:11px;color:#aaa;text-align:center;margin-top:8px;padding-bottom:8px;">⚠️ Flagged overdue = &gt;6 days since Booked On date and not yet delivered</div>`;
-  }
-}
-
-function setTrackFilter(v){_trackFilterStatus=v;renderTrackingPage();}
-function setTrackDateFilter(v){_trackDateFilter=v;renderTrackingPage();}
-function setTrackSort(v){_trackSortBy=v;renderTrackingPage();}
-let _tkNoTimer=null;
-function setTrackSearchNo(v){_trackSearchNo=v;if(_tkNoTimer)clearTimeout(_tkNoTimer);_tkNoTimer=setTimeout(function(){_tkNoTimer=null;renderTrackingResults();},200);}
-function setTrackSearchName(v){_trackSearchName=v;renderTrackingResults();}
-function setTrackSearchLoc(v){_trackSearchLoc=v;renderTrackingResults();}
-function clearTrackFilters(){_trackFilterStatus='all';_trackDateFilter='all';_trackSearchNo='';_trackSearchName='';_trackSearchLoc='';renderTrackingPage();}
 
 // ═══════════════════════════════════════════
 // PULL-TO-REFRESH — main scroll area + sub-page scroll area
@@ -22954,13 +22529,10 @@ function _gpFmtDay(iso){const [,m,dd]=iso.split('-').map(Number);return dd+' '+G
 function vcGpDash(){
   const c=document.getElementById('dash-gst');if(!c)return;
   const ym=gpPrevMonth(today());
-  if(!isGSTEnabled()||!ym||gpIsSent(ym)||(gstEraStart()&&ym<gstEraStart().slice(0,7))){c.style.display='none';c.innerHTML='';return;}
+  if(!isGSTEnabled()||!ym||gpIsSent(ym)||(gstEraStart()&&ym<gstEraStart().slice(0,7))){c.style.display='none';c.innerHTML='';vcDashLinesBox();return;}
   const p=gpBuild({invoices,creditNotes,debitNotes},ym),w=p.checks.filter(x=>x.level==='warn').length,due=p.due;
-  c.innerHTML='<div class="list-row" style="flex-wrap:wrap;gap:10px;"><div style="min-width:0;flex:1 1 200px;"><div class="list-main">🧾 '+esc(p.label)+' GST pack ready</div>'
-    +'<div class="list-sub" style="word-break:break-word;">'+(p.bills.length?p.bills.length+' bill'+(p.bills.length>1?'s':''):'No bills (nil return)')+' · GSTR-1 by '+esc(_gpFmtDay(due.r1))+' · GSTR-3B by '+esc(_gpFmtDay(due.r3b))
-    +(w?' · <span style="color:#b35c00;">'+w+' to check</span>':'')+'</div></div>'
-    +'<button type="button" class="btn btn-p btn-sm" id="dash-gst-open" onclick="vcGpOpen(\''+esc(ym)+'\')">Send to CA</button></div>';
-  c.style.display='block';
+  c.innerHTML=vcLn('🧾 '+esc(p.label)+' GST pack ready','Send to CA',"vcGpOpen('"+esc(ym)+"')",(p.bills.length?p.bills.length+' bill'+(p.bills.length>1?'s':''):'No bills (nil return)')+' · GSTR-1 by '+esc(_gpFmtDay(due.r1))+' · GSTR-3B by '+esc(_gpFmtDay(due.r3b))+(w?' · <span style="color:#b35c00;">'+w+' to check</span>':''),'id="dash-gst-open"');
+  c.style.display='block';vcDashLinesBox();
 }
 let _gpPack=null,_gpFiles=null,_gpBusy=false;
 function _gpCaDigits(){const el=document.getElementById('gp-ca');const raw=el?el.value:'';return vcIntlDigits(raw);}
@@ -23606,16 +23178,21 @@ function vcTrialFromLabelPage(){
     const inv=salesFiltered[idx];
     if(!inv)return;
     const shipped=btn.dataset.shipped==='1',mdel=btn.dataset.mdel==='1',s=btn.dataset.st||'Active',lock=isBillLocked(inv);
+    const rel=getInvReligion(inv);
     const items2=[
+      {label:'👁 View bill',fn:()=>viewInvoiceByIdx(idx)},
+      {label:'📤 Share',fn:()=>openShareModal(salesFiltered[idx])},
+      {label:'✏️ Edit',fn:()=>editInvoiceByIdx(idx)},
       {label:shipped?'↩ Mark as Pending':'🚚 Mark as Shipped',fn:()=>toggleShippedByIdx(idx)},
       {label:mdel?'↩ Undo Delivered':'✅ Mark Delivered',fn:()=>toggleDeliveredByIdx(idx)},
       {label:'🏷 Print Label',fn:()=>vcOpenParcels(salesFiltered[idx])},
       s==='Active'?{label:'📋 Status (Cancel / Return)',fn:()=>openInvStatusModal(salesFiltered[idx])}:{label:'↺ Reactivate',fn:()=>_applyInvoiceStatus(salesFiltered[idx],'Active')}
     ];
-    if(lock&&s==='Active')items2.splice(3,0,{label:'📝 Issue Debit Note',fn:()=>vcOpenDN(salesFiltered[idx])});
-    if(vcDeliveredMsgEntries(inv).length)items2.splice(2,0,{label:'💬 Send delivered message',fn:()=>vcSendDeliveredMsg(inv.id)}); // v14.81.0
+    if(lock&&s==='Active')items2.splice(6,0,{label:'📝 Issue Debit Note',fn:()=>vcOpenDN(salesFiltered[idx])});
+    if(vcDeliveredMsgEntries(inv).length)items2.splice(5,0,{label:'💬 Send delivered message',fn:()=>vcSendDeliveredMsg(inv.id)}); // v14.81.0
+    items2.push({label:'👤 Religion: '+rel+' (change)',fn:()=>showReligionOverride({dataset:{rphone:phoneKey(inv.custWhatsapp||inv.custPhone||''),rname:inv.custName||'',rcurrent:rel}})});
     if(!lock)items2.push({label:'🗑 Delete',danger:true,fn:()=>deleteInvoiceByIdx(idx)});
-    uiSheet((inv.invNo||'Invoice')+(inv.custName?' · '+inv.custName:''),items2,btn);
+    uiSheet([inv.invNo||'Invoice',inv.custName,inv.custState,inv.channel].filter(Boolean).join(' · '),items2,btn);
   };
   window.uiBulkMore=function(btn){
     const n=document.querySelectorAll('.sale-cb:checked').length;
@@ -24876,8 +24453,7 @@ function vcPayCard(){
   const v=vcPayViewNow(),old=payUnbilledOld(v,today());
   const any=S.upiId||payClaims.length||bankAlerts.length;
   el.style.display=any?'block':'none';if(!any)return;
-  let h='<div class="card-title">💳 Payments</div>'
-    +'<div style="display:flex;gap:16px;font-size:14px;margin-bottom:10px;flex-wrap:wrap;"><span>⏳ Waiting: <strong>'+v.waiting.length+'</strong></span><span>✅ Received, not billed: <strong>'+v.toBill.length+'</strong></span></div>';
+  let h='<button type="button" class="vc-ln" style="border-top:0;padding-top:0;min-height:44px;" onclick="showSubPage(\'payments\')"><span><b>💳 Payments</b><small style="font-size:13px;">✅ '+v.toBill.length+' to bill · ⏳ '+v.waiting.length+' waiting</small></span><span>Open ›</span></button>';
   const _pp=v.waiting.filter(c=>c._of>0&&c._got>0); // v14.97.0: split sales with some parts in
   if(_pp.length)h+='<div style="background:#fff8e1;border:1px solid #f5c26b;border-radius:10px;padding:10px 12px;font-size:13px;color:#7a5200;margin-bottom:10px;line-height:1.6;"><strong>Part paid ('+_pp.length+')</strong><br/>'
     +_pp.slice(0,10).map(c=>{const pr=payPartProgress(c);return esc(_payInr(pr.got))+' of '+esc(_payInr(pr.of))+' received ('+c._got+' of '+c._of+' parts)'+(c.phone?' · '+esc(c.phone):'')+' · waiting for '+esc(_payInr(pr.left));}).join('<br/>')+'</div>';
@@ -24888,8 +24464,8 @@ function vcPayCard(){
     +unc.slice(0,10).map(r=>esc(_payInr(r.paid))+' · marked paid '+esc(_payTimeTxt(r.claim&&(r.claim.paidAt||r.claim.createdAt)))).join('<br/>')+'<br/>Check these in the Axis app before shipping.</div>';
   const clip=S.upiId&&_payClipDash&&!payClipRecent(_payClipDash,payClaims,Date.now())?_payClipDash:''; // v14.53.0 · v14.71.0 shown as WhatsApp shows it
   if(clip)h+='<div id="vc-pay-clip" style="background:#e8f5e9;border:1px solid #a5d6a7;border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="flex:1;min-width:150px;">📋 Number copied: <strong>+'+esc(clip)+'</strong>. Take payment?</span><button class="btn btn-p btn-sm" onclick="vcPayClipTake()">💳 Take payment</button><button class="btn btn-plain btn-sm" aria-label="Not now" onclick="vcPayClipDismiss()">✕</button></div>';
-  const pasteBtn=S.upiId&&_payClipPlat()!=='android'&&_payClipCan()?'<button class="btn btn-o btn-sm" id="vc-pay-pastetake" onclick="vcPayPasteTake()">📋 Paste number and take payment</button>':'';
-  h+='<div class="btn-row" style="justify-content:flex-start;flex-wrap:wrap;margin-top:0;"><button class="btn btn-p btn-sm" onclick="vcPayOpenTake()">💳 Take payment</button>'+pasteBtn+'<button class="btn btn-o btn-sm" onclick="showSubPage(\'payments\')">Open Payments</button></div>';
+  const pasteBtn=S.upiId&&_payClipPlat()!=='android'&&_payClipCan()?'<button class="btn btn-o btn-sm" id="vc-pay-pastetake" onclick="vcPayPasteTake()">📋 Paste number</button>':'';
+  h+='<div class="btn-row" style="justify-content:flex-start;flex-wrap:wrap;margin-top:0;"><button class="btn btn-p btn-sm" onclick="vcPayOpenTake()">💳 Take payment</button>'+pasteBtn+'</div>';
   el.innerHTML=h;
 }
 

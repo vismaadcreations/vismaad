@@ -12,9 +12,9 @@ const tests=[],T=(n,vp,f,inv=INV)=>tests.push([n,async()=>{const be=makeBackend(
 const B='#sales-ds-btn',txt=p=>p.innerText(B),on=p=>p.getAttribute(B,'aria-pressed'),ids=p=>p.evaluate(()=>salesFiltered.map(x=>x.id).sort().join());
 for(const [n,vp] of [['phone',PH],['small phone',SM],['laptop',LP]])T(n+': on the Filters line, easy to tap, tap on and off, nothing sticks out',vp,async p=>{
   assert.equal(await txt(p),'DS 4');assert.equal(await on(p),'false');
-  const b=await p.locator(B).boundingBox(),f=await p.locator('#sales-filt-btn').boundingBox(),s=await p.locator('#sel-count').boundingBox();
+  const b=await p.locator(B).boundingBox(),f=await p.locator('#sales-filt-btn').boundingBox(),s=await p.locator('#sales-sel-btn').boundingBox();
   assert.ok(Math.abs(b.y+b.height/2-f.y-f.height/2)<4&&b.x+b.width<=f.x&&s.x+s.width<=b.x,'one line');assert.ok(await p.locator(B).evaluate(e=>e.offsetHeight>=36&&e.offsetWidth>=44));
-  const w0=f.x+f.width;await p.click(B);assert.equal(await on(p),'true');assert.equal(await ids(p),'I1,I3,I4,I5');assert.match(await p.innerText('#sel-count'),/\(4\)/);
+  const w0=f.x+f.width;await p.click(B);assert.equal(await on(p),'true');assert.equal(await ids(p),'I1,I3,I4,I5');assert.match(await p.textContent('#sel-count'),/\(4\)/);
   const g=await p.locator('#sales-filt-btn').boundingBox(),b2=await p.locator(B).boundingBox();assert.ok(Math.abs(g.x+g.width-w0)<2&&g.x+g.width<=vp.width);assert.ok(Math.abs(b2.y+b2.height/2-g.y-g.height/2)<4);
   assert.ok(await p.evaluate(()=>{const e=document.getElementById('scroll-area');return e.scrollWidth<=e.clientWidth+1}));
   await p.click(B);assert.equal(await on(p),'false');assert.equal(await ids(p),'I0,I1,I2,I3,I4,I5')});
@@ -35,7 +35,7 @@ T('Filters: Only dropshipped is gone, Hide stays as on/off, Reset clears both',P
 T('opening a non-dropship bill from Home or a product works while DS is on',PH,async p=>{
   await p.click(B);await p.evaluate(()=>{window.__o=[];window.editInvoiceByIdx=i=>__o.push(salesFiltered[i].id);window.viewInvoiceByIdx=i=>__o.push(salesFiltered[i].id);openInvoiceFromDash('I0')});await p.waitForTimeout(300);
   await p.evaluate(()=>{setSalesDsFilter('only');viewInvoiceFromInventory('I2')});await p.waitForTimeout(400);assert.equal(await p.evaluate(()=>__o.join()),'I0,I2')});
-T('select all picks only the DS bills shown',PH,async p=>{await p.click(B);await p.check('#sel-all-cb');assert.equal(await p.evaluate(()=>getSelectedInvoices().map(i=>i.id).sort().join()),'I1,I3,I4,I5')});
+T('select all picks only the DS bills shown',PH,async p=>{await p.click(B);await p.click('#sales-sel-btn');await p.check('#sel-all-cb');assert.equal(await p.evaluate(()=>getSelectedInvoices().map(i=>i.id).sort().join()),'I1,I3,I4,I5')});
 T('no dropship bills: DS 0, tapping is harmless',PH,async p=>{assert.equal(await txt(p),'DS 0');await p.click(B);assert.match(await p.innerText('#sales-list'),/No invoices found/);await p.click(B);assert.equal(await ids(p),'I0,I2')},[INV[0],INV[2]]);
 T('odd data: bad suit lists and script text do not break the page or drop bills',PH,async p=>{
   const n=await p.evaluate(()=>{const base={invDate:'2026-12-01',grandTotal:1,invoiceStatus:'Active',custName:'x'};
