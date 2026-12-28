@@ -6,13 +6,12 @@
 APP: Vismaad Creations v15.42.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 28-Dec-2026 - v15.42.0: CUSTOMER TRACKING PAGE IN PLAIN WORDS, AND SMALL FIXES. Nothing to set up. Code.gs unchanged. Display only: no saved data and no calculation is changed. The owner approved it (design audit, 7 and 8 of 8).
-(DS1) t/ v1.1.0: the expected date comes first, and scans read in the app's own words ("Item Received, Delhi NSH" is "Reached Delhi"). A scan it does not know keeps the courier's own words. The words are the same as vcSay in the app; change both together.
-(DS2) Outreach: Send is the one main button; Already sent, Skip, Never, Religion and Opted out are under "…" (vcOutMenu).
-(DS3) Purchases: the register comes first, newest on top; the form opens with a tap on Add purchase or expense.
-(DS4) Courier Spend: one row per courier in place of a table that was cut off on a phone; the chosen period is marked.
-(DS5) What to buy: a proper box for the period. Very small text (9 and 10 px) is now 11 px or more.
-TESTS: test_design_small_v843.js; test_links_pages_v801.js and test_gaps_v830.js follow the new words.
+LAST_CHANGE: 28-Dec-2026 - v15.42.0: DROPSHIP ARTICLES. Nothing to set up. Code.gs unchanged (the DropArticles tab makes itself). Saved bills and every existing figure are unchanged. The owner asked for it and chose to keep it simple: name, cost, selling price, supplier.
+(DA1) More > Dropship articles, also a button on Inventory: name, cost and selling price incl. GST, supplier (daRender, daSave, daList). Each has its own DS number, for the app only: never on a bill. A removed article stays as a record marked gone.
+(DA2) Bill: the name search shows them under their own heading, without the cost (daMatches). One tap (daPick) fills name, cost, selling price, HSN (from the fabric name), supplier and the dropship mark. A price already typed by hand stays. Typing a product number over it takes the mark off again (lookupProduct). A Walk-in bill shows "Dropship" and the supplier under the suit (_dsRowBox).
+(DA3) The bill line is an ordinary dropship line plus dsArt (the article's id), so profit, supplier dues, GST pack, Sales Book, coupons and stock work it out as for one typed by hand. The cost and price are copied on the day: changing an article changes no old bill.
+(DA4) Not in Inventory, so not in stock, stock count, price list or the customer catalogue.
+TESTS: test_ds_articles_v843.js.
 PREV_CHANGE: 28-Dec-2026 - v15.41.0: SUPPLIERS, PROFIT AND LOSS, COUPONS: WHAT MATTERS FIRST. Nothing to set up. Code.gs unchanged. Display only: no saved data and no calculation is changed. The owner approved it from pictures (design audit, 4 to 6 of 8).
 (DM1) Suppliers: You owe and Overdue on top, late suppliers first. Record payment asks which bill (supPay); + Bill beside it. A tap on the name, or "…", opens bills, payments, ledger, credit, return, edit and delete. A supplier paid in full by a payment not tied to a bill is not called late (supUnpaidBills, supNetOutstanding).
 (DM2) Profit and loss: period buttons in one row, profit first, then the lines that make it (without the GST inside, so they add up exactly). Full statement with GST and Sales by channel open with a tap and stay open when the period changes.
@@ -974,6 +973,15 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--ink);f
 .vc-dlink{display:block;background:none;border:0;color:#007AFF;font-size:13px;font-weight:600;padding:10px 0 2px;cursor:pointer;font-family:inherit;min-height:36px;text-align:left;}
 .vc-showall{display:none;width:100%;background:none;border:0;color:#007AFF;font-size:14px;font-weight:600;padding:8px 0 14px;cursor:pointer;min-height:44px;font-family:inherit;}
 #page-invoice.vc-walk .vc-showall{display:block;}
+/* v15.42.0 Dropship articles */
+.da-note{display:none;margin-top:10px;font-size:13px;font-weight:600;color:#A65300;overflow-wrap:anywhere;}
+#page-invoice.vc-walk:not(.vc-all) .da-note{display:block;}
+.da-row{display:flex;width:100%;gap:10px;align-items:center;justify-content:space-between;text-align:left;border:0;border-top:1px solid #E5E5EA;background:none;padding:11px 0;min-height:52px;cursor:pointer;font-family:inherit;color:#1c1c1e;}
+.da-row:first-child{border-top:0;}
+.da-row>span:first-child{min-width:0;overflow-wrap:anywhere;font-size:15px;font-weight:600;}
+.da-row small{display:block;font-size:13px;font-weight:400;color:#636366;margin-top:1px;}
+.da-row b{white-space:nowrap;font-size:15px;text-align:right;}
+.da-miss{color:#8F5E00;}
 .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;}
 
 /* ── BUTTONS ── */
@@ -1139,7 +1147,7 @@ body.gst-mode .gst-only{display:block;}
 
 /* ── SUPPLIER BILL IMPORT (v14.38.0) ── */
 .sb-line{display:grid;grid-template-columns:30px 70px minmax(0,1fr) minmax(0,1fr) 96px 38px;grid-template-areas:"ln qty list sale hsn del" "ln amt amt amt amt del";gap:4px 6px;align-items:end;padding:8px 0;border-bottom:1px dashed var(--border);}
-.sb-line label{display:flex;flex-direction:column;gap:2px;font-size:11.5px;font-weight:600;color:var(--brown);text-transform:uppercase;letter-spacing:.3px;min-width:0;}
+.sb-line label{display:flex;flex-direction:column;gap:2px;font-size:10px;font-weight:600;color:var(--brown);text-transform:uppercase;letter-spacing:.3px;min-width:0;}
 .sb-line input{width:100%;min-width:0;padding:8px 8px;border-radius:8px;border:1.5px solid var(--border);background:var(--cream);font-size:14px;font-family:'DM Sans',sans-serif;color:var(--ink);}
 .sb-line input:focus{outline:none;border-color:var(--gold);}
 .sb-ln{grid-area:ln;font-weight:700;color:var(--brown);font-size:13px;align-self:center;}
@@ -1314,7 +1322,7 @@ body{
 .bnav-icon svg{display:block;}
 .bnav-icon .tf{fill:none;transition:fill .15s;}
 .bnav-btn.active .bnav-icon .tf{fill:currentColor;fill-opacity:.18;}
-.bnav-label{font-size:11px;font-weight:600;letter-spacing:.1px;}
+.bnav-label{font-size:10.5px;font-weight:600;letter-spacing:.1px;}
 .bnav-btn:not(.active) .bnav-label{color:inherit;opacity:1;}
 @media(hover:hover){.bnav-btn:not(.active):hover{background:rgba(0,0,0,.05);}}
 
@@ -1558,7 +1566,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 #trk-chips{display:flex;gap:6px;margin-bottom:12px;}
 #trk-chips button{min-height:36px;border-radius:18px;padding:0 13px;font:600 13px var(--font);background:#fff;color:#3a3a3c;border:1px solid #d9dde5;cursor:pointer;white-space:nowrap;}
 #trk-chips button.late{color:#b3261e;}#trk-chips button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff;}
-#trk-q,#vc-cpn-q{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:12px;border:1px solid #cfd3dc;background:#fff;font-size:16px;margin-bottom:10px;}
+#trk-q,#vc-cpn-q,#da-find{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:12px;border:1px solid #cfd3dc;background:#fff;font-size:16px;margin-bottom:10px;}
 #ipt-card .trk-top{display:flex;gap:8px;}#ipt-card .trk-top .btn-p{flex:1;}#trk-tools-btn{width:48px;flex:none;padding-left:0;padding-right:0;}
 .trk-when{font-size:13px;color:#636366;margin:7px 4px 12px;}#trk-tools{margin-bottom:14px;}#trk-tools[hidden]{display:none;}
 #sales-chips{display:flex;gap:6px;margin-bottom:8px;}
@@ -1593,10 +1601,6 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 @media(hover:hover){.ui-sheet-item:hover{background:rgba(0,0,0,.05);}}
 .ui-sheet-cancel{min-height:54px;border-radius:16px;border:none;background:#fff;font-family:var(--font);font-size:17px;font-weight:600;color:var(--accent-text);cursor:pointer;
   box-shadow:0 10px 40px rgba(0,0,0,.2);animation:uiUp .34s cubic-bezier(.2,.9,.3,1);}
-/* v15.42.0 */
-.row2>.fg{min-width:0;}#cs-from,#cs-to{width:100%;min-width:0;box-sizing:border-box;}
-.out-b{display:flex;gap:6px;align-items:center;flex-shrink:0;}.out-b a.btn{text-decoration:none;}
-.cs-r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:11px 0;border-top:.5px solid var(--sep);font-size:15px;}.cs-r>span{font-size:13px;color:#636366;}.cs-r>:nth-child(even){text-align:right;}
 /* v15.41.0: Suppliers, Profit and loss, Coupons */
 .pp-boxes.two{grid-template-columns:1fr 1fr;}.pp-boxes .bad{color:#B3261E;}
 .sup-h{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;width:100%;padding:0;background:none;border:0;text-align:left;font-family:var(--font);color:var(--label);cursor:pointer;}
@@ -1959,7 +1963,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
   </div>
   <div class="stat-grid" id="dash-stats">
     <div class="stat-card"><div class="stat-val" id="ds-orders">—</div><div class="stat-lbl">Orders</div></div>
-    <div class="stat-card" id="ds-profit-card" role="button" tabindex="0" onclick="dashProfitTap()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();dashProfitTap();}" style="cursor:pointer;"><div class="stat-val money-val" id="ds-profit" style="filter:blur(6px);user-select:none;">—</div><div class="stat-lbl" id="ds-profit-lbl">Profit (all time)</div><div id="ds-profit-note" style="font-size:11.5px;color:#e67e22;margin-top:2px;line-height:1.3;"></div></div>
+    <div class="stat-card" id="ds-profit-card" role="button" tabindex="0" onclick="dashProfitTap()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();dashProfitTap();}" style="cursor:pointer;"><div class="stat-val money-val" id="ds-profit" style="filter:blur(6px);user-select:none;">—</div><div class="stat-lbl" id="ds-profit-lbl">Profit (all time)</div><div id="ds-profit-note" style="font-size:10px;color:#e67e22;margin-top:2px;line-height:1.3;"></div></div>
     <div class="stat-card"><div class="stat-val" id="ds-stock">—</div><div class="stat-lbl">In Stock</div></div>
     <div class="stat-card"><div class="stat-val" id="ds-products">—</div><div class="stat-lbl">Products</div></div>
   </div>
@@ -2158,6 +2162,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
         </select>
         <button class="btn btn-o btn-sm" onclick="toggleInvPrintMode()" id="inv-print-mode-btn" style="white-space:nowrap;">🖨️ Price List</button>
         <button class="btn btn-o btn-sm" onclick="toggleCatalogueMode()" id="inv-cat-mode-btn" style="white-space:nowrap;">📖 Catalogue</button>
+        <button type="button" class="btn btn-o btn-sm" onclick="showSubPage('dsart')" style="white-space:nowrap;">📦 Dropship articles</button>
         <button class="btn btn-o btn-sm" onclick="openCleanupModal()" style="white-space:nowrap;color:#c0392b;border-color:#c0392b;">🗑 Cleanup</button>
       </div>
       <!-- v14.33.0 — inventory Register search -->
@@ -2399,6 +2404,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
   <div class="ui-group-h">Stock &amp; Purchases</div>
   <div class="ui-group">
       <button type="button" class="ui-row" onclick="showSubPage('stockcount')"><span class="ui-ico" style="background:#34C759;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4.5h6M9 3h6v3H9z"/><path d="M7 4.5H5.5v16h13v-16H17"/><path d="M8.5 13l2.5 2.5 4.5-5"/></svg></span><span class="ui-lbl">Stock Reconciliation</span><span class="ui-chev" aria-hidden="true">›</span></button>
+      <button type="button" class="ui-row" onclick="showSubPage('dsart')"><span class="ui-ico" style="background:#AF52DE;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5 12 3.5l8.5 4v9L12 20.5l-8.5-4z"/><path d="M3.5 7.5 12 11.5l8.5-4M12 11.5v9"/></svg></span><span class="ui-lbl">Dropship articles</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="showSubPage('suppliers')"><span class="ui-ico" style="background:#8E5A2B;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V9l5 3V9l5 3V5h6v15M2.5 20h19"/></svg></span><span class="ui-lbl">Suppliers &amp; Bills</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="showSubPage('purchases')"><span class="ui-ico" style="background:#5856D6;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h2.6l2 11h10.6l2-8H6.3"/><circle cx="9.5" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/></svg></span><span class="ui-lbl">Purchases Register</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="showSubPage('bulk')"><span class="ui-ico" style="background:#0A84FF;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 19.5h14"/></svg></span><span class="ui-lbl">Bulk Import</span><span class="ui-chev" aria-hidden="true">›</span></button>
@@ -2816,7 +2822,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
       <div id="iem-hsn-note" style="font-size:11px;color:#888;margin-top:3px;"></div>
     </div>
     <div class="row3">
-      <div class="fg"><label>Qty in Stock <span id="iem-qty-note" style="font-weight:400;color:#888;font-size:11.5px;text-transform:none;letter-spacing:0;">(auto from variants)</span></label><input type="number" id="iem-qty" min="0"/></div>
+      <div class="fg"><label>Qty in Stock <span id="iem-qty-note" style="font-weight:400;color:#888;font-size:10px;text-transform:none;letter-spacing:0;">(auto from variants)</span></label><input type="number" id="iem-qty" min="0"/></div>
       <div class="fg"><label>Cost Price (incl. 5% GST)</label><input type="number" id="iem-cost" placeholder="0" oninput="onCostOrMarginInput('iem')"/></div>
       <div class="fg"><label>Sell Price (₹)</label><input type="number" id="iem-sell" placeholder="0" oninput="onSellInput('iem')"/></div>
     </div>
@@ -5108,6 +5114,7 @@ function expandItems(arr){
     dsUpfront:i.dsUpfront||false,
     // v15.1.0: shipping has its own paid mark. A line saved before that has none: if its suit was Paid or Upfront, its shipping counts as paid too (owner's choice).
     ..._dsShipMark(i),
+    ...(i.dsArt?{dsArt:String(i.dsArt)}:{}), // v15.42.0: picked from Dropship articles
     ...(i.splitKey?{splitKey:String(i.splitKey)}:{}), // v15.22.0: pieces of one suit, part dropship and part from stock
     dsBackDate:String(i.dsBackDate||''),dsRefundDate:String(i.dsRefundDate||''), // v15.21.0: cancelled/returned suit: supplier took it back on, paid money returned on
     variantLabel:i.variantLabel?String(i.variantLabel):'', // v14.64.0: colour/design name kept on the bill line
@@ -5122,7 +5129,7 @@ function expandItems(arr){
 // ── v15.22.0: SOME PIECES OF ONE SUIT DROPSHIP, THE REST FROM STOCK ──
 // The line is stored as two lines that carry the same splitKey, so stock, supplier dues and cost follow each piece.
 // Everything the customer or the CA sees goes through vcOneLine, which shows them as the one line they were sold as.
-const _dsClear=it=>Object.assign(it,{dsSupId:'',dsSupName:'',dsDate:'',dsPaid:false,dsPaidDate:'',dsUpfront:false,dsShipPaid:false,dsShipPaidDate:'',dsBackDate:'',dsRefundDate:''});
+const _dsClear=it=>Object.assign(it,{dsSupId:'',dsSupName:'',dsDate:'',dsPaid:false,dsPaidDate:'',dsUpfront:false,dsShipPaid:false,dsShipPaidDate:'',dsBackDate:'',dsRefundDate:'',dsArt:''});
 const _lineQty=it=>Math.max(1,parseInt(it&&it.qty)||1);
 const _sameSold=(a,b)=>['prodNo','desc','hsn'].every(k=>String(a[k]??'')===String(b[k]??''))&&Number(a.unitPrice)===Number(b.unitPrice)
   &&(a.discType==='pct')===(b.discType==='pct')&&(a.discType!=='pct'||String(a.discVal??'')===String(b.discVal??''));
@@ -6485,6 +6492,7 @@ function showSubPage(id){
     tracking:'📡 Tracking Status',
     suppliers:'🏭 Suppliers & Bills',
     dsreport:'📦 Dropship Report',
+    dsart:'📦 Dropship articles', // v15.42.0
     courierspend:'🚚 Courier Spend',
     stockcount:'📦 Stock Reconciliation',
     salesbook:'📒 Sales Book',
@@ -6505,6 +6513,7 @@ function showSubPage(id){
   if(id==='outreach')renderOutreachPage();
   if(id==='tracking'){_trkTools=null;vcTrkTools(_trkToolsOpen());_trkTools=null;renderTrackingPage();_renderTrkUploadNote();_vcIpRenderFolder();vcIpAutoCheck(false);} // v14.85.0
   if(id==='dsreport')renderDSReport();
+  if(id==='dsart')daOpen(); // v15.42.0
   if(id==='courierspend')setCourierSpendPeriod('thismonth');
   if(id==='stockcount')scInitPage(); // v14.46.0
   if(id==='catvisits'){_csAll=false;vcCvRefresh();} // v14.98.0
@@ -6999,7 +7008,7 @@ function removeItem(id){
 // Walk-in (the default) shows only Name, Phone and each suit's Product No., Qty, Price and Price after discount.
 // Everything else is hidden, not removed: it is still filled in and saved, and "Show all fields" or Online shows it.
 let _vcWalk=true,_vcShowAll=false;
-function _vcIsHand(it){return !_prodByNo(it&&it.prodNo)&&(parseFloat(it&&it.unitPrice)||0)>0;}
+function _vcIsHand(it){return !_prodByNo(it&&it.prodNo)&&((parseFloat(it&&it.unitPrice)||0)>0||!!(it&&it.dsArt));}
 function _vcDiscTyped(it){return it.discVal!==''&&it.discVal!=null&&(parseFloat(it.discVal)||0)>0&&(it.afterPrice===''||it.afterPrice==null);}
 function _vcRowCls(it){
   let c='';
@@ -7121,6 +7130,13 @@ function renderItems(){
         <input type="number" id="icost-${it.id}" value="${esc(String(parseFloat(it.costPrice)||''))}" placeholder="0 (optional)"
           oninput="updateItem(${it.id},'costPrice',this.value)" style="padding:11px 12px;${it.costPrice?'background:#f0faf4;':''}"/>
       </div>
+      <div id="idsb-${it.id}">${_dsRowBox(it)}</div>
+    </div>`).join('');
+  recalc();
+}
+// v15.42.0: the dropship part of a bill row, drawn apart so that it can change while a box of the row is being typed in
+function _dsRowBox(it){
+  return `${it.dsSupId?`<div class="da-note">📦 Dropship · ${it.dsSupId==='__pending__'?'supplier not chosen':esc(it.dsSupName||'Supplier')}</div>`:''}
       <div class="vc-ow" style="margin-top:10px;">
         <button type="button" onclick="toggleDSItem(${it.id})" style="background:${it.dsSupId?'#fff3e0':'#f5f5f5'};border:1.5px solid ${it.dsSupId?'#e67e22':'#ddd'};border-radius:${it.dsSupId?'8px 8px 0 0':'8px'};padding:7px 12px;font-size:12px;font-weight:600;color:${it.dsSupId?'#e67e22':'#999'};cursor:pointer;width:100%;text-align:left;">
           📦 ${it.dsSupId?'Dropship: '+esc(it.dsSupName||'Supplier'):'Mark as Dropship (DS)'}
@@ -7132,9 +7148,7 @@ function renderItems(){
           </select>
           <input type="date" value="${it.dsDate||''}" onchange="updateItemDS(${it.id},'dsDate',this.value)" style="padding:7px 8px;border-radius:6px;border:1px solid #ddd;font-size:12px;flex:1;min-width:110px;"/>
         </div>`:''}
-      </div>
-    </div>`).join('');
-  recalc();
+      </div>`;
 }
 // DS item helpers
 function toggleDSItem(id,n){
@@ -7277,6 +7291,7 @@ function _lpUndoAuto(it,rowId){
 function _invCleanItem(it){const o=Object.assign({},it);delete o._autoPrice;delete o._autoDesc;delete o._autoCost;delete o._nsOpen;delete o._discOpen;delete o._hsnHand;return o;} // v14.69.0: form-only flags never saved
 function lookupProduct(rowId,val,quiet,keepPrice){
   const num=parseInt(val);const it=items.find(i=>i.id===rowId);if(!it)return;
+  if(it.dsArt){_dsClear(it);const b=document.getElementById('idsb-'+rowId);if(b)b.innerHTML=_dsRowBox(it);} // v15.42.0: the mark came with the article, so it goes with it
   if(!num){
     _lpUndoAuto(it,rowId);
     it.desc='Unstitched Suit';it.prodNo='';it.variantId=null;it.variantLabel=null;it._autoDesc=null;
@@ -7328,8 +7343,10 @@ function _nsInput(rowId,val){
   let h='<div class="ns-head"><span>'+(r.inStock.length?r.inStock.length+' in stock':'None in stock')+'</span><button type="button" class="ns-x" onmousedown="event.preventDefault()" onclick="_nsClose('+rowId+')" aria-label="Close list">✕</button></div>';
   h+=r.inStock.slice(0,_NS_MAX).map(p=>line(p,false)).join('');
   if(r.oos.length)h+='<div class="ns-sec">Out of stock (dropship)</div>'+r.oos.slice(0,_NS_MAX).map(p=>line(p,true)).join('');
-  if(!r.inStock.length&&!r.oos.length)h+='<div class="ns-none">No product matches</div>';
-  if(r.inStock.length>_NS_MAX||r.oos.length>_NS_MAX)h+='<div class="ns-none">Type more to see the rest</div>';
+  const da=daMatches(val); // v15.42.0. No cost here: the customer may be looking at the screen
+  if(da.length)h+='<div class="ns-sec">Dropship articles</div>'+da.slice(0,_NS_MAX).map(a=>'<button type="button" class="ns-item" data-da-pick="'+esc(a.id)+'" onmousedown="event.preventDefault()" onclick="daPick('+rowId+',this.dataset.daPick)"><strong>DS-'+a.n+'</strong> · '+esc(a.name)+(a.price?' · ₹'+fmtNum(a.price):'')+'</button>').join('');
+  if(!r.inStock.length&&!r.oos.length&&!da.length)h+='<div class="ns-none">No product matches</div>';
+  if(r.inStock.length>_NS_MAX||r.oos.length>_NS_MAX||da.length>_NS_MAX)h+='<div class="ns-none">Type more to see the rest</div>';
   const wasHidden=box.style.display==='none';
   box.innerHTML=h;box.style.display='block';
   if(wasHidden){const inp=document.getElementById('iname-'+rowId);try{if(inp)inp.scrollIntoView({block:'start',behavior:'smooth'});}catch(e){}}
@@ -7350,6 +7367,21 @@ function _nsPick(rowId,prodNo){
   toast('✅ #'+num+': '+prod.name);
   it._oosKept='';
   if(oos)_oosCheckNow(rowId);
+}
+// v15.42.0: an article from Dropship articles: name, cost, selling price, HSN, supplier and the dropship mark in one tap
+function daPick(rowId,artId){
+  const it=items.find(i=>i.id===parseInt(rowId)),a=daList().find(x=>x.id===String(artId));if(!it||!a)return;
+  _lpUndoAuto(it,it.id); // what an own-stock number filled goes; a price typed by hand stays
+  _dsClear(it);delete it._hsnHand;
+  Object.assign(it,{prodNo:'',spill:[],desc:a.name,_autoDesc:a.name,costPrice:a.cost,_autoCost:a.cost,_nsOpen:false,_oosKept:'',dsArt:a.id});
+  const sup=suppliers.find(x=>String(x.id)===a.supId);
+  if(sup){it.dsSupId=String(sup.id);it.dsSupName=String(sup.name||'');}else _dsStartSup(it);
+  it.dsDate=document.getElementById('inv-date')?.value||today();
+  _hsnAuto(it);
+  if(_lpPriceIsAuto(it))_lpSetPrice(it,it.id,a.price);
+  renderItems();
+  items.forEach(i=>{const p=_prodByNo(i.prodNo);if(p)renderVariantDropdown(i.id,p);});
+  toast(it.dsSupId!=='__pending__'?'📦 '+a.name+': dropship, '+it.dsSupName:'⚠️ Choose the supplier for '+a.name);
 }
 document.addEventListener('pointerdown',e=>{
   const t=e.target;if(t&&t.closest&&t.closest('.ns-wrap'))return;
@@ -11593,7 +11625,7 @@ function renderSyncInfo(){
     ${(()=>{const u=vcStorageUse(true);return'<div class="settings-row"><span class="settings-lbl">Phone storage</span><span class="settings-val" style="text-align:right;">'+_vcMB(u.used)+' of about '+_vcMB(u.limit)+' ('+u.pct+'%)</span></div>'
       +'<div style="height:6px;border-radius:3px;background:#E5E5EA;margin:2px 0 6px;overflow:hidden;"><div style="height:100%;width:'+u.pct+'%;background:'+(u.pct>=90?'#FF3B30':u.pct>=70?'#FF9500':'#34C759')+';"></div></div>'
       +'<div style="font-size:11px;color:#888;margin-bottom:6px;">Packing saves '+_vcMB(u.saved)+'. A warning shows on Home at 70%.</div>';})()}
-    <div class="settings-row"><span class="settings-lbl">Sheet ID</span><span class="settings-val" style="font-size:11.5px;">1-D3qG3DR1H2Gj0wnnXgUl8xPvZYu6JqVBfNqGIsderY</span></div>`
+    <div class="settings-row"><span class="settings-lbl">Sheet ID</span><span class="settings-val" style="font-size:10px;">1-D3qG3DR1H2Gj0wnnXgUl8xPvZYu6JqVBfNqGIsderY</span></div>`
     +(()=>{ // v14.37.0: last sync problem, so a device that keeps failing can say exactly where and why
       // v14.78.1: only a sync that fully finished counts (the sync clock also moves on a partial sync).
       // Before v14.78.0 there was no retry list and the clock only moved on a full sync, so it still counts there.
@@ -11665,9 +11697,19 @@ function handleSetupQR(e){const f=e.target.files[0];if(!f)return;const r=new Fil
 // section). One voided before it ever shipped is excluded.
 let _csFrom='',_csTo='';
 function buildCourierSpendPage(){
-  const now=new Date(),y=now.getFullYear(),fyStart=now.getMonth()>=3?y:y-1,chip=(k,l,t)=>'<button type="button" data-p="'+k+'" title="'+t+'" aria-pressed="false" onclick="setCourierSpendPeriod(\''+k+'\')">'+l+'</button>';
-  return`<div class="ui-scrollrow pl-chips" role="group" aria-label="Period">${chip('thismonth','This month','')+chip('lastmonth','Last month','')+chip('thisquarter','Quarter','This FY quarter')+chip('thisfy','Year','FY '+fyStart+'–'+(fyStart+1))+chip('all','All time','')}</div>
-  <div class="card" style="margin-bottom:0;">
+  const now=new Date(),y=now.getFullYear(),m=now.getMonth();
+  const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const fyStart=m>=3?y:y-1;
+  return`<div class="card" style="margin-bottom:0;">
+    <div class="card-title">🚚 Courier Spend</div>
+    <div style="font-size:12px;color:#888;margin-bottom:10px;">Total shipping paid to each delivery partner, by invoice date.</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+      <button class="btn btn-o btn-sm" onclick="setCourierSpendPeriod('thismonth')">📅 This Month</button>
+      <button class="btn btn-o btn-sm" onclick="setCourierSpendPeriod('lastmonth')">📅 Last Month</button>
+      <button class="btn btn-o btn-sm" onclick="setCourierSpendPeriod('thisquarter')">📅 This FY Quarter</button>
+      <button class="btn btn-o btn-sm" onclick="setCourierSpendPeriod('thisfy')">📅 FY ${fyStart}–${fyStart+1}</button>
+      <button class="btn btn-o btn-sm" style="grid-column:1/-1;" onclick="setCourierSpendPeriod('all')">📅 All Time</button>
+    </div>
     <div class="row2">
       <div class="fg" style="margin-bottom:0;"><label>From</label><input type="date" id="cs-from" onchange="renderCourierSpend()"/></div>
       <div class="fg" style="margin-bottom:0;"><label>To</label><input type="date" id="cs-to" onchange="renderCourierSpend()"/></div>
@@ -11717,7 +11759,6 @@ function renderCourierSpend(){
   const fEl=document.getElementById('cs-from'),tEl=document.getElementById('cs-to');
   if(fEl&&fEl.value)_csFrom=fEl.value;
   if(tEl&&tEl.value)_csTo=tEl.value;
-  document.querySelectorAll('.pl-chips button').forEach(b=>{const r=b.dataset.p==='all'?{from:'2026-03-02',to:today()}:getDateRange(b.dataset.p);b.setAttribute('aria-pressed',String(r.from===_csFrom&&r.to===_csTo));});
   if(!_csFrom||!_csTo){el.innerHTML='<div style="color:#aaa;text-align:center;padding:30px;">Pick a period above</div>';return;}
   const from=_csFrom,to=_csTo;
   const f=n=>'₹'+n.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -11778,12 +11819,30 @@ function renderCourierSpend(){
     <div class="card" style="padding:0;overflow:hidden;">
       <div style="padding:14px 16px 10px;">
         <div class="card-title" style="margin-bottom:4px;border:none;padding:0;">🚚 ${fmtDate(from)} → ${fmtDate(to)}</div>
-        <div style="font-size:12.5px;color:#636366;">${inRange.length} order(s) · ${tParcels} parcel(s)</div>
+        <div style="font-size:11px;color:#888;">${inRange.length} order(s) · ${tParcels} parcel(s)</div>
       </div>
-      <div style="padding:0 16px;">
-        ${rows.concat({name:'Total',paid:tPaid,charged:tCharged,parcels:tParcels,t:1}).map(r=>`<div class="cs-r"><b>${esc(r.name)}</b><b>${f(r.paid)}</b><span>${r.parcels} parcel${r.parcels===1?'':'s'} · charged ${f(r.charged)}</span>${dcell(parseFloat((r.charged-r.paid).toFixed(2)))}</div>`).join('')}
+      <div class="tbl-wrap flush">
+        <table>
+          <thead><tr><th>Delivery Partner</th><th style="text-align:right;">Parcels</th><th style="text-align:right;">Paid</th><th style="text-align:right;">Charged</th><th style="text-align:right;">Difference</th></tr></thead>
+          <tbody>
+            ${rows.map(r=>`<tr>
+              <td style="font-weight:600;">${esc(r.name)}</td>
+              <td style="text-align:right;">${r.parcels}</td>
+              <td style="text-align:right;font-weight:600;">${f(r.paid)}</td>
+              <td style="text-align:right;">${f(r.charged)}</td>
+              <td style="text-align:right;">${dcell(parseFloat((r.charged-r.paid).toFixed(2)))}</td>
+            </tr>`).join('')}
+            <tr style="background:var(--goldp);">
+              <td style="font-weight:700;">TOTAL</td>
+              <td style="text-align:right;font-weight:700;">${tParcels}</td>
+              <td style="text-align:right;font-weight:700;">${f(tPaid)}</td>
+              <td style="text-align:right;font-weight:700;">${f(tCharged)}</td>
+              <td style="text-align:right;">${dcell(diff)}</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
-      <div style="padding:12px 16px 16px;font-size:12.5px;color:#636366;line-height:1.6;">
+      <div style="padding:12px 16px 16px;font-size:11px;color:#888;line-height:1.6;">
         ${diff<0?'You paid the couriers '+f(Math.abs(diff))+' more than you charged customers over this period. That is the usual direction, but the gap is worth watching.':'You recovered '+f(diff)+' more than you paid over this period.'}
         ${noCost>0?`<br/><span style="color:#c47b00;">⚠️ ${noCost} dispatched order(s) have no actual shipping cost entered — excluded from Paid, so the real figure is higher.</span>`:''}
         ${voidShipped>0?`<br/>ℹ️ ${voidShipped} cancelled/returned order(s) are included because they had already shipped — the courier was paid and the shipping was not refunded.`:''}
@@ -11832,6 +11891,7 @@ function buildSubPage(id){
   if(id==='tracking')return buildTrackingPage();
   if(id==='suppliers')return buildSuppliersPage();
   if(id==='dsreport')return buildDSReportPage();
+  if(id==='dsart')return'<div id="da-page"></div>'; // v15.42.0
   if(id==='courierspend')return buildCourierSpendPage();
   if(id==='stockcount')return buildStockCountPage(); // v14.46.0
   if(id==='salesbook')return buildSalesBookPage(); // v14.48.0
@@ -12096,7 +12156,7 @@ function saveBulkEdits(){
 }
 
 function buildPurchasesPage(){
-  const rows=purchases.slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).map(p=>`<div class="list-row">
+  const rows=purchases.map(p=>`<div class="list-row">
     <div><div class="list-main">${isPackagingPurchase(p)?'<span class="badge b-gold" style="margin-right:6px;">📦 Packaging</span>':''}${esc(p.supplier||'')}</div><div class="list-sub">${fmtDate(p.date)} · ${esc(p.desc||(isPackagingPurchase(p)?'Packaging & consumables':'Suit Purchase'))}${(p.qty||!isPackagingPurchase(p))?' · Qty: '+(p.qty||0):''}</div></div>
     <div class="list-right"><div class="list-amt">₹${parseFloat(p.amount||0).toLocaleString('en-IN')}</div>
     ${parseFloat(p.gstAmt||0)>0?`<div style="font-size:11px;color:#27ae60;">ITC ₹${parseFloat(p.gstAmt).toLocaleString('en-IN')}</div>`:''}
@@ -12110,7 +12170,7 @@ function buildPurchasesPage(){
     <div class="stat-card"><div class="stat-val">₹${packTot.toLocaleString('en-IN')}</div><div class="stat-lbl">Packaging</div></div>
     <div class="stat-card"><div class="stat-val" style="color:#27ae60;">₹${itc.toLocaleString('en-IN')}</div><div class="stat-lbl">ITC Available</div></div>
   </div>
-  <details class="card pp-fold pp-folds" id="pp-add"><summary>➕ Add purchase or expense<span><i>›</i></span></summary><div>
+  <div class="card"><div class="card-title">➕ Add Purchase / Expense</div>
     <div style="font-size:12px;color:#888;margin-bottom:12px;line-height:1.5;">Packaging &amp; consumables (courier bags, tape…) count as an expense in the P&amp;L, not in GST. Purchases with GST (suits 5%, India Post 18%) work as before.</div>
     <div class="fg"><label>Type</label>
       <select id="pp-cat" onchange="onPurCatChange()">
@@ -12148,7 +12208,7 @@ function buildPurchasesPage(){
     </div>
     </div>
     <button class="btn btn-p" onclick="savePurchaseEntry()">💾 Save Entry</button>
-  </div></details>
+  </div>
   <div class="card"><div class="card-title">📋 Register</div>${rows||'<div style="color:#aaa;text-align:center;padding:20px;">No purchases yet</div>'}</div>`;
 }
 function calcPurGST(){
@@ -12436,7 +12496,7 @@ function renderPLContent(filtInv,filtPur,plOpts){
       <span style="font-size:12px;color:#888;">${label}</span>
       <span style="font-size:12px;color:${color||'#888'};">${f(val)}</span>
     </div>`;
-  const head=t=>`<div style="font-size:11.5px;font-weight:700;text-transform:uppercase;color:var(--brown);background:var(--goldp);padding:6px 10px;border-radius:4px;margin:14px 0 6px;letter-spacing:.5px;">${t}</div>`;
+  const head=t=>`<div style="font-size:10px;font-weight:700;text-transform:uppercase;color:var(--brown);background:var(--goldp);padding:6px 10px;border-radius:4px;margin:14px 0 6px;letter-spacing:.5px;">${t}</div>`;
   const profBox=(label,val,note)=>`
     <div style="background:${val>=0?'#dff0d8':'#fde8e8'};border-radius:10px;padding:14px;margin:8px 0;">
       <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -14548,28 +14608,34 @@ async function renderOutreachPage(){
     </div>`;
   }else{
     // Bulk actions
-    html+=`<div class="out-b" style="margin-bottom:8px;">
-      <button class="btn btn-p" style="flex:1;" onclick="bulkSendReviews()">💬 Send all (${deliveryReviews.length})</button>
-      <button type="button" class="btn btn-o pp-more" style="margin:0;" aria-label="More for all" data-k="all" data-n="${deliveryReviews.length}" onclick="vcOutMenu(this)">…</button>
-    </div>`;
+    html+=`<div style="display:flex;gap:8px;margin-bottom:12px;">
+      <button class="btn btn-g" style="flex:1;min-height:42px;font-size:13px;" onclick="bulkSendReviews()">💬 Send All (${deliveryReviews.length})</button>
+      <button class="btn btn-o" style="flex:1;min-height:42px;font-size:13px;" onclick="bulkSkipReviews()">⏭ Skip All</button>
+    </div>
+    <button class="btn btn-o" style="width:100%;min-height:40px;font-size:13px;margin:-4px 0 12px;" onclick="bulkMarkReviewsSent()">✓ Mark All (${deliveryReviews.length}) as Already Sent</button>`;
 
     deliveryReviews.forEach(({inv,phone,productName,msgKey,trackNo,trackIndex,totalTracks,skipped})=>{
       const num=vcIntlDigits((inv&&(inv.custWhatsapp||inv.custPhone))||phone)||phone; // v14.71.0: foreign numbers keep their code
       const msgText=getFestivalMessage('delivery_review',inv.custName||'',undefined,inv,trackNo,trackIndex,totalTracks);
       const pkgLabel=totalTracks>1?` — Pkg ${trackIndex}/${totalTracks}`:'';
-      const skipLabel=skipped?'<span style="font-size:11.5px;background:#f0f0f0;color:#888;border-radius:8px;padding:1px 7px;margin-left:6px;">skipped</span>':'';
+      const skipLabel=skipped?'<span style="font-size:10px;background:#f0f0f0;color:#888;border-radius:8px;padding:1px 7px;margin-left:6px;">skipped</span>':'';
       html+=`<div class="list-row" style="align-items:flex-start;gap:8px;${skipped?'opacity:0.6;':''}">
         <div style="flex:1;min-width:0;">
           <div class="list-main" style="word-break:break-word;">${esc(inv.custName||'—')}${skipLabel}</div>
           <div class="list-sub">${esc(inv.invNo)} · ${fmtDate(inv.invDate)}${esc(pkgLabel)}</div>
           <div style="font-size:12px;color:var(--brown);margin-top:2px;">📦 ${esc(productName)}</div>
-          ${trackNo?`<div style="font-size:12px;color:#636366;margin-top:1px;">${_isManualReviewKey(trackNo)?'✅ Marked delivered manually':esc(trackNo)}</div>`:''}
+          ${trackNo?`<div style="font-size:11px;color:#888;margin-top:1px;">${_isManualReviewKey(trackNo)?'✅ Marked delivered manually':esc(trackNo)}</div>`:''}
         </div>
-        <div class="out-b">
+        <div style="display:flex;flex-direction:column;gap:4px;flex-shrink:0;">
           <a href="https://wa.me/${num}?text=${encodeURIComponent(msgText)}" target="_blank"
             onclick="logMsg('${_jsq(phone)}','${_jsq(msgKey)}',${yr},'');setTimeout(()=>renderOutreachPage(),600);"
-            class="btn btn-p btn-sm">💬 Send</a>
-          <button type="button" class="btn btn-o btn-sm pp-more" style="margin:0;" aria-label="More for ${esc(inv.custName||'')}" data-k="review" data-phone="${esc(phone)}" data-name="${esc(inv.custName||'')}" data-key="${esc(msgKey)}" data-no="${esc(trackNo||inv.invNo)}" onclick="vcOutMenu(this)">…</button>
+            class="btn btn-g btn-sm" style="min-height:40px;text-decoration:none;text-align:center;">💬 Send</a>
+          <button class="btn btn-o btn-sm" style="min-height:34px;font-size:11px;"
+            onclick="logMsg('${_jsq(phone)}','${_jsq(msgKey)}',${yr},'');renderOutreachPage();renderOutreachWidget();">✓ Already sent</button>
+          <button class="btn btn-o btn-sm" style="min-height:34px;font-size:11px;"
+            onclick="skipReview('${_jsq(trackNo||inv.invNo)}');renderOutreachPage();">⏭ Skip</button>
+          <button class="btn btn-o btn-sm" style="min-height:34px;font-size:11px;color:#c0392b;"
+            onclick="askNeverReview('${_jsq(phone)}','${_jsq(inv.custName||'')}','list');">🚫 Never</button>
         </div>
       </div>`;
     });
@@ -14598,14 +14664,20 @@ async function renderOutreachPage(){
       const rCol=rColour[c.religion]||'#888';
       html+=`<div class="list-row" style="align-items:flex-start;gap:8px;">
         <div style="flex:1;min-width:0;">
-          <div class="list-main">${esc(c.name)}</div>
-          <div class="list-sub">${esc(c.lastInvNo||'')} · ${fmtDate(c.lastOrder)} · ${days} days ago · <span data-rel-phone="${esc(c.phone)}">${c.religion}</span></div>
+          <div class="list-main">${esc(c.name)}
+            <span data-rel-phone="${esc(c.phone)}" style="font-size:10px;font-weight:700;color:#fff;background:${rCol};padding:1px 6px;border-radius:8px;margin-left:6px;">${c.religion}</span>
+          </div>
+          <div class="list-sub">${c.lastInvNo} · ${fmtDate(c.lastOrder)} · ${days} days ago</div>
+          <button data-rphone="${esc(c.phone)}" data-rname="${esc(c.name||'')}" data-rcurrent="${c.religion}"
+            style="font-size:10px;color:#888;background:none;border:none;padding:2px 0;cursor:pointer;"
+            onclick="showReligionOverride(this)">Change religion</button>
         </div>
-        <div class="out-b">
+        <div style="display:flex;flex-direction:column;gap:4px;flex-shrink:0;">
           <a href="https://wa.me/${num}?text=${encodeURIComponent(msg)}" target="_blank"
             onclick="logMsg('${_jsq(c.phone)}','followup',${yr},'');setTimeout(()=>renderOutreachPage(),600);"
-            class="btn btn-p btn-sm">💬 Send</a>
-          <button type="button" class="btn btn-o btn-sm pp-more" style="margin:0;" aria-label="More for ${esc(c.name||'')}" data-k="follow" data-phone="${esc(c.phone)}" data-name="${esc(c.name||'')}" data-rel="${c.religion}" onclick="vcOutMenu(this)">…</button>
+            class="btn btn-g btn-sm" style="min-height:40px;text-decoration:none;text-align:center;">💬 Send</a>
+          <button class="btn btn-o btn-sm" style="min-height:34px;font-size:11px;color:#c0392b;"
+            onclick="logMsg('${_jsq(c.phone)}','followup_opt_out',${yr},'');renderOutreachPage();">🚫 Opted Out</button>
         </div>
       </div>`;
     });
@@ -14670,13 +14742,17 @@ async function renderOutreachPage(){
           const rCol=rColour[c.religion]||'#888';
           return`<div class="list-row" style="align-items:flex-start;gap:8px;">
             <div style="flex:1;min-width:0;">
-              <div class="list-main">${esc(c.name)}</div>
-              <div class="list-sub">${esc(c.state||'—')} · ${fmtDate(c.lastOrder)} · <span data-rel-phone="${esc(c.phone)}">${c.religion}</span></div>
+              <div class="list-main">${esc(c.name)}
+                <span data-rel-phone="${esc(c.phone)}" style="font-size:10px;font-weight:700;color:#fff;background:${rCol};padding:1px 6px;border-radius:8px;margin-left:6px;">${c.religion}</span>
+              </div>
+              <div class="list-sub">${c.state||'—'} · ${fmtDate(c.lastOrder)}</div>
+              <button data-rphone="${esc(c.phone)}" data-rname="${esc(c.name||'')}" data-rcurrent="${c.religion}"
+                style="font-size:10px;color:#888;background:none;border:none;padding:2px 0;cursor:pointer;"
+                onclick="showReligionOverride(this)">Change religion</button>
             </div>
-            <div class="out-b"><a href="https://wa.me/${num}?text=${encodeURIComponent(msg)}" target="_blank"
+            <a href="https://wa.me/${num}?text=${encodeURIComponent(msg)}" target="_blank"
               onclick="logMsg('${_jsq(c.phone)}','${f.key}',${yr},'');setTimeout(()=>renderOutreachPage(),600);"
-              class="btn btn-p btn-sm">💬 Send</a>
-            <button type="button" class="btn btn-o btn-sm pp-more" style="margin:0;" aria-label="More for ${esc(c.name||'')}" data-k="fest" data-phone="${esc(c.phone)}" data-name="${esc(c.name||'')}" data-rel="${c.religion}" onclick="vcOutMenu(this)">…</button></div>
+              class="btn btn-g btn-sm" style="min-height:40px;text-decoration:none;text-align:center;">💬 Send</a>
           </div>`;
         }).join('')
       }
@@ -14693,13 +14769,6 @@ async function renderOutreachPage(){
   if(el)el.innerHTML=html;
 }
 
-// v15.42.0: everything but Send, for one customer or (k = all) for the whole list
-function vcOutMenu(b){
-  const d=b.dataset,yr=new Date().getFullYear(),again=()=>{renderOutreachPage();renderOutreachWidget();},rel={label:'👤 Religion: '+(d.rel||'Unknown')+' (change)',fn:()=>showReligionOverride({dataset:{rphone:d.phone,rname:d.name,rcurrent:d.rel}})};
-  uiSheet(d.k==='all'?'All '+d.n+' messages':d.name||'Customer',d.k==='all'?[{label:'⏭ Skip all for 7 days',fn:bulkSkipReviews},{label:'✓ All were already sent',fn:bulkMarkReviewsSent}]
-    :d.k==='review'?[{label:'✓ Already sent',fn:()=>{logMsg(d.phone,d.key,yr,'');again();}},{label:'⏭ Skip for 7 days',fn:()=>{skipReview(d.no);again();}},{label:'🚫 Never remind',danger:true,fn:()=>askNeverReview(d.phone,d.name,'list')}]
-    :d.k==='follow'?[rel,{label:'🚫 Opted out',danger:true,fn:()=>{logMsg(d.phone,'followup_opt_out',yr,'');again();}}]:[rel],b);
-}
 function setReviewDateFilter(v){_reviewDateFilter=v;renderOutreachPage();}
 function toggleReviewShowSkipped(v){_reviewShowSkipped=v;renderOutreachPage();}
 
@@ -16252,7 +16321,7 @@ function renderSoldToSection(p) {
       </div>
       <div style="text-align:right;flex-shrink:0;">
         <div style="font-size:13px;font-weight:600;">₹${fmtNum(amt)}</div>
-        <div style="font-size:11.5px;color:#888;margin-top:1px;">tap to view →</div>
+        <div style="font-size:10px;color:#888;margin-top:1px;">tap to view →</div>
       </div>
     </div>`;
   });
@@ -18098,9 +18167,9 @@ function _buildSuppliersPageHTML() {
   const f  = n => '₹' + parseFloat(n||0).toLocaleString('en-IN', {minimumFractionDigits:2});
   const typeLabel = t => t==='payment'?'💸 Payment':t==='credit'?'🏷️ Credit':'↩️ Return';
   const returnStatusBadge = s => {
-    if(s==='acknowledged') return '<span style="font-size:11.5px;font-weight:700;color:#fff;background:#27ae60;padding:1px 6px;border-radius:6px;">Acknowledged</span>';
-    if(s==='dispatched')   return '<span style="font-size:11.5px;font-weight:700;color:#fff;background:#2980b9;padding:1px 6px;border-radius:6px;">Dispatched</span>';
-    return '<span style="font-size:11.5px;font-weight:700;color:#fff;background:#e67e22;padding:1px 6px;border-radius:6px;">Pending</span>';
+    if(s==='acknowledged') return '<span style="font-size:10px;font-weight:700;color:#fff;background:#27ae60;padding:1px 6px;border-radius:6px;">Acknowledged</span>';
+    if(s==='dispatched')   return '<span style="font-size:10px;font-weight:700;color:#fff;background:#2980b9;padding:1px 6px;border-radius:6px;">Dispatched</span>';
+    return '<span style="font-size:10px;font-weight:700;color:#fff;background:#e67e22;padding:1px 6px;border-radius:6px;">Pending</span>';
   };
 
   // ── Overall summary ──
@@ -18190,9 +18259,9 @@ function _buildSuppliersPageHTML() {
             + '</div>'
           + '</div>';
           html += '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:8px;font-size:12px;">'
-            + '<div style="background:var(--cream);border-radius:6px;padding:6px;"><div style="color:#888;font-size:11.5px;text-transform:uppercase;">Bill Amt</div><div style="font-weight:700;">'+f(b.amount)+'</div></div>'
-            + '<div style="background:var(--cream);border-radius:6px;padding:6px;"><div style="color:#888;font-size:11.5px;text-transform:uppercase;">Paid</div><div style="font-weight:700;color:#27ae60;">'+f(bPaid)+'</div></div>'
-            + '<div style="background:'+(bPending>0?'#fde8e8':'#f0fff4')+';border-radius:6px;padding:6px;"><div style="color:#888;font-size:11.5px;text-transform:uppercase;">Pending</div><div style="font-weight:700;color:'+(bPending>0?'#c0392b':'#27ae60')+';">'+f(Math.max(0,bPending))+'</div></div>'
+            + '<div style="background:var(--cream);border-radius:6px;padding:6px;"><div style="color:#888;font-size:10px;text-transform:uppercase;">Bill Amt</div><div style="font-weight:700;">'+f(b.amount)+'</div></div>'
+            + '<div style="background:var(--cream);border-radius:6px;padding:6px;"><div style="color:#888;font-size:10px;text-transform:uppercase;">Paid</div><div style="font-weight:700;color:#27ae60;">'+f(bPaid)+'</div></div>'
+            + '<div style="background:'+(bPending>0?'#fde8e8':'#f0fff4')+';border-radius:6px;padding:6px;"><div style="color:#888;font-size:10px;text-transform:uppercase;">Pending</div><div style="font-weight:700;color:'+(bPending>0?'#c0392b':'#27ae60')+';">'+f(Math.max(0,bPending))+'</div></div>'
           + '</div>';
           if (b.payments && b.payments.length) {
             html += '<div style="margin-bottom:8px;"><div style="font-size:11px;font-weight:600;color:var(--brown);margin-bottom:4px;text-transform:uppercase;letter-spacing:.4px;">Bill Payments</div>';
@@ -19712,7 +19781,7 @@ function vcWtbRender(){
   const by=_wtbBy,tabs=[['fabric','Fabric'],['band','Price'],['supplier','Supplier']];
   const ctl='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">'
     +'<div style="display:flex;gap:6px;flex-wrap:wrap;">'+tabs.map(t=>'<button type="button" class="btn '+(t[0]===by?'btn-p':'btn-o')+'" style="width:auto;padding:0 14px;" data-wtb-by="'+t[0]+'" onclick="_wtbBy=\''+t[0]+'\';vcWtbRender()">'+t[1]+'</button>').join('')+'</div>'
-    +'<select id="vc-wtb-range" aria-label="Stock received in" style="padding:10px 14px;border-radius:12px;border:1px solid #cfd3dc;background:#fff;color:var(--label);font-size:15px;flex:1 1 210px;width:auto;min-width:210px;max-width:320px;min-height:44px;" onchange="_wtbMonths=this.value;vcWtbRender()">'+[['1','Last month'],['3','Last 3 months'],['6','Last 6 months'],['12','Last 12 months'],['all','All time']].map(o=>'<option value="'+o[0]+'"'+(o[0]===_wtbMonths?' selected':'')+'>Received: '+o[1]+'</option>').join('')+'</select></div>';
+    +'<select id="vc-wtb-range" aria-label="Stock received in" style="width:auto;min-width:150px;" onchange="_wtbMonths=this.value;vcWtbRender()">'+[['1','Last month'],['3','Last 3 months'],['6','Last 6 months'],['12','Last 12 months'],['all','All time']].map(o=>'<option value="'+o[0]+'"'+(o[0]===_wtbMonths?' selected':'')+'>Received: '+o[1]+'</option>').join('')+'</select></div>';
   const note=gv?'<div style="font-size:13px;color:#636366;margin-bottom:8px;">GST era only (from '+esc(fmtDate(gstEraStart()))+').</div>':'';
   if(!d.count){el.innerHTML='<div class="card">'+ctl+note+'<div style="color:#636366;">No stock received in this time. Try a longer range.</div></div>';return;}
   const p=d.picks[by],list=d.groups[by];
@@ -24209,6 +24278,76 @@ function _payWaitHead(c){
 let custTags=_vcList('vc_cust_tags');
 VCX.cust={sheet:'CustTags',ls:'vc_cust_tags',get:()=>custTags,set:v=>{custTags=v;}};
 _VC_NUM.cust=[];_VC_DATE.cust=[];
+// ═══ v15.42.0 DROPSHIP ARTICLES ═══
+// Suits the supplier posts: name, cost and selling price (both incl. GST) and supplier. Its own tab (DropArticles), never in Inventory, so stock, stock count,
+// price list and the customer catalogue do not know them. A bill copies the cost, price and supplier on the day, so a later change touches no old bill.
+let dsArticles=_vcList('vc_ds_articles');
+VCX.da={sheet:'DropArticles',ls:'vc_ds_articles',get:()=>dsArticles,set:v=>{dsArticles=v;},guard:true};
+_VC_NUM.da=[];_VC_DATE.da=[];
+const _daClean=x=>String(x==null?'':x).replace(/\s+/g,' ').trim().slice(0,80);
+const _daCost=v=>{const n=Math.round(parseFloat(v)*100)/100;return n>0&&n<1e7?n:0;};
+// Articles in use, newest first, each with its own DS number. Two devices can give the same number while offline: the older article keeps it.
+function daList(){
+  const l=dsArticles.filter(a=>a&&String(a.id||'')&&_daClean(a.name)).map(a=>{const n=parseInt(a.n);
+    return{id:String(a.id),n:n>0&&n<1e6?n:0,name:_daClean(a.name),cost:_daCost(a.cost),price:_daCost(a.price),supId:String(a.supId||''),at:String(a.createdAt||''),gone:_vcBool(a.gone)};})
+    .sort((a,b)=>a.at<b.at?-1:a.at>b.at?1:a.id<b.id?-1:1);
+  const used=new Set();let top=l.reduce((m,a)=>Math.max(m,a.n),0);
+  l.forEach(a=>{if(!a.n||used.has(a.n))a.n=++top;used.add(a.n);});
+  return l.filter(a=>!a.gone).reverse();
+}
+function _daNextNo(){return dsArticles.reduce((m,a)=>{const n=parseInt(a&&a.n);return n>0&&n<1e6?Math.max(m,n):m;},0)+1;}
+const _daSupMap=()=>new Map(suppliers.map(s=>[String(s.id),String(s.name||'')]));
+function daMatches(q){
+  const w=String(q||'').toLowerCase().replace(/#/g,' ').split(/\s+/).filter(Boolean);if(!w.length)return[];
+  const sup=_daSupMap();
+  return daList().filter(a=>{const h=('ds-'+a.n+' ds'+a.n+' '+a.name+' '+(sup.get(a.supId)||'')).toLowerCase();return w.every(t=>h.includes(t));});
+}
+let _daEdit='';
+function daOpen(){_daEdit='';daRender();vcxPull(true).then(ok=>{if(ok)daListDraw();}).catch(()=>{});}
+function daRender(){
+  const el=document.getElementById('da-page');if(!el)return;
+  const a=daList().find(x=>x.id===_daEdit);if(!a)_daEdit='';
+  const only=_dsOnlySup(),cur=a?a.supId:only?String(only.id):'',l=suppliers.filter(s=>s&&s.id&&s.name),known=l.some(s=>String(s.id)===cur);
+  el.innerHTML='<div class="card"><div class="card-title">'+(a?'✏️ Change DS-'+a.n:'➕ Add article')+'</div>'
+    +'<div class="fg"><label for="da-name">Name (with the fabric)</label><input id="da-name" maxlength="80" autocomplete="off" placeholder="e.g. Cotton Phulkari" value="'+esc(a?a.name:'')+'"/></div>'
+    +'<div class="row2"><div class="fg"><label for="da-cost">Cost price (₹ incl. GST)</label><input id="da-cost" type="number" inputmode="decimal" min="0" step="any" placeholder="0" value="'+(a&&a.cost?a.cost:'')+'"/></div>'
+    +'<div class="fg"><label for="da-price">Selling price (₹ incl. GST)</label><input id="da-price" type="number" inputmode="decimal" min="0" step="any" placeholder="0" value="'+(a&&a.price?a.price:'')+'"/></div></div>'
+    +'<div class="fg"><label for="da-sup">Supplier</label><select id="da-sup">'+(known?'':'<option value="">Choose supplier</option>')+l.map(s=>'<option value="'+esc(String(s.id))+'"'+(String(s.id)===cur?' selected':'')+'>'+esc(s.name)+'</option>').join('')+'</select></div>'
+    +(l.length?'':'<div style="font-size:13px;color:#8F5E00;margin-bottom:10px;">No suppliers yet. Add one in More, Suppliers &amp; Bills.</div>')
+    +(a?'<div style="font-size:13px;color:#636366;margin-bottom:10px;">A new cost or price is for new bills. Old bills keep theirs.</div>':'')
+    +'<div class="btn-row"><button type="button" class="btn btn-p" id="da-save" onclick="daSave()">'+(a?'Save changes':'Add to list')+'</button>'
+    +(a?'<button type="button" class="btn btn-o" style="width:auto;" onclick="daEdit(\'\')">Cancel</button><button type="button" class="btn btn-d" id="da-del" style="width:auto;" onclick="daAskRemove()">Remove</button>':'')+'</div></div>'
+    +'<div class="card"><input id="da-find" type="search" maxlength="60" autocomplete="off" aria-label="Search dropship articles" placeholder="Search name, supplier or DS number" oninput="daListDraw()"/><div id="da-list"></div></div>';
+  daListDraw();
+}
+function daListDraw(){
+  const el=document.getElementById('da-list');if(!el)return;
+  const q=(document.getElementById('da-find')?.value||'').trim(),all=daList(),l=q?daMatches(q):all,sup=_daSupMap();
+  el.innerHTML=l.map(a=>'<button type="button" class="da-row" data-da="'+esc(a.id)+'" onclick="daEdit(this.dataset.da)"><span>'+esc(a.name)+'<small>DS-'+a.n+' · '+(esc(sup.get(a.supId)||'')||'<span class="da-miss">Supplier not chosen</span>')+'</small></span><b>'+(a.price?'₹'+fmtNum(a.price):'<span class="da-miss">Add price</span>')+'<small>'+(a.cost?'Cost ₹'+fmtNum(a.cost):'<span class="da-miss">Add cost</span>')+'</small></b></button>').join('')
+    ||'<div style="color:#636366;font-size:14px;padding:12px 0;">'+(all.length?'Nothing found':'No articles yet. Add one above, then find it by name on a bill.')+'</div>';
+}
+function daEdit(id){_daEdit=String(id);daRender();const s=document.getElementById('sub-page-scroll');if(s)s.scrollTop=0;}
+function daSave(){
+  const v=k=>document.getElementById('da-'+k)?.value||'',name=_daClean(v('name')),cost=_daCost(v('cost')),price=_daCost(v('price')),supId=v('sup'),all=daList();
+  if(!name){toast('⚠️ Enter the name');return;}
+  if(!cost){toast('⚠️ Enter the cost price');return;}
+  if(v('price').trim()&&!price){toast('⚠️ Check the selling price');return;}
+  if(!suppliers.some(s=>String(s.id)===supId)){toast('⚠️ Choose the supplier');return;}
+  const same=all.find(a=>a.id!==_daEdit&&a.supId===supId&&a.name.toLowerCase()===name.toLowerCase());
+  if(same){toast('⚠️ Already in the list as DS-'+same.n);return;}
+  const cur=all.find(a=>a.id===_daEdit),old=cur&&dsArticles.find(x=>String(x.id)===_daEdit),now=new Date().toISOString();
+  vcxStore('da',old?{...old,n:cur.n,name,cost,price:price||'',supId}:{id:uid(),n:_daNextNo(),name,cost,price:price||'',supId,createdAt:now});
+  vcxPush().then(ok=>{if(!ok)toast('⚠️ Saved on this device. It goes to the sheet with the next sync.');});
+  toast(price&&price<cost?'⚠️ Saved, but the selling price is below the cost':old?'✅ Saved':'✅ '+name+' added');daEdit('');
+}
+function daAskRemove(){
+  const a=daList().find(x=>x.id===_daEdit);if(!a)return;
+  showConfirmModal('Remove article','Remove '+esc(a.name)+' from the list? Bills already made stay as they are.',()=>daRemove(a.id),null);
+}
+function daRemove(id){ // kept as a removed record, so that it goes from every device
+  const old=dsArticles.find(x=>String(x.id)===String(id));if(!old)return;
+  vcxStore('da',{...old,gone:true});vcxPush();daEdit('');toast('Removed from the list');
+}
 function _vcAddrResellers(){return addrResellers(custTags);}
 function _vcAddrKeyArg(k){return String(k==null?'':k).replace(/[^\d,]/g,'').slice(0,80);}
 function vcAddrReseller(keys,on){

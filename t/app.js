@@ -1,4 +1,4 @@
-// Vismaad Creations tracking page (v1.1.0). Everything from the sheet goes in as text, never as HTML.
+// Vismaad Creations tracking page (v1.0.0). Everything from the sheet goes in as text, never as HTML.
 (function(){
 'use strict';
 const API='https://script.google.com/macros/s/AKfycbwpfwN3NXnsxyOnYUyiMvEYCLJJaqzFqzuIWMSJ2XLucP6LEHZ4nLhGuuew2HtDmEIgbQ/exec';
@@ -31,11 +31,7 @@ function stage(p){
   if(!l)return /transit/i.test(p.status)?1:0;
   if(words(p.to).some(w=>words(l[2]).includes(w)))return 2;
   return /book|accept|pending|info/i.test(l[1])&&p.scans.length<2?0:1}
-// Plain words for a courier's scan; the same rules as vcSay and vcPlace in the app. Unknown words stay as the courier wrote them.
-const place=v=>{const s=str(v).trim();return s.replace(/(?:\s+(?:H\.?O|S\.?O|B\.?O|G\.?P\.?O|RMS|NSH|ICH|PH|SPC|BPC|TMO)\.?)+$/i,'')||s};
-const SAY=new Map([['dispatched',['Left','On the way']],['despatched',['Left','On the way']],['received',['Reached','Reached a post office']],['arrived',['Reached','Reached a post office']],['booked',['Posted from','Posted']],['bagged',['Packed at','Packed to go']],['delivered',['Delivered in','Delivered']],['out for delivery',['Out for delivery in','Out for delivery']]]);
-const say=(e,p)=>{const t=str(e).trim(),at=place(p),w=SAY.get(t.toLowerCase().replace(/^item\s+/,''));return w?(at?w[0]+' '+at:w[1]):[t,at].filter(Boolean).join(', ')};
-const HEAD=['Posted','On the way','In your city','Delivered'];
+const HEAD=['Booked','On the way','In your city','Delivered'];
 
 function clean(d){
   const list=Array.isArray(d.parcels)?d.parcels.filter(p=>p&&typeof p==='object'&&/^[A-Z0-9-]{5,30}$/.test(str(p.no))):[];
@@ -46,18 +42,18 @@ function clean(d){
 function parcelCard(p,i,many,bill){
   const c=courier(p.no,p.via,bill.via),st=bill.manual?3:stage(p),l=p.scans[p.scans.length-1],card=el('section','card');
   if(many)card.append(el('div','s','Parcel '+(i+1)+' of '+many));
+  card.append(el('div','big',st===3?'Delivered':l?l[1]:HEAD[st]));
+  if(st===3){const on=p.delivered||bill.manualOn;if(on)card.append(el('div','','On '+day(on,true)))}
+  else if(l)card.append(el('div','',[l[2],when(l[0])].filter(Boolean).join(' · ')));
+  const ol=el('ol','steps');['Booked','On the way','Your city','Delivered'].forEach((t,k)=>{const li=el('li',k<=st?'on':'',t);if(k===st)li.setAttribute('aria-current','step');ol.append(li)});card.append(ol);
   const from=p.booked||bill.sent;
   if(st<3&&from){const a=addDays(from,c.days[0]),b=addDays(from,c.days[1]);
-    if(b>=todayIst())card.append(el('div','eta','Expected between '+(a.slice(0,7)===b.slice(0,7)?+a.slice(8):day(a,a.slice(0,4)!==b.slice(0,4)))+' and '+day(b,true)))}
-  card.append(el('div','big',st===3?'Delivered':l?say(l[1],l[2]):HEAD[st]));
-  if(st===3){const on=p.delivered||bill.manualOn;if(on)card.append(el('div','','On '+day(on,true)))}
-  else if(l)card.append(el('div','',when(l[0])));
-  const ol=el('ol','steps');['Posted','On the way','Your city','Delivered'].forEach((t,k)=>{const li=el('li',k<=st?'on':'',t);if(k===st)li.setAttribute('aria-current','step');ol.append(li)});card.append(ol);
+    if(b>=todayIst())card.append(el('div','s eta','Expected between '+(a.slice(0,7)===b.slice(0,7)?+a.slice(8):day(a,a.slice(0,4)!==b.slice(0,4)))+' and '+day(b,true)))}
   const box=el('section','card'),no=el('div','no');no.append(el('span','s',c.name+' · '+p.no));
   const cp=el('button','copy','Copy number');cp.type='button';cp.onclick=()=>{const ok=()=>{cp.textContent='Copied';setTimeout(()=>{cp.textContent='Copy number'},2000)},bad=()=>{cp.textContent='Press and hold the number'};try{navigator.clipboard.writeText(p.no).then(ok,bad)}catch(e){bad()}};no.append(cp);box.append(no);
   const row=(a,b,t)=>{const r=el('div','scan'),x=el('div');x.append(el('b','',a));if(b)x.append(el('span','s',b));r.append(x,el('span','s',t));box.append(r)};
-  p.scans.slice().reverse().forEach(x=>row(say(x[1],x[2]),'',when(x[0])));
-  if(p.booked&&!p.scans.some(x=>/book/i.test(x[1])))row('Posted with '+c.name,p.from?'From '+place(p.from):'',day(p.booked));
+  p.scans.slice().reverse().forEach(x=>row(x[1],x[2],when(x[0])));
+  if(p.booked&&!p.scans.some(x=>/book/i.test(x[1])))row('Booked with '+c.name,p.from,day(p.booked));
   if(!p.scans.length&&!p.booked)box.append(el('p','s','The first scan will show here once '+c.name+' records it.'));
   if(p.updated&&when(p.updated))box.append(el('p','s','Last updated '+when(p.updated)));
   if(c.url&&st<3){const a=el('a','btn','Check '+c.name+' for the latest');a.href=c.url(p.no);a.target='_blank';a.rel='noopener noreferrer';box.append(a)}

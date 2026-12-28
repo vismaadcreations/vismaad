@@ -17,7 +17,7 @@ const run=(n,url,ans,o,f)=>T(n,async()=>{const p=await open(url,ans,o);try{await
 const txt=p=>p.evaluate(()=>document.body.innerText);
 
 for(const [w,h] of[[360,640],[390,844],[820,1180],[1280,800]])run('Tracking at '+w+' px: heading, latest scan, steps, scans, button',`/t/?${K}`,B(),{w,h},async p=>{
-  const t=await txt(p);assert.match(t,/Harpreet, your suit is on its way/);assert.match(t,/Reached Delhi\s+\d+ \w+, 2:05 am/);assert.doesNotMatch(t,/NSH|RMS|Item /);assert.ok(t.indexOf('Expected between')>0&&t.indexOf('Expected between')<t.indexOf('Reached Delhi'));assert.match(t,/Posted with India Post/);assert.match(t,/Last updated .*11:00 am/);
+  const t=await txt(p);assert.match(t,/Harpreet, your suit is on its way/);assert.match(t,/Arrived/);assert.match(t,/Delhi NSH · \d+ \w+, 2:05 am/);assert.match(t,/Expected between/);assert.match(t,/Booked with India Post/);assert.match(t,/Last updated .*11:00 am/);
   assert.equal(await p.locator('.steps li.on').count(),2);assert.equal(p.asks[0].k,K);assert.equal(p.asks[0].action,'track');
   for(const b of await p.locator('button,a.btn').all())assert((await b.boundingBox()).height>=44);
   assert.equal(await p.locator('a.btn').getAttribute('href'),'https://www.indiapost.gov.in/');

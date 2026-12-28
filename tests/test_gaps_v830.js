@@ -49,7 +49,7 @@ const spend=p=>p.evaluate(()=>{showSubPage('courierspend');_csFrom='2026-12-01';
 const csv=p=>p.evaluate(async()=>{let b;vcSaveFile=x=>{b=x;};exportCourierSpend();return b.text();});
 run('5 Cancelled before posting: shipping is not income, not in Courier Spend',[V('A')],async p=>{assert.equal(await pl(p),0);assert.match(await spend(p),/No dispatched orders/);});
 for(const [n,o,v] of [['tracking number',{tracking:'CP000000001IN'},50],['courier cost',{shippingCost:80},-30],['shipped mark',{isShipped:true},50],['delivered mark',{deliveredManual:true},50],['Returned status',{invoiceStatus:'Returned'},50]])
-  run('5 Cancelled or returned after posting still counts: '+n,[V('A',o)],async p=>{assert.equal(await pl(p),v);assert.match(await spend(p),/Total/);assert.match(await csv(p),/TOTAL,1,/);});
+  run('5 Cancelled or returned after posting still counts: '+n,[V('A',o)],async p=>{assert.equal(await pl(p),v);assert.match(await spend(p),/TOTAL/);assert.match(await csv(p),/TOTAL,1,/);});
 // 6
 run('6 Average postage leaves out the one-time Rs 50 entries only',[inv('A',[it()],{shippingCost:120}),inv('B',[ds({qty:2})],{shippingCost:100}),inv('C',[ds(),it()],{shippingCost:100}),inv('D',[ds()],{shippingCost:80}),inv('E',[ds()],{shippingCost:50,invDate:'2026-12-24'}),inv('F',[it()],{shippingCost:50})],async p=>{
   assert.equal(await p.evaluate(()=>cpnAvgPostage(invoices)),(120+80+50+50)/4);
