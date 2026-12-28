@@ -74,13 +74,15 @@ run('whole book: a bill made after the print is not in the printed pages and com
   await p.evaluate(()=>vcSbRelayoutConfirm(true));await settle(p);
   assert.deepEqual(await next(p),[[7,'2026-11-07','INV/2026-27/009',9]]);
 });
+// the Print page as drawn (v15.61.0; it was a box on Home)
+const printPage=p=>p.evaluate(()=>{const d=document.createElement('div');d.id='vc-ap-page';document.body.append(d);vcApRender();const h=d.innerHTML;d.remove();return h;});
 run('while the question is open, Sales Book cannot be printed with old numbers (page and Home)',async(p)=>{
   await p.evaluate(()=>{vcSbRelayoutStart();_prints.length=0;});
   assert.equal(await p.locator('#vc-sb-prepare,#vc-sb-print,#vc-sb-already').count(),0);
-  assert.doesNotMatch(await p.evaluate(()=>_apWaitHtml()),/vcApPrint\('sb'\)/);assert.match(await p.evaluate(()=>_apWaitHtml()),/salesbook/);
-  await p.evaluate(()=>{vcApPrint('sb');vcSbPrint();vcSbRelayoutStart();});assert.equal(await p.evaluate(()=>_prints.length),0);
+  assert.doesNotMatch(await printPage(p),/vcApPrint\('sb'\)/);assert.match(await printPage(p),/salesbook/);
+  await p.evaluate(()=>{vcApPrint('sb');vcApPrint('all');vcSbPrint();vcSbRelayoutStart();});assert.equal(await p.evaluate(()=>_prints.length),0);
   await p.evaluate(()=>vcSbRelayoutConfirm(false));assert.equal(await p.locator('#vc-sb-prepare').count(),1);assert.equal((await next(p))[0][0],3);
-  assert.match(await p.evaluate(()=>_apWaitHtml()),/vcApPrint\('sb'\)/);
+  assert.match(await printPage(p),/vcApPrint\('sb'\)/);
 });
 run('whole book: Yes without internet keeps the question and changes nothing',async(p,be)=>{
   await p.evaluate(()=>vcSbRelayoutStart());be.opts.failIds=new Set(OLD().map(r=>'V1:'+r.id));

@@ -128,7 +128,7 @@ P('Search starts empty each time the page is opened',async p=>{await p.fill('#pp
 P('Boxes: To bill and Waiting jump to their list',async p=>{await p.click('.pp-boxes button:has-text("Waiting")');await p.waitForTimeout(900);const b=await p.locator('#pp-wait').boundingBox();assert.ok(b.y<PH.height*.6,'y '+b.y);});
 P('Last checked is honest: shows the real age when the sheet cannot be reached',async p=>{await p.evaluate(()=>{_vcPayPullAt=Date.now()-5*6e4;vcPayRender();});assert.match(await p.innerText('.pp-top'),/Checked 5 min ago/);await p.evaluate(()=>{_vcPayPullAt=0;vcPayRender();});assert.match(await p.innerText('.pp-top'),/Not checked yet/);});
 P('Empty shop: zeros and plain words, no error',async p=>{const t=await p.innerText('#vc-pay');assert.match(t,/₹0/);assert.match(t,/Everything received is billed/);assert.match(t,/Nobody to wait for/);},()=>data({claims:[],alerts:[],recs:[],inv:[]}));
-P('Two waiting sales of the same amount still warn, above the lists',async p=>{const w=await p.locator('.pp-warn').boundingBox(),r=await p.locator('#pp-recv').boundingBox();assert.ok(w.y<r.y);},()=>{const d=data();d.claims.push(cl(9,2249.94,20,'9876500009'));return d;});
+P('Two waiting sales of the same amount still warn, above the lists',async p=>{const w=await p.locator('.pp-warn',{hasText:'same amount'}).boundingBox(),r=await p.locator('#pp-recv').boundingBox();assert.ok(w.y<r.y);},()=>{const d=data();d.claims.push(cl(9,2249.94,20,'9876500009'));return d;});
 // ── security ──
 P('Security: code planted in payer, phone, address, id, reference or search box never runs',async p=>{
   for(const q of ['','1','<img src=x onerror=window.__x=1>']){await p.fill('#pp-q',q);await p.waitForTimeout(250);}
