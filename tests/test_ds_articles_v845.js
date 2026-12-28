@@ -24,7 +24,7 @@ const live=p=>p.evaluate(()=>daList().map(x=>[x.n,x.name,x.cost,x.supId]));
 const row=(p,n=0)=>p.evaluate(n=>({...items[n]}),n);
 const id=(p,n=0)=>p.evaluate(n=>items[n].id,n);
 const search=async(p,q,n=0)=>{const i=await id(p,n);if(!await p.locator('#iname-'+i).isVisible())await p.click('#vc-nsbtn-'+i);await p.fill('#iname-'+i,q);return i;};
-const pick=async(p,q,a,n=0)=>{const i=await search(p,q,n);await p.click('#nsl-'+i+' [data-da-pick="'+a+'"]');return i;};
+const pick=async(p,q,a,n=0)=>{const i=await search(p,q,n),b=p.locator('#nsl-'+i+' [data-ns-tab=ds]');if(await b.getAttribute('aria-selected')!=='true')await b.click();await p.click('#nsl-'+i+' [data-da-pick="'+a+'"]');return i;};
 const wide=p=>p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1);
 const text=(p,s)=>p.locator(s).innerText();
 async function save(p,o){
@@ -82,7 +82,8 @@ for(const m of ['walk','online'])for(const [d,vp] of [['phone',PHONE],['laptop',
 },{vp});
 run('bill: the search list shows own stock and dropship articles apart, without the cost',async p=>{
   await bill(p);const i=await search(p,'cotton');const t=await text(p,'#nsl-'+i);
-  assert.match(t,/#7 · Cotton Lawn/);assert.match(t,/dropship articles/i);assert.equal(await p.locator('#nsl-'+i+' [data-da-pick]').count(),2);assert.doesNotMatch(t,/1,?450|\b800\b/);
+  assert.match(t,/#7 · Cotton Lawn/);assert.match(t,/Dropship 2/);assert.doesNotMatch(t,/1,?450|\b800\b/);
+  await p.click('#nsl-'+i+' [data-ns-tab=ds]');assert.equal(await p.locator('#nsl-'+i+' [data-da-pick]').count(),2);assert.doesNotMatch(await text(p,'#nsl-'+i),/#7 |1,?450|\b800\b/); // v15.48.0: one tap on the Dropship button
   await search(p,'ds-2');assert.equal(await p.locator('#nsl-'+i+' [data-da-pick="a2"]').count(),1);
   await search(p,'zzz');assert.match(await text(p,'#nsl-'+i),/No product matches/);
 });

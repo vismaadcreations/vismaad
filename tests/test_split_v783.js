@@ -148,7 +148,7 @@ T('Bill page: a typed cash amount stays when switching customer tabs',async()=>{
 T('Take payment: ₹1,000 with ₹500 cash makes a QR for under ₹500 and records the cash',async()=>{
   const {be,page}=await start();
   try{
-    await page.evaluate(()=>vcPayOpenTake({noClip:true}));
+    await page.evaluate(()=>vcPayOpenTake({noClip:true}));await page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='vc-take-phone'); // the app puts the cursor there after 50 ms
     assert.ok(await page.isVisible('#vc-take-cash'),'cash box in Take payment');
     await page.fill('#vc-take-price','1000');await page.fill('#vc-take-cash','500');
     await page.click('#vc-take-make');await page.waitForTimeout(1200);
@@ -179,7 +179,7 @@ T('Take payment: ₹1,000 with ₹500 cash makes a QR for under ₹500 and recor
 T('Take payment: cash equal to or above the price is refused',async()=>{
   const {page}=await start();
   try{
-    await page.evaluate(()=>vcPayOpenTake({noClip:true}));
+    await page.evaluate(()=>vcPayOpenTake({noClip:true}));await page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='vc-take-phone'); // the app puts the cursor there after 50 ms
     const n=await page.evaluate(()=>payClaims.length);
     await page.fill('#vc-take-price','1000');await page.fill('#vc-take-cash','1000');
     await page.click('#vc-take-make');await page.waitForTimeout(800);
