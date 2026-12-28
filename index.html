@@ -3,10 +3,18 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.38.1
+APP: Vismaad Creations v15.39.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 28-Dec-2026 - v15.38.1: COUPONS: QR ALSO ON A SMALL ORDER, AND THE COUPON BUTTONS WORK AGAIN. Nothing to set up. Code.gs unchanged.
+LAST_CHANGE: 28-Dec-2026 - v15.39.0: SIMPLER PAYMENTS PAGE. Nothing to set up. Code.gs unchanged. Saved payments and the matching rules are not changed.
+(PP1) Top: Take payment, when the payments were last checked, and three boxes: Received today (Indian day, billed or not, without Not a sale; payToday), To bill and Waiting (a tap jumps to the list).
+(PP2) Received comes first, newest on top (_payNewest; was in the order the sales were made). Money from the last 30 minutes is green with JUST IN. Times read "4 min ago", "Today 5:37 pm" (_payWhen).
+(PP3) One or two buttons on each row. The other buttons and the full details (reference, price, address) are under "…" (vcPayRowMenu, vcPayWaitMenu, _payFacts).
+(PP4) Payment not showing? (was Missed bank SMS), Payment for a bill, Billed and Not a sale are lines at the bottom. An opened line stays open when the page refreshes itself (it used to close every 30 seconds). Part-paid bills show only when there are any.
+(PP5) Search by amount (2450 also finds 2,449.93), name, phone, reference or bill number, over waiting, received, billed and Not a sale (payFind).
+(PP6) Computer: Received and Waiting side by side.
+TESTS: test_payments_page_v840.js.
+PREV_CHANGE: 28-Dec-2026 - v15.38.1: COUPONS: QR ALSO ON A SMALL ORDER, AND THE COUPON BUTTONS WORK AGAIN. Nothing to set up. Code.gs unchanged.
 (CI1) BUG FIX. When the customer had a coupon and the price was under ₹1,500, "Show QR" made no QR. It now makes the QR at the full price; the coupon is not taken off, not held, and stays free for a later order. A coupon that is used, expired or held on an order of ₹1,500 or more still stops the QR, as before.
 (CI2) BUG FIX. The buttons Don't use, Use it, Reactivate and apply, and Apply (a typed code) did nothing in Take payment and on the bill page since v15.11.0: their functions were removed as unused. They are back unchanged.
 TESTS: test_cpn_min_qr_v839.js.
@@ -1545,6 +1553,27 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 @media(hover:hover){.ui-sheet-item:hover{background:rgba(0,0,0,.05);}}
 .ui-sheet-cancel{min-height:54px;border-radius:16px;border:none;background:#fff;font-family:var(--font);font-size:17px;font-weight:600;color:var(--accent-text);cursor:pointer;
   box-shadow:0 10px 40px rgba(0,0,0,.2);animation:uiUp .34s cubic-bezier(.2,.9,.3,1);}
+/* v15.39.0 Payments page */
+.pp-top{display:flex;gap:12px;align-items:center;margin-bottom:12px;}.pp-top>.btn{flex:1;max-width:320px;}
+.pp-ck{margin-left:auto;min-height:44px;background:none;border:0;padding:0;font-family:var(--font);font-size:12px;line-height:1.4;color:var(--label2);text-align:right;white-space:nowrap;cursor:pointer;}.pp-ck span,.pp-ck b{display:block;}.pp-ck b{color:var(--accent-text);font-weight:600;font-size:13px;}
+.pp-boxes{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px;margin-bottom:12px;}
+.pp-boxes>*{min-width:0;background:var(--surface);border:0;border-radius:14px;padding:11px 12px;text-align:left;font-family:var(--font);color:var(--label);box-shadow:0 1px 3px rgba(0,0,0,.05);}.pp-boxes>button{cursor:pointer;}
+.pp-boxes small{display:block;font-size:12px;color:var(--label2);}.pp-boxes b{display:block;margin:2px 0;font-family:"Playfair Display",Georgia,serif;font-size:19px;font-weight:700;font-variant-numeric:lining-nums;overflow-wrap:anywhere;}
+.pp-find{position:relative;margin-bottom:12px;}.pp-find input{padding-right:44px;-webkit-appearance:none;appearance:none;}.pp-find input::-webkit-search-cancel-button{display:none;}
+#pp-qx{position:absolute;right:0;top:0;bottom:0;width:44px;background:none;border:0;font-size:15px;color:var(--label2);cursor:pointer;}
+.pp-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:12px 0;border-top:.5px solid var(--sep);}.card-title+.pp-row,.pp-fresh+.pp-row{border-top:0;}
+.pp-a{font-size:18px;font-weight:700;letter-spacing:-.2px;overflow-wrap:anywhere;}.pp-t{font-size:13px;color:var(--label2);white-space:nowrap;padding-top:3px;}
+.pp-w,.pp-s,.pp-b{grid-column:1/-1;}.pp-w{font-size:14px;overflow-wrap:anywhere;}.pp-w span{color:var(--label2);white-space:nowrap;}.pp-s{font-size:13px;}.pp-s.o{color:#8F5E00;}.pp-s.g{color:#1A6E37;}
+.pp-b{display:flex;gap:8px;margin-top:8px;}.pp-more{margin-left:auto;min-width:44px;}
+.pp-row.pp-fresh{background:#E9F7ED;border:1px solid #B7DFC2;border-radius:12px;padding:12px;margin:8px -8px 6px;}.pp-new{display:inline-block;background:#1A7F37;color:#fff;font-size:11px;font-weight:700;letter-spacing:.2px;border-radius:6px;padding:2px 7px;margin-left:4px;vertical-align:2px;}
+.pp-warn{background:#fff8e1!important;border:1px solid #f5c26b;font-size:13px;color:#7a5200;line-height:1.5;}
+.pp-folds{padding-top:2px!important;padding-bottom:2px!important;}.pp-fold+.pp-fold,.pp-fold+.pp-line,.pp-line+.pp-fold{border-top:.5px solid var(--sep);}.pp-fold>div{padding-bottom:12px;}
+.pp-fold>summary,.pp-line{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:48px;padding:0;background:none;border:0;font-family:var(--font);font-size:15px;color:var(--label);text-align:left;cursor:pointer;list-style:none;}.pp-fold>summary::-webkit-details-marker{display:none;}
+.pp-fold>summary span,.pp-line span{color:var(--label2);}.pp-fold i,.pp-line i{display:inline-block;font-style:normal;margin-left:6px;transition:transform .15s;}.pp-fold[open]>summary i{transform:rotate(90deg);}
+#pp-recv,#pp-wait{scroll-margin-top:calc(var(--header-h) + env(safe-area-inset-top) + 12px);}
+.ui-sheet-title{white-space:pre-line;overflow-wrap:anywhere;line-height:1.45;}
+@media(min-width:1000px){.pp-cols{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:0 16px;align-items:start;}.pp-boxes b{font-size:23px;}.pp-find{max-width:460px;}}
+@media(max-width:350px){.pp-b .btn{padding-left:11px;padding-right:11px;}.pp-boxes b{font-size:16px;}}
 .ui-sheet-bg.pop{background:transparent;display:block;padding:0;animation:none;}
 .ui-sheet-bg.pop .ui-sheet{position:fixed;background:rgba(255,255,255,.96);min-width:240px;max-width:320px;border-radius:12px;animation:uiFade .12s ease;}
 .ui-sheet-bg.pop .ui-sheet-title{text-align:left;font-size:12px;padding:8px 12px;}
@@ -4066,6 +4095,44 @@ function payDupAmounts(view){
   const n={};(view&&view.waiting||[]).forEach(c=>{const k=_payCents(c.amount);if(isFinite(k))n[k]=(n[k]||0)+1;});
   return Object.keys(n).filter(k=>n[k]>1).map(k=>k/100);
 }
+// ── v15.39.0 PAYMENTS PAGE: times as people say them, received today, search ──
+// A time in milliseconds. A text with no zone is Indian time, as in _payTimeTxt. NaN when unreadable.
+function _payMs(v){const t=String(v==null?'':v);if(!/^\d{4}-\d{2}-\d{2}/.test(t))return NaN;if(t.length<=10)return Date.parse(t+'T00:00:00+05:30');return Date.parse(/(Z|[+-]\d{2}:?\d{2})$/.test(t)?t:t+'+05:30');}
+function _payIstDay(ms){return isFinite(ms)?new Date(ms+19800000).toISOString().slice(0,10):'';}
+function _payWhen(v,nowMs){
+  const t=_payMs(v),now=nowMs||Date.now();if(!isFinite(t))return'';
+  const timed=String(v).length>10,m=Math.floor((now-t)/60000);
+  if(timed&&m>=-5&&m<60)return m<1?'Just now':m+' min ago';
+  const d=_payIstDay(t),x=new Date(t+19800000),h=x.getUTCHours();
+  const day=d===_payIstDay(now)?'Today':d===_payIstDay(now-86400000)?'Yesterday':_payDmy(d);
+  return day+(timed?' '+(h%12||12)+':'+String(x.getUTCMinutes()).padStart(2,'0')+(h<12?' am':' pm'):'');
+}
+// The last money in on a row of payView: its newest payment, or when it was marked paid.
+function _payRowAt(r){
+  let best='',ms=-Infinity;(r.pays||[]).forEach(p=>{const t=_payMs(p.txnAt);if(t>ms){ms=t;best=p.txnAt;}});
+  return best||(r.pays&&r.pays.length?'':(r.claim&&(r.claim.paidAt||r.claim.createdAt))||'');
+}
+function _payNewest(list,at){return list.map((r,i)=>({r,i,t:_payMs(at(r))})).sort((a,b)=>(isFinite(b.t)?b.t:-1)-(isFinite(a.t)?a.t:-1)||b.i-a.i).map(x=>x.r);}
+// Money received today (Indian day), billed or not. "Not a sale" is left out. A sale marked paid by hand counts too.
+function payToday(view,nowMs){
+  const day=_payIstDay(nowMs||Date.now());let n=0,sum=0;const add=(a,at)=>{if(a>0&&_payIstDay(_payMs(at))===day){n++;sum+=a;}};
+  (view.payments||[]).forEach(p=>{if(!p.notSale)add(Math.round(p.amount*100),p.txnAt);});
+  (view.toBill||[]).concat(view.done||[]).forEach(r=>{const c=r.claim;if(c&&c.paidMark)add(Math.round(r.paid*100)-Math.round((r.pays||[]).reduce((t,p)=>t+p.amount*100,0)),c.paidAt||c.createdAt);});
+  return{n,sum:sum/100};
+}
+// Search. f: {amts, text, nums, bill}. Numbers match the start of an amount (also rounded to the rupee), any 4 or more
+// digits of a phone or reference, and the last part of a bill number. Words must all be there, in any order.
+function payFind(q,f){
+  const t=String(q==null?'':q).trim().toLowerCase().slice(0,60);if(!t)return true;
+  const text=String(f.text||'').toLowerCase();
+  if(/^[\d\s.,₹+()\-]+$/.test(t)){
+    const n=t.replace(/[^\d.]/g,''),d=n.replace(/\D/g,'');if(!d)return false;
+    if((f.amts||[]).some(a=>isFinite(a)&&a>0&&(Number(a).toFixed(2).startsWith(n)||String(Math.round(a)).startsWith(n))))return true;
+    if(d.length>=4&&(f.nums||[]).some(x=>String(x||'').replace(/\D/g,'').includes(d)))return true;
+    return text.split(/\s+/).some(w=>w.includes('/')&&w.split('/').pop().includes(d));
+  }
+  return t.split(/\s+/).every(w=>text.includes(w));
+}
 function payUnchecked(view){return (view&&view.toBill||[]).filter(r=>r.check==='none');}
 function payKeyArg(key){
   const s=String(key==null?'':key),i=s.indexOf(':');
@@ -4075,7 +4142,7 @@ function payKeyArg(key){
 function payUpiUrl(pa,pn,amount){
   return 'upi://pay?pa='+encodeURIComponent(pa)+'&pn='+encodeURIComponent(pn)+'&am='+(Math.round(parseFloat(amount)*100)/100).toFixed(2)+'&cu=INR';
 }
-function _payInr(n){return'₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function _payInr(n){return'₹'+(Number(n)||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function _payDmy(d){const m=String(d||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+'-'+m[2]+'-'+m[1]:'';}
 function payWaMsg(amount,date,utrs){
   const ref=(utrs||[]).map(payCleanUtr).filter(Boolean).join(', ');
@@ -24039,7 +24106,7 @@ async function vcPayPaste(){
   if(await vcPayPasteText(el.value)){el.value='';_payBoxOpen=false;const b=document.getElementById('vc-pay-paste-box');if(b)b.style.display='none';}
 }
 let _payBoxOpen=false;
-function _payShowBox(){_payBoxOpen=true;const b=document.getElementById('vc-pay-paste-box');if(b)b.style.display='block';const t=document.getElementById('vc-pay-paste');if(t)t.focus();}
+function _payShowBox(){_payBoxOpen=true;const _d=document.getElementById('pp-miss');if(_d)_d.open=true;const b=document.getElementById('vc-pay-paste-box');if(b)b.style.display='block';const t=document.getElementById('vc-pay-paste');if(t)t.focus();}
 // One tap: reads the SMS copied from Messages. Falls back to a box when the browser will not share the clipboard.
 async function vcPayClipboard(){
   let text='';
@@ -24151,11 +24218,10 @@ function _payOpenBills(v){ // bills from the last 60 days that have a payment li
   return invoices.filter(i=>invStatusOf(i)==='Active'&&String(i.invDate||'')>=from).map(i=>({inv:i,paid:payInvPaid(i,v),grand:parseFloat(i.grandTotal)||0}))
     .filter(b=>b.paid>0&&b.paid<b.grand-PAY_ADJ_MAX);
 }
-function _payPartBillsCard(v){
-  const l=_payOpenBills(v);
-  return'<div class="card"><div class="card-title">Part-paid bills'+(l.length?' ('+l.length+')':'')+'</div>'
-    +(l.length?l.map(b=>'<div class="list-row" style="flex-wrap:wrap;gap:8px;"><div style="min-width:0;flex:1 1 200px;"><div class="list-main">'+esc(b.inv.invNo)+' · '+esc(b.inv.custName||'')+'</div><div class="list-sub">'+esc(_payInr(b.paid))+' of '+esc(_payInr(b.grand))+' received</div></div><button class="btn btn-o btn-sm" onclick="vcPayAddPart(\'I:'+_vcIdArg(b.inv.id)+'\')">+ Payment</button></div>').join(''):'<div class="list-sub" style="padding:6px 0;">None. A bill shows here when part of it has been paid.</div>')
-    +'<button class="btn btn-o btn-sm" style="margin-top:8px;" onclick="vcPayPickBill(this)">+ Payment for a bill</button></div>';
+function _payPartBillsCard(v){ // v15.39.0: only when there is one; "Payment for a bill" is a line at the bottom of the page
+  const l=_payOpenBills(v);if(!l.length)return'';
+  return'<div class="card" id="pp-part"><div class="card-title">Part-paid bills ('+l.length+')</div>'
+    +l.map(b=>'<div class="list-row" style="gap:8px;"><div style="min-width:0;flex:1;"><div class="list-main">'+esc(b.inv.invNo)+' · '+esc(b.inv.custName||'')+'</div><div class="list-sub">'+esc(_payInr(b.paid))+' of '+esc(_payInr(b.grand))+' received</div></div><button class="btn btn-o btn-sm" onclick="vcPayAddPart(\'I:'+_vcIdArg(b.inv.id)+'\')">+ Payment</button></div>').join('')+'</div>';
 }
 function vcPayPickBill(btn){
   const from=new Date(Date.now()-30*86400000).toISOString().slice(0,10);
@@ -24495,38 +24561,78 @@ function vcPayPromptDone(){const r=_payPromptRow();if(r)_paySetConfirmed(r);_pay
 function vcPayPromptLater(){if(_payPromptKey)_payLater.add(_payPromptKey);_payPromptNext();}
 
 // ── Payments page ──
-function _payRowHtml(r){
-  const tags=[];
-  if(r.check==='none')tags.push('<span class="badge b-yellow">Not checked with bank</span>');
-  if(r.check==='you')tags.push('<span class="badge b-blue">Checked by you</span>');
-  if(r.pays.some(p=>p.src==='paste'))tags.push('<span class="badge b-blue">Pasted</span>');
-  if(!r.claim)tags.push('<span class="badge b-yellow">Not linked to a sale</span>');
-  if(r.claim&&r.claim.added)tags.push('<span class="badge b-blue">Added by hand</span>');
-  if(r.confirmed)tags.push('<span class="badge b-green">Confirmed</span>');
-  const k=payKeyArg(r.key); // v14.50.1 fix 7: only letters, digits, - and : can reach a button
-  const u=payCleanUtr(r.utrs[0]||'');
-  const ph=r.claim?payWaPhone(r.claim.phone):''; // v14.51.0
-  const btns=['<button class="btn btn-p btn-sm" onclick="vcPayStartBill(\''+k+'\')">Bill</button>',
-    '<button class="btn btn-o btn-sm" onclick="vcPayConfirm(\''+k+'\')">💬 Confirm</button>'];
-  if(!ph)btns.push('<button class="btn btn-o btn-sm" onclick="vcPayCopyRupee(\''+k+'\')">Copy ₹</button>');
-  if(r.claim&&r.check==='none')btns.push('<button class="btn btn-o btn-sm" onclick="vcPayMarkPaid(\''+_vcIdArg(r.claim.id)+'\',\'bank\',\'\')">Seen in bank app</button>');
-  if(!r.claim&&u){btns.push('<button class="btn btn-o btn-sm" onclick="vcPayLinkMenu(\''+u+'\',this)">Link</button>');btns.push('<button class="btn btn-o btn-sm" onclick="vcPayNotSale(\''+u+'\')">Not a sale</button>');}
-  else if(r.claim)btns.push('<button class="btn btn-o btn-sm" aria-label="More" onclick="vcPayRowMenu(\''+k+'\',this)">…</button>');
-  const when=(r.pays[0]&&r.pays[0].txnAt)||(r.claim&&(r.claim.paidAt||r.claim.createdAt))||'';
-  return'<div class="list-row" style="flex-wrap:wrap;gap:8px;"><div style="min-width:0;flex:1 1 220px;"><div class="list-main">'+esc(_payInr(r.paid))+(r.claim&&_payCents(r.claim.price)!==_payCents(r.paid)?' <span style="font-weight:400;color:#636366;font-size:12px;">price '+esc(_payInr(r.claim.price))+'</span>':'')+'</div>'
-    +'<div class="list-sub">'+esc(_payTimeTxt(when))+(r.utrs.length?' · Ref '+esc(r.utrs.join(', ')):'')+(r.pays[0]&&r.pays[0].payer?' · '+esc(r.pays[0].payer):'')+(ph?' · '+esc(vcFormatPhone(r.claim.phone,false)):'')+'</div>'
-    +(r.claim?_vcAddrLines(r.claim):'') // v14.66.0
-    +(tags.length?'<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;">'+tags.join('')+'</div>':'')+'</div>'
-    +'<div style="display:flex;gap:6px;flex-wrap:wrap;">'+btns.join('')+(r.claim?_vcAddrBtns(r.claim):'')+'</div></div>';
+// v15.39.0: short rows. One or two buttons; everything else (and the full details) is under "…".
+const _payShort=t=>String(t).replace(/\.00(?!\d)/g,'');
+const _payName=s=>String(s||'').trim().slice(0,60).toLowerCase().replace(/(^|[\s.])\S/g,c=>c.toUpperCase());
+const _ppBtn=(cls,js,t)=>'<button class="btn '+cls+' btn-sm" onclick="'+js+'">'+t+'</button>';
+const _ppMore=js=>'<button class="btn btn-o btn-sm pp-more" aria-label="More" onclick="'+js+'">…</button>';
+const _ppS=(c,t)=>'<div class="pp-s'+(c?' '+c:'')+'">'+t+'</div>';
+function _payAddrState(c,quiet){
+  const ok=_payAgo(c.addrOkMs),sent=_payAgo(c.addrSentMs),has=!!String(c.address||'').trim();
+  if(has&&ok)return _ppS('g','✅ Address confirmed');
+  if(has&&sent)return _ppS('o','📍 Address sent '+esc(sent));
+  return quiet?'':_ppS('o',has?'📍 Address not checked yet':'📍 No address yet');
+}
+function _payRowHtml(r,tag){
+  const k=payKeyArg(r.key),c=r.claim,u=payCleanUtr(r.utrs[0]||''),at=_payRowAt(r),age=Date.now()-_payMs(at); // v14.50.1 fix 7: only letters, digits, - and : can reach a button
+  const fresh=String(at).length>10&&age>=-300000&&age<1800000,ph=c?payWaPhone(c.phone):'',unchecked=r.check==='none';
+  const cash=r.pays.length&&r.pays.every(p=>p.mode==='cash'),who=_payName((r.pays.find(p=>p.payer)||{}).payer)||(cash?'Cash':'');
+  const gap=c&&(parseFloat(c.price)||0)-r.paid>PAY_ADJ_MAX;
+  const btns=[_ppBtn('btn-p',"vcPayStartBill('"+k+"')",'Make bill')];
+  if(c&&unchecked)btns.push(_ppBtn('btn-o',"vcPayMarkPaid('"+_vcIdArg(c.id)+"','bank','')",'Seen in bank app'));
+  else if(!c&&u)btns.push(_ppBtn('btn-o',"vcPayLinkMenu('"+u+"',this)",'Link to order'));
+  else if(!r.confirmed)btns.push(_ppBtn('btn-o',"vcPayConfirm('"+k+"')",'💬 Confirm'));
+  return'<div class="pp-row'+(fresh?' pp-fresh':'')+'"><div class="pp-a">'+esc(_payShort(_payInr(r.paid)))+(fresh?' <span class="pp-new">JUST IN</span>':'')+(tag||'')+'</div><div class="pp-t">'+esc(_payWhen(at))+'</div>'
+    +(who||ph?'<div class="pp-w">'+esc(who)+(who&&ph?' · ':'')+(ph?'<span>'+esc(vcFormatPhone(c.phone,false))+'</span>':'')+'</div>':'')
+    +(gap?_ppS('o','⚠️ Price was '+esc(_payShort(_payInr(c.price)))):'')
+    +(unchecked?_ppS('o','⚠️ Not checked with bank'):'')
+    +(c?_payAddrState(c):_ppS('o','⚠️ Which order is this for?'))
+    +'<div class="pp-b">'+btns.join('')+_ppMore("vcPayRowMenu('"+k+"',this)")+'</div></div>';
+}
+function _payAddrOpts(c){
+  const id=c.id,has=!!String(c.address||'').trim(),ok=!!_payAgo(c.addrOkMs),o=[];
+  if(has&&!ok&&payWaPhone(c.phone))o.push({label:'📍 Check address with customer',fn:()=>vcAddrSend(id)});
+  if(has&&!ok)o.push({label:'✅ Address OK',fn:()=>vcAddrOk(id)});
+  o.push({label:has?'✏️ Change address':'📍 Add address',fn:()=>vcAddrEdit(id)});
+  return o;
+}
+// Everything known about a payment or sale, one fact a line, as the heading of its "…" menu (plain text)
+function _payFacts(r,c){
+  const l=[],pays=r?r.pays:(c._pays||[]);
+  if(c){const p=parseFloat(c.price);l.push('Sale made '+(_payTimeTxt(c.createdAt)||'(no date)')+(isFinite(p)?' · price '+_payInr(p):''));if(payWaPhone(c.phone))l.push(vcFormatPhone(c.phone,false));}
+  pays.slice(0,8).forEach(p=>l.push('Received '+_payInr(p.amount)+' '+_payTimeTxt(p.txnAt)+(payCleanUtr(p.utr)?' · Ref '+p.utr:p.mode?' · '+(PAY_MODES[p.mode]||'')+(p.ref?' '+p.ref:''):'')+(p.payer?' · '+String(p.payer).slice(0,60):'')+(p.src==='paste'?' · Pasted':'')));
+  if(c&&String(c.address||'').trim()){const one=addrOneLine(c.address),n=addrPin(c.pin);l.push(one+(n&&!one.endsWith(n)?' · '+n:''));}
+  const t=[];if(r&&r.check==='you')t.push('Checked by you');if(r&&r.confirmed)t.push('Confirmed to customer');if(c&&c.added)t.push('Added by hand');
+  if(t.length)l.push(t.join(' · '));
+  return l.join('\n');
 }
 function vcPayRowMenu(key,btn){
   const r=_payRowByKey(key);if(!r)return;
-  const opts=r.utrs.map(u=>({label:'Unlink Ref '+u,fn:()=>vcPayUnlink(u)}));
+  const c=r.claim,ph=c?payWaPhone(c.phone):'',u=payCleanUtr(r.utrs[0]||''),opts=[];
+  if(c&&ph)opts.push({label:'💬 Open chat',fn:()=>vcPayOpenChat(c.id)}); // v14.51.0 · v14.71.0
+  if(!c||r.check==='none'||r.confirmed)opts.push({label:'💬 '+(r.confirmed?'Confirm again':'Confirm')+' on WhatsApp',fn:()=>vcPayConfirm(r.key)});
+  if(!ph)opts.push({label:'📋 Copy ₹ amount',fn:()=>vcPayCopyRupee(r.key)});
+  if(c)opts.push(..._payAddrOpts(c));
+  if(!c&&u)opts.push({label:'Not a sale',fn:()=>vcPayNotSale(u)});
+  if(c)r.utrs.forEach(x=>opts.push({label:'Unlink Ref '+x,fn:()=>vcPayUnlink(x)}));
   r.pays.filter(p=>/^M\d/.test(p.utr)).forEach(p=>opts.push({label:'Remove '+(PAY_MODES[p.mode]||'payment')+' '+_payInr(p.amount),fn:()=>vcPayRemovePart(p.utr)})); // v14.77.0
-  const ph=r.claim?payWaPhone(r.claim.phone):'';if(ph)opts.unshift({label:'Open chat '+vcFormatPhone(r.claim.phone,false),fn:()=>window.open(payWaLink(r.claim.phone,''),'_blank')}); // v14.51.0 · v14.71.0
-  if(r.claim&&!r.pays.length)opts.push({label:'Undo Mark paid',fn:()=>vcPayUnmark(r.claim.id)});
-  if(!opts.length)return;
-  uiSheet('Payment',opts,btn);
+  if(c&&!r.pays.length)opts.push({label:'Undo Mark paid',fn:()=>vcPayUnmark(c.id)});
+  uiSheet(_payFacts(r,c),opts,btn);
+}
+function _payWaitHtml(c,tag){
+  const id=_vcIdArg(c.id),ph=payWaPhone(c.phone),rem=_payAgo(c.remindedMs);
+  return'<div class="pp-row"><div class="pp-a">'+(c._paid||c._of?_payWaitHead(c):_payShort(_payWaitHead(c)))+(tag||'')+'</div><div class="pp-t">'+esc(_payWhen(c.createdAt))+'</div>'
+    +(ph?'<div class="pp-w"><span>'+esc(vcFormatPhone(c.phone,false))+'</span></div>':'')
+    +(rem?_ppS('o','🔔 Reminded '+esc(rem)):'')+_payAddrState(c,true)
+    +'<div class="pp-b">'+_ppBtn('btn-o',"vcPayRemind('"+id+"')",'🔔 Remind')+(c._paid?_ppBtn('btn-o',"vcPayBillNow('"+id+"')",'Bill now'):_ppBtn('btn-o',"vcPayReopen('"+id+"')",'QR'))+_ppMore("vcPayWaitMenu('"+id+"',this)")+'</div></div>';
+}
+function vcPayWaitMenu(id,btn){
+  const c=vcPayViewNow().waiting.find(x=>_vcIdArg(x.id)===String(id));if(!c)return;
+  const opts=[];
+  if(payWaPhone(c.phone))opts.push({label:'💬 Open chat',fn:()=>vcPayOpenChat(c.id)});
+  if(c._paid)opts.push({label:'Show QR',fn:()=>vcPayReopen(c.id)});
+  opts.push({label:'Mark paid',fn:()=>vcPayMarkModal(c.id)},{label:'+ Payment (part)',fn:()=>vcPayAddPart('C:'+c.id)},..._payAddrOpts(c),{label:'Cancel sale',danger:true,fn:()=>vcPayCancelClaim(c.id)});
+  uiSheet(_payFacts(null,c),opts,btn);
 }
 // v14.52.0: a waiting split sale shows its parts and how many have come in
 function _payWaitHead(c){
@@ -24638,25 +24744,7 @@ function vcTakeAddrCheck(){
   else say('');
 }
 
-// ── Payments page: address on a sale, Check address, Address OK, change or paste ──
-function _vcAddrLines(c){
-  if(!c||!c.address)return'';
-  const one=addrOneLine(c.address),p=addrPin(c.pin),short=one.length>140?one.slice(0,139)+'…':one;
-  let h='<div class="list-sub" style="color:#3a3a3c;">📍 '+esc(short)+(p&&!one.endsWith(p)?' · '+esc(p):'')+'</div>';
-  const ok=_payAgo(c.addrOkMs),sent=_payAgo(c.addrSentMs);
-  if(ok)h+='<div class="list-sub" style="color:#1e7e34;">✅ Address confirmed '+esc(ok)+'</div>';
-  else if(sent)h+='<div class="list-sub" style="color:#B26A00;">📍 Address sent '+esc(sent)+'</div>';
-  return h;
-}
-function _vcAddrBtns(c){
-  if(!c||!c.id)return'';
-  const id=_vcIdArg(c.id),has=!!String(c.address||'').trim(),ok=!!_payAgo(c.addrOkMs);
-  let h='';
-  if(has&&!ok&&payWaPhone(c.phone))h+='<button class="btn btn-o btn-sm" onclick="vcAddrSend(\''+id+'\')">📍 Check address</button>';
-  if(has&&!ok)h+='<button class="btn btn-o btn-sm" onclick="vcAddrOk(\''+id+'\')">✅ Address OK</button>';
-  h+='<button class="btn btn-o btn-sm" onclick="vcAddrEdit(\''+id+'\')">'+(has?'✏️ Address':'📍 Add address')+'</button>';
-  return h;
-}
+// ── Payments page: address on a sale (buttons are in its "…" menu, _payAddrOpts), Check address, Address OK, change or paste ──
 function vcAddrSend(id){
   const c=_payClaim(id);if(!c)return;
   if(!String(c.address||'').trim()){toast('No address saved for this sale. Add it first.');return;}
@@ -24713,29 +24801,73 @@ function vcAddrSave(){
   toast(!address?'Address removed':changed&&_payAgo(c.addrOkMs)?'✅ Address saved. Check it with the customer again.':'✅ Address saved');
 }
 function buildPaymentsPage(){return'<div id="vc-pay"></div>';}
+// v15.39.0 SIMPLER PAGE. The top (Take payment, search) is made once, so typing is never lost; #vc-pay-body is redrawn.
+let _payQ='',_payQTimer=null;
+function vcPaySearch(v){clearTimeout(_payQTimer);_payQTimer=setTimeout(()=>{_payQ=String(v||'').slice(0,60);vcPayRender();},120);}
+function vcPaySearchClear(){clearTimeout(_payQTimer);_payQ='';const i=document.getElementById('pp-q');if(i)i.value='';vcPayRender();}
+function vcPayJump(id){const e=document.getElementById(id);if(e)e.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'});}
+function _payDoneHtml(r,tag){
+  const who=_payName((r.pays.find(p=>p.payer)||{}).payer);
+  return'<div class="list-row"><div style="min-width:0;"><div class="list-main">'+esc(_payShort(_payInr(r.paid)))+' · '+esc(r.invNo)+(tag||'')+'</div><div class="list-sub">'+(who?esc(who)+' · ':'')+esc(_payTimeTxt(_payRowAt(r)))+(r.utrs.length?' · Ref '+esc(r.utrs.join(', ')):'')+'</div></div></div>';
+}
+function _payNsHtml(p,tag){
+  return'<div class="list-row"><div style="min-width:0;"><div class="list-main">'+esc(_payShort(_payInr(p.amount)))+(tag||'')+'</div><div class="list-sub">'+(p.payer?esc(_payName(p.payer))+' · ':'')+esc(_payTimeTxt(p.txnAt))+' · Ref '+esc(p.utr)+' · '+esc(PAY_NS[p.nsReason]||'Other')+(p.nsNote?': '+esc(p.nsNote):'')+'</div></div>'+(p.billVoid?'':'<button class="btn btn-o btn-sm" onclick="vcPayNotSaleUndo(\''+_vcIdArg(p.utr)+'\')">Undo</button>')+'</div>';
+}
+function _paySearchHtml(v,q){
+  const tag=(c,t)=>' <span class="badge '+c+'">'+t+'</span>',names={};(invoices||[]).forEach(i=>{if(i)names[String(i.id)]=i.custName||'';});
+  const cf=c=>c?[parseFloat(c.amount),parseFloat(c.price)]:[],hit=(amts,words,nums)=>payFind(q,{amts,text:words.filter(Boolean).join(' '),nums});
+  const rf=r=>hit([r.paid].concat(r.pays.map(p=>p.amount),cf(r.claim)),r.pays.map(p=>p.payer).concat(r.invNo,r.invId?names[String(r.invId)]:''),r.utrs.concat(r.claim?payWaPhone(r.claim.phone):''));
+  const out=[];const put=(l,at,f)=>l.forEach(x=>out.push({x,at:at(x),f}));
+  put(v.waiting.filter(c=>hit(cf(c).concat((c._pays||[]).map(p=>p.amount)),(c._pays||[]).map(p=>p.payer),[payWaPhone(c.phone)].concat((c._pays||[]).map(p=>p.utr)))),c=>c.createdAt,c=>_payWaitHtml(c,tag('b-yellow','Waiting')));
+  put(v.toBill.filter(rf),_payRowAt,r=>_payRowHtml(r,tag('b-green','Received')));
+  put(v.done.filter(rf),_payRowAt,r=>_payDoneHtml(r,tag('b-blue','Billed')));
+  put(v.notSale.filter(p=>hit([p.amount],[p.payer,p.nsNote],[p.utr])),p=>p.txnAt,p=>_payNsHtml(p,tag('b-yellow','Not a sale')));
+  const l=_payNewest(out,o=>o.at);
+  return'<div class="card" id="pp-found"><div class="card-title">'+(l.length?l.length+' found':'Search')+'</div>'+(l.length?l.slice(0,40).map(o=>o.f(o.x)).join('')+(l.length>40?'<div class="list-sub" style="padding:10px 0;">Showing the newest 40. Type more to narrow it down.</div>':'')
+    :'<div class="list-sub" style="padding:8px 0;line-height:1.5;">Nothing found. If the customer says it is paid, check the Axis app, then use "Payment not showing?" at the bottom of this page.</div>')+'</div>';
+}
 function vcPayRender(){
   const el=document.getElementById('vc-pay');if(!el)return;
-  // A background refresh must not close the paste box or lose what is typed in it
+  if(!document.getElementById('vc-pay-body')){
+    clearTimeout(_payQTimer); // a search still being typed when the page was left
+    el.innerHTML='<div class="pp-top"><button class="btn btn-p" onclick="vcPayOpenTake()">💳 Take payment</button><button type="button" class="pp-ck" onclick="vcPayPull(true).then(ok=>toast(ok?\'Up to date\':\'⚠️ Could not reach the sheet\'))"><span id="pp-ck"></span><b>🔄 Refresh</b></button></div>'
+      +'<div id="pp-boxes"></div>'
+      +'<div class="fg pp-find"><input id="pp-q" type="search" enterkeyhint="search" autocomplete="off" maxlength="60" aria-label="Search payments" placeholder="Search amount, name, phone or ref" oninput="vcPaySearch(this.value)"/><button type="button" id="pp-qx" aria-label="Clear search" onclick="vcPaySearchClear()">✕</button></div>'
+      +'<div id="vc-pay-body"></div>';
+    _payQ='';
+  }
+  const body=document.getElementById('vc-pay-body'),v=vcPayViewNow(),q=_payQ.trim(),card=(id,t,n,h)=>'<details class="pp-fold" id="'+id+'"><summary>'+t+'<span>'+(n?n+' ':'')+'<i>›</i></span></summary><div>'+h+'</div></details>';
+  const ck=_vcPayPullAt?_payAgo(_vcPayPullAt):'';document.getElementById('pp-ck').textContent=ck?'Checked '+ck:'Not checked yet';
+  document.getElementById('pp-qx').style.display=q?'':'none';
+  const td=payToday(v),sum=(l,f)=>'₹'+Math.round(l.reduce((s,x)=>s+(parseFloat(f(x))||0),0)).toLocaleString('en-IN');
+  document.getElementById('pp-boxes').innerHTML='<div class="pp-boxes"><div><small>Received today</small><b>'+esc(_payShort(_payInr(td.sum)))+'</b><small>'+td.n+(td.n===1?' payment':' payments')+'</small></div>'
+    +'<button type="button" onclick="vcPaySearchClear();vcPayJump(\'pp-recv\')"><small>To bill</small><b>'+v.toBill.length+'</b><small>'+sum(v.toBill,r=>r.paid)+'</small></button>'
+    +'<button type="button" onclick="vcPaySearchClear();vcPayJump(\'pp-wait\')"><small>Waiting</small><b>'+v.waiting.length+'</b><small>'+sum(v.waiting,c=>c._paid?(parseFloat(c.amount)||0)+payCashAmt(c.cash)-c._paid:c._got?payPartProgress(c).left:c.amount)+'</small></button></div>';
+  // A background refresh must not close an opened line or the paste box, or lose what is typed in it
   const _ta=document.getElementById('vc-pay-paste'),_typed=_ta?_ta.value:'',_focus=_ta&&document.activeElement===_ta;
-  const v=vcPayViewNow();
-  const head=(t,n)=>'<div class="card-title">'+t+' ('+n+')</div>';
-  let h='<div class="card"><div class="btn-row" style="justify-content:flex-start;flex-wrap:wrap;margin-top:0;"><button class="btn btn-p" onclick="vcPayOpenTake()">💳 Take payment</button><button class="btn btn-o" onclick="vcPayPull(true).then(ok=>toast(ok?\'Up to date\':\'⚠️ Could not reach the sheet\'))">🔄 Refresh</button></div>'
-    +(S.upiId?'':'<div style="margin-top:10px;font-size:13px;color:#C0392B;">Add your UPI ID in Settings before taking payments.</div>')+'</div>';
-  h+='<div class="card"><div class="card-title">Missed bank SMS</div><div style="font-size:12px;color:#636366;margin-bottom:10px;line-height:1.5;">If the iPhone forwarding missed one: copy the SMS in Messages, then tap Paste bank SMS. Business account ending '+esc(vcPayAcct())+' only.</div>'
-    +'<div class="btn-row" style="justify-content:flex-start;flex-wrap:wrap;margin-top:0;"><button class="btn btn-p btn-sm" onclick="vcPayClipboard()">📋 Paste bank SMS</button><button class="btn btn-o btn-sm" onclick="vcPayAddModal()">＋ Add payment (no SMS)</button><button class="btn btn-plain btn-sm" onclick="_payShowBox()">Paste by hand</button></div>'
-    +'<div id="vc-pay-paste-box" style="display:none;margin-top:10px;"><div class="fg" style="margin-bottom:8px;"><textarea id="vc-pay-paste" rows="4" maxlength="1000" placeholder="INR … credited A/c no. XX'+esc(vcPayAcct())+' …" aria-label="Bank SMS"></textarea></div><button class="btn btn-o btn-sm" onclick="vcPayPaste()">Add</button></div></div>';
+  const open=[...body.querySelectorAll('details[open]')].map(d=>d.id);
+  let h=S.upiId?'':'<div class="card" style="font-size:13px;color:#C0392B;">Add your UPI ID in Settings before taking payments.</div>';
   const dup=payDupAmounts(v); // v14.50.1 fix 10
-  if(dup.length)h+='<div class="card" style="background:#fff8e1;border:1px solid #f5c26b;font-size:13px;color:#7a5200;line-height:1.5;">⚠️ Two waiting sales have the same amount: '+dup.map(x=>esc(_payInr(x))).join(', ')+'. A payment of this amount will not be linked by itself. When it is paid, link it by hand, or cancel the sale that will not be paid.</div>';
-  h+='<div class="card">'+head('⏳ Waiting for bank',v.waiting.length)+(v.waiting.length?v.waiting.slice().reverse().map(c=>'<div class="list-row" style="flex-wrap:wrap;gap:8px;"><div style="flex:1 1 200px;"><div class="list-main">'+_payWaitHead(c)+'</div><div class="list-sub">'+esc(_payTimeTxt(c.createdAt))+' · price '+esc(_payInr(c.price))+(payWaPhone(c.phone)?' · +'+esc(payWaPhone(c.phone)):'')+'</div>'+(_payAgo(c.remindedMs)?'<div class="list-sub" style="color:#B26A00;">🔔 Reminded '+esc(_payAgo(c.remindedMs))+'</div>':'')+_vcAddrLines(c)+'</div><div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-o btn-sm" onclick="vcPayRemind(\''+_vcIdArg(c.id)+'\')">🔔 Remind</button>'+(payWaPhone(c.phone)?'<button class="btn btn-o btn-sm" onclick="vcPayOpenChat(\''+_vcIdArg(c.id)+'\')">💬 Chat</button>':'')+'<button class="btn btn-o btn-sm" onclick="vcPayReopen(\''+_vcIdArg(c.id)+'\')">QR</button><button class="btn btn-o btn-sm" onclick="vcPayMarkModal(\''+_vcIdArg(c.id)+'\')">Mark paid</button><button class="btn btn-o btn-sm" onclick="vcPayAddPart(\'C:'+_vcIdArg(c.id)+'\')">+ Payment</button>'+(c._paid?'<button class="btn btn-o btn-sm" onclick="vcPayBillNow(\''+_vcIdArg(c.id)+'\')">Bill now</button>':'')+_vcAddrBtns(c)+'<button class="btn btn-d btn-sm" onclick="vcPayCancelClaim(\''+_vcIdArg(c.id)+'\')">Cancel</button></div></div>').join(''):'<div class="list-sub" style="padding:8px 0;">Nothing waiting.</div>')+'</div>';
-  h+='<div class="card">'+head('✅ Received, not billed',v.toBill.length)+(v.toBill.length?v.toBill.slice().reverse().map(_payRowHtml).join(''):'<div class="list-sub" style="padding:8px 0;">Everything received is billed.</div>')+'</div>';
-  if(v.notSale.length)h+='<details class="card collapse-card"><summary class="collapse-summary"><span class="card-title" style="margin:0;display:inline;">Not a sale ('+v.notSale.length+')</span><span class="collapse-chevron">▾</span></summary><div style="margin-top:8px;">'+v.notSale.slice().reverse().map(p=>'<div class="list-row"><div><div class="list-main">'+esc(_payInr(p.amount))+'</div><div class="list-sub">'+esc(_payTimeTxt(p.txnAt))+' · Ref '+esc(p.utr)+' · '+esc(PAY_NS[p.nsReason]||'Other')+(p.nsNote?': '+esc(p.nsNote):'')+'</div></div>'+(p.billVoid?'':'<button class="btn btn-o btn-sm" onclick="vcPayNotSaleUndo(\''+_vcIdArg(p.utr)+'\')">Undo</button>')+'</div>').join('')+'</div></details>';
-  h+=_payPartBillsCard(v); // v14.77.0
-  const recent=v.done.filter(r=>r.date>=new Date(Date.now()-30*86400000).toISOString().slice(0,10));
-  if(recent.length)h+='<details class="card collapse-card"><summary class="collapse-summary"><span class="card-title" style="margin:0;display:inline;">Billed, last 30 days ('+recent.length+')</span><span class="collapse-chevron">▾</span></summary><div style="margin-top:8px;">'+recent.slice().reverse().map(r=>'<div class="list-row"><div><div class="list-main">'+esc(_payInr(r.paid))+' · '+esc(r.invNo)+'</div><div class="list-sub">'+esc(_payTimeTxt((r.pays[0]&&r.pays[0].txnAt)||(r.claim&&r.claim.paidAt)))+(r.utrs.length?' · Ref '+esc(r.utrs.join(', ')):'')+'</div></div></div>').join('')+'</div></details>';
-  el.innerHTML=h;
+  if(dup.length)h+='<div class="card pp-warn">⚠️ Two waiting sales have the same amount: '+dup.map(x=>esc(_payInr(x))).join(', ')+'. A payment of this amount will not be linked by itself. When it is paid, link it by hand, or cancel the sale that will not be paid.</div>';
+  const miss=card('pp-miss','Payment not showing?','','<div class="list-sub" style="margin-bottom:10px;line-height:1.5;">Copy the bank SMS in Messages, then tap Paste bank SMS. Business account ending '+esc(vcPayAcct())+' only.</div>'
+    +'<div class="btn-row" style="justify-content:flex-start;flex-wrap:wrap;margin-top:0;"><button class="btn btn-p btn-sm" onclick="vcPayClipboard()">📋 Paste bank SMS</button><button class="btn btn-o btn-sm" onclick="vcPayAddModal()">＋ Add payment (no SMS)</button><button class="btn btn-plain btn-sm" onclick="_payShowBox()">Paste by hand</button></div>'
+    +'<div id="vc-pay-paste-box" style="display:none;margin-top:10px;"><div class="fg" style="margin-bottom:8px;"><textarea id="vc-pay-paste" rows="4" maxlength="1000" placeholder="INR … credited A/c no. XX'+esc(vcPayAcct())+' …" aria-label="Bank SMS"></textarea></div><button class="btn btn-o btn-sm" onclick="vcPayPaste()">Add</button></div>');
+  if(q)h+=_paySearchHtml(v,q)+'<div class="card pp-folds">'+miss+'</div>';
+  else{
+    const from=new Date(Date.now()-30*86400000).toISOString().slice(0,10),recent=v.done.filter(r=>r.date>=from);
+    h+='<div class="pp-cols"><div class="card" id="pp-recv"><div class="card-title">✅ Received, to bill</div>'+(v.toBill.length?_payNewest(v.toBill,_payRowAt).map(r=>_payRowHtml(r)).join(''):'<div class="list-sub" style="padding:8px 0;">Everything received is billed.</div>')+'</div>'
+      +'<div><div class="card" id="pp-wait"><div class="card-title">⏳ Waiting for payment</div>'+(v.waiting.length?_payNewest(v.waiting,c=>c.createdAt).map(c=>_payWaitHtml(c)).join(''):'<div class="list-sub" style="padding:8px 0;">Nobody to wait for.</div>')+'</div>'
+      +_payPartBillsCard(v)
+      +'<div class="card pp-folds">'+miss+'<button type="button" class="pp-line" onclick="vcPayPickBill(this)">Payment for a bill<span><i>›</i></span></button>'
+      +(recent.length?card('pp-billed','Billed, last 30 days',recent.length,_payNewest(recent,_payRowAt).map(r=>_payDoneHtml(r)).join('')):'')
+      +(v.notSale.length?card('pp-ns','Not a sale',v.notSale.length,_payNewest(v.notSale,p=>p.txnAt).map(p=>_payNsHtml(p)).join('')):'')+'</div></div></div>';
+  }
+  body.innerHTML=h;
+  open.forEach(id=>{const d=document.getElementById(id);if(d)d.open=true;});
   const box=document.getElementById('vc-pay-paste-box'),ta=document.getElementById('vc-pay-paste');
-  if(box&&(_payBoxOpen||_typed))box.style.display='block';
-  if(ta&&_typed){ta.value=_typed;if(_focus)ta.focus();}
+  if(box&&(_payBoxOpen||_typed)){box.style.display='block';document.getElementById('pp-miss').open=true;}
+  if(ta&&_typed)ta.value=_typed;
+  if(ta&&_focus)ta.focus();
 }
 
 // ── Dashboard card and the midnight check ──
