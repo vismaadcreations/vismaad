@@ -3,10 +3,17 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.48.0
+APP: Vismaad Creations v15.50.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 28-Dec-2026 - v15.48.0: DROPSHIP ARTICLES EASY TO REACH IN THE BILL'S NAME SEARCH. Nothing to set up. Code.gs unchanged. No saved data and no calculation is changed. The owner found them hard to reach below all the stock and approved the five points.
+LAST_CHANGE: 28-Dec-2026 - v15.50.0: SHORT TRACKING LINK WITH THE CUSTOMER'S NAME. Nothing to set up. Needs Code.gs v19. The owner chose the name only, with 2, 3... when the name is already used.
+(TN1) vcTrackLink gives https://vismaadcreations.github.io/?harpreet2. The name is made at the first message (vcTrackName), saved on the bill as trkName (n-harpreet2) and never changes. Links already sent keep working. Coupon links stay signed.
+(TN2) A name can be guessed. The owner was told, and chose that the page shows everything and never closes.
+TESTS: test_name_links_v851.js; test_links_app_v801.js follows the new link.
+PREV_CHANGE: 28-Dec-2026 - v15.49.0: SHORTER DISPATCH MESSAGE. Nothing to set up. Code.gs unchanged. The owner found the message too long and approved the new wording.
+(DM1) buildTrackingMessage: courier and tracking number once, expected dates, "Track here: <link>", the video request word for word as before. Several parcels: one line each. The courier's website shows only when the device has no link key. The additional-package message is unchanged.
+TESTS: test_dispatch_msg_v850.js; test_links_app_v801.js follows the new wording.
+PREV_CHANGE: 28-Dec-2026 - v15.48.0: DROPSHIP ARTICLES EASY TO REACH IN THE BILL'S NAME SEARCH. Nothing to set up. Code.gs unchanged. No saved data and no calculation is changed. The owner found them hard to reach below all the stock and approved the five points.
 (NS1) Two buttons on top of the search list, My stock and Dropship, each with its number of matches (_nsInput, vcNsTab). They stay in view. A tapped button stays while typing goes on; a new search starts afresh.
 (NS2) Nothing in stock matches: the list opens on Dropship by itself. Out-of-stock suits stay at the bottom of My stock.
 (NS3) The word "ds" shows dropship articles only; "ds cotton" searches in them.
@@ -5873,7 +5880,7 @@ function _pBool(v){return v===true||v==='true'||v==='TRUE'||v===1||v==='1';}
 // v15.19.0: the sheet's copy of a bill is newer, so this device takes all of it. Before, each field was copied only when it
 // was not blank, so a cleared note or tracking number stayed here (and could be sent back), and totals were never copied.
 // A blank never replaces what a bill cannot be without; a column the sheet does not have leaves this device's value alone.
-const _INV_NEVER_BLANK=new Set(['invNo','invDate','fy','custName','custState','isGST','isIntra','grandTotal','gstAmt','taxableExcl','suitsTotal','itemCount','itemsSummary','itemsArr','invoiceStatus','status','payMode','dispatchMethod','invUpdatedAt']);
+const _INV_NEVER_BLANK=new Set(['trkName','invNo','invDate','fy','custName','custState','isGST','isIntra','grandTotal','gstAmt','taxableExcl','suitsTotal','itemCount','itemsSummary','itemsArr','invoiceStatus','status','payMode','dispatchMethod','invUpdatedAt']);
 const _INV_ZERO_BLANK=new Set(['discount','shipping','shippingCost','costPrice','qrAdj','cpnAmt']);
 function _mergeNewerInvoice(local,r){
   const p=parseInvoiceRow(r);
@@ -9854,9 +9861,11 @@ function shareTrackingWhatsApp(){
   const trackRaw=inv.tracking||'';
   if(!trackRaw){toast('⚠️ No tracking number on this invoice');return;}
   const trackNos=trackRaw.split(',').map(t=>t.trim()).filter(Boolean);
+  const hadName=inv.trkName;
   const msg=buildTrackingMessage(trackNos,inv.custName,inv.dispatchDate,inv.dispatchMethod,inv.courierOverride,vcTrackLink(inv));
   const url='https://wa.me/'+ph+'?text='+encodeURIComponent(msg);
   window.open(url,'_blank');
+  if(inv.trkName!==hadName)gsWriteConfirmed(SHEETS.invoices,flattenInvoice(inv)).then(ok=>{if(!ok)toast('⚠️ The tracking link is not in the sheet yet. Tap sync, or the customer cannot open it.',6000);}); // v15.50.0
   closeShareModal();
 }
 
@@ -20610,9 +20619,9 @@ function buildDeliveryWindowText(dispatchDate,groups){
     // Collapse the repeated month/year when both ends fall in the same month.
     const same=d1.getMonth()===d2.getMonth()&&d1.getFullYear()===d2.getFullYear();
     const txt=same
-      ?dd(d1)+' and '+dd(d2)+' '+mon(d2)+' '+d2.getFullYear()
-      :dd(d1)+' '+mon(d1)+' '+d1.getFullYear()+' and '+dd(d2)+' '+mon(d2)+' '+d2.getFullYear();
-    return'Expected delivery between '+txt+'.';
+      ?dd(d1)+' to '+dd(d2)+' '+mon(d2)+' '+d2.getFullYear()
+      :dd(d1)+' '+mon(d1)+(d1.getFullYear()===d2.getFullYear()?'':' '+d1.getFullYear())+' to '+dd(d2)+' '+mon(d2)+' '+d2.getFullYear();
+    return'Expected delivery: '+txt;
   }catch(e){return'';}
 }
 // v14.60.1: whole days the parcel arrived BEFORE the last day of the range we quoted
@@ -20668,58 +20677,46 @@ function _vcLink(kind,id){
   if(!k||!/^[A-Za-z0-9_-]{1,40}$/.test(i))return'';
   return LINK_SITE+kind+'/?'+i+'.'+vcSha256Hex('link:'+k+':'+kind+':'+i).slice(0,16);
 }
-function vcTrackLink(inv){return inv?_vcLink('t',inv.id):'';}
+// v15.50.0: the tracking page by customer name. The name is kept on the bill, so it is made once.
+const TRACK_SITE='https://vismaadcreations.github.io/?';
+function _vcNameWord(name){
+  const w=String(name||'').normalize('NFD').replace(/[^A-Za-z\s.\/]/g,'').replace(/\./g,' ').trim().split(/\s+/).filter(x=>!/^(mr|mrs|ms|miss|dr|smt|shri|sri|s|sardar|sardarni|m\/s)$/i.test(x));
+  return(w.find(x=>x.length>1)||w[0]||'').toLowerCase().replace(/[^a-z]/g,'').slice(0,20)||'parcel';
+}
+function vcTrackName(inv){
+  const re=/^n-([a-z]{1,20})([1-9]\d{0,3})?$/,own=re.exec(inv.trkName||''),others=invoices.filter(i=>i!==inv&&String(i.id)!==String(inv.id)&&i.trkName);
+  if(own&&!others.some(i=>i.trkName===inv.trkName))return own[0].slice(2);
+  const word=_vcNameWord(inv.custName);
+  let top=own&&own[1]===word?Number(own[2]||1):0;
+  others.forEach(i=>{const m=re.exec(i.trkName);if(m&&m[1]===word)top=Math.max(top,Number(m[2]||1));});
+  if(top>=9999)return'';
+  const name=word+(top?top+1:'');
+  inv.trkName='n-'+name;inv.invUpdatedAt=new Date().toISOString();save();
+  return name;
+}
+// Only a signed-in device (it holds the link key) can save the name to the sheet, so only it gives a link
+function vcTrackLink(inv){
+  if(!inv||!_vcLinkKey())return'';
+  const n=vcTrackName(inv);return n?TRACK_SITE+n:_vcLink('t',inv.id);
+}
 function _vcFollowLine(link,many){return link?'Follow your parcel'+(many?'s':'')+' here: '+link+'\n':'';}
-// Build tracking instruction text for WhatsApp messages (initial dispatch)
+const COURIER_SITE={indiapost:'www.indiapost.gov.in',dtdc:'www.dtdc.in',bluedart:'www.bluedart.com'};
+// The WhatsApp message when a bill is dispatched. v15.49.0: short, one line per parcel; the courier's
+// website is named only when this device has no tracking link to give.
 function buildTrackingMessage(trackNos,custName,dispatchDate,dispatchMethod,courierOverride,link){
-  const multiPkg=trackNos.length>1;
+  const many=trackNos.length>1;
   const groups=groupTrackingByCourier(trackNos,dispatchMethod,courierOverride);
-  const mixedCourier=groups.length>1;
-
-  // Package lines — always show Package N: tracking when multi-package
-  let pkgLines='';
-  if(multiPkg){
-    pkgLines=trackNos.map(function(t,i){
-      const info=getCourierInfo(t,dispatchMethod,courierOverride);
-      return'Package '+(i+1)+' ('+info.name+'): '+t;
-    }).join('\n');
-  }else{
-    pkgLines='Tracking No: '+trackNos[0];
-  }
-
-  // Courier header line
-  let dispatchedVia='';
-  if(!mixedCourier&&groups[0].courierCode!=='indiapost'){
-    dispatchedVia=' via '+groups[0].name;
-  }
-
-  // Tracking URL lines — one per courier group
-  let trackLines='';
-  if(multiPkg){
-    trackLines=groups.map(function(g){
-      const pkgNums=g.indices.length===1?'Package '+g.indices[0]:'Packages '+g.indices.join(', ');
-      if(g.courierCode==='indiapost')return pkgNums+': Track at www.indiapost.gov.in (Track Consignment)';
-      if(g.courierCode==='dtdc')return pkgNums+': Track at www.dtdc.in';
-      if(g.courierCode==='bluedart')return pkgNums+': Track at www.bluedart.com';
-      return pkgNums+': Use tracking number to track';
-    }).join('\n');
-  }else{
-    const info=getCourierInfo(trackNos[0],dispatchMethod,courierOverride);
-    if(info.courierCode==='indiapost')trackLines='Track at www.indiapost.gov.in (Track Consignment) using number: '+trackNos[0];
-    else if(info.courierCode==='dtdc')trackLines='Track at www.dtdc.in using number: '+trackNos[0];
-    else if(info.courierCode==='bluedart')trackLines='Track at www.bluedart.com using waybill number: '+trackNos[0];
-    else trackLines='Track your shipment using number: '+trackNos[0];
-  }
-
-  const expectedDelivery=buildDeliveryWindowText(dispatchDate,groups);
-
+  const nos=trackNos.map(function(t,i){
+    const c=getCourierInfo(t,dispatchMethod,courierOverride).name;
+    return many?'Parcel '+(i+1)+', '+c+': '+t:c+' tracking no.: '+t;
+  }).join('\n');
+  const eta=buildDeliveryWindowText(dispatchDate,groups);
   return 'Dear '+custName+',\n\n'
-    +'Your order has been dispatched'+dispatchedVia+'.\n\n'
-    +(multiPkg?'Packed in '+trackNos.length+' parcels:\n':'')+pkgLines+'\n\n'
-    +trackLines+'\n'
-    +_vcFollowLine(link,multiPkg)
-    +(expectedDelivery?expectedDelivery+'\n':'')
-    +'\nWe request you to record a short video while opening your package. It is the only way we can assist you with refund or exchange requests in case of missing or defective products.\n\n'
+    +'Your order has been dispatched'+(many?' in '+trackNos.length+' parcels':'')+'.\n\n'
+    +nos+'\n'
+    +(eta?eta+'\n':'')
+    +'Track here: '+(link||groups.map(function(g){return COURIER_SITE[g.courierCode];}).join(', '))+'\n\n'
+    +'We request you to record a short video while opening your package. It is the only way we can assist you with refund or exchange requests in case of missing or defective products.\n\n'
     +'Vismaad Creations';
 }
 
