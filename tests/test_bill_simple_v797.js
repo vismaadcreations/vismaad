@@ -140,7 +140,7 @@ U('payPartProgress: amounts in, out of and left',async p=>{
   assert.deepEqual(r[0],{got:1250,of:2500,left:1250});assert.deepEqual(r[1],{got:0,of:2500,left:2500});assert.deepEqual(r[2],{got:0,of:0,left:0});
 });
 const ALERT_T=()=>new Date(Date.now()-60000).toISOString();
-U('Part arrives: pop-up, waiting row and Home card show it',async p=>{
+U('Part arrives: pop-up, waiting row and the number on Home\'s Payments show it' /* v15.61.0: was a box on Home */,async p=>{
   const r=await p.evaluate(at=>{
     const c={id:'CS1',price:3000,amount:3000,parts:'1700|1300',createdAt:new Date(Date.now()-3600e3).toISOString(),status:'open',phone:'+91 98765 43210'};
     vcxStore('payc',c);vcPayRefresh();
@@ -149,11 +149,11 @@ U('Part arrives: pop-up, waiting row and Home card show it',async p=>{
     vcPayAutoMatch();vcPayRefresh();
     window.toast=ot;
     try{showSubPage('payments');}catch(e){}vcPayRender();
-    const home=document.getElementById('vc-pay-card').textContent,pay=(document.getElementById('vc-pay-body')||document.body).textContent;
+    const home=(document.querySelector('#dt-payments .hb')||{}).textContent,pay=(document.getElementById('vc-pay-body')||document.body).textContent;
     return{msgs,home,pay};
   },ALERT_T());
   assert.ok(r.msgs.some(m=>m.includes('Part 1 of 2 received: ₹1,700.00 of ₹3,000.00 in. Waiting for ₹1,300.00.')),r.msgs.join('\n'));
-  assert.ok(/Part paid \(1\)/.test(r.home),r.home);assert.ok(r.home.includes('₹1,700.00 of ₹3,000.00 received'),r.home);
+  assert.equal(r.home,'1');
   assert.ok(r.pay.includes('₹1,700.00 of ₹3,000.00 received'));
 });
 U('Same part seen again (reload or second phone sync): no second pop-up',async p=>{
@@ -165,9 +165,9 @@ U('Same part seen again (reload or second phone sync): no second pop-up',async p
   },ALERT_T());
   assert.equal(r,1);
 });
-U('Home card has no Part paid box when nothing is part paid',async p=>{
-  const r=await p.evaluate(()=>{vcPayRefresh();return document.getElementById('vc-pay-card').textContent;});
-  assert.ok(!/Part paid/.test(r));
+U('Home\'s Payments has no number when nothing is part paid',async p=>{
+  const r=await p.evaluate(()=>{vcPayRefresh();return document.querySelectorAll('#dt-payments .hb').length;});
+  assert.equal(r,0);
 });
 
 (async()=>{let f=0;for(const t of tests){try{await t.f();console.log('✅',t.n);}catch(e){f++;console.log('❌',t.n,'\n   ',(e.message||'').slice(0,400));}}console.log(`\n${tests.length-f}/${tests.length} passed`);process.exit(f?1:0);})();

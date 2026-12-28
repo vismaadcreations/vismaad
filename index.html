@@ -10,6 +10,12 @@ LAST_CHANGE: 29-Dec-2026 - v15.62.0: THE ROW YOU CAME FROM. Nothing to set up. C
 (RM1) Going back to a list, the row you opened glows soft blue for about 2 seconds and stands near the middle of the screen (a row already there is not moved). A thin blue line on its left stays until another row of that list is opened. mkOpened, mkBack, mkDraw; style rules in #mk-style, so a sync that redraws the list keeps them.
 (RM2) Lists: Sales, Home, Tracking, Inventory (and Dropship articles), Payments, Customers, Dropship Report (MK_LISTS). A new list needs a line there and a data attribute on its rows.
 TESTS: test_came_from_row_v862.js.
+PREV_CHANGE: 29-Dec-2026 - v15.61.0: NUMBERS ON HOME'S ICONS, A PRINT PAGE, TAKE PAYMENT PASTES BY ITSELF. Nothing to set up. Code.gs unchanged. No saved data and no calculation is changed. The owner approved it from pictures ("Build all").
+(NB1) Home: the Payments, coupons ready and Waiting to print boxes are gone. A red number (vcBadge, .hb) on Tracking (late, not checked, no number: vcSaleOpen 0 to 2), Print (vcApCount), Payments (to bill + part paid) and Coupons (to decide, not "later"). Nothing waiting = no number. The margin warning still shows on Home when it applies.
+(NB2) Labels on Home is now Print (page printwait): Print all pending = the supplier copy of each invoice and the Sales Book pages in one print (vcApPrint('all')); each kind also has its own button; "Did it print properly?" is asked there. In one print the Sales Book pages are turned to upright A4 (_apSbTurned), on iPhone at 92% so Safari keeps each on one sheet.
+(NB3) Take payment is one button on Home. It fills the copied number by itself: Android and computers after allowing it once; iPhone shows its own Paste button (vcPayClipAuto). Paste number and the "Number copied" strip are gone.
+(NB4) Payments page: "Not billed from earlier days" and "Not checked with bank" show on top (vcPayWarnHtml).
+TESTS: test_home_badges_v861.js.
 PREV_CHANGE: 29-Dec-2026 - v15.60.0: BACK BUTTON VISIBLE ON IPHONE. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner reported it with a picture.
 (BI1) BUGFIX: #bill-page and #sub-page-container (all More pages) were inside #scroll-area. On iPhone -webkit-overflow-scrolling:touch makes that a layer of its own, so both were drawn under the app's header and their Back button was hidden. Both now sit outside it. A computer does not show this fault: the test makes the same layer with isolation.
 (BI2) The tab bar stays in view on a bill and on the More pages, as it already did on iPhone.
@@ -1632,6 +1638,13 @@ body.msg-tight .modal-bg.open>.modal{max-height:calc(100vh - var(--msg-b));max-h
 /* ── S2: selection row + floating bulk toolbar ── */
 #dash-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:8px 4px;margin-bottom:14px;}
 #dash-tools button{border:0;background:none;border-radius:12px;display:grid;justify-items:center;align-content:center;gap:6px;min-height:60px;padding:4px 0;font:500 13px var(--font);color:var(--label);cursor:pointer;}
+#dash-tools .ui-ico{position:relative;overflow:visible;}
+.hb{position:absolute;top:-8px;left:18px;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:10px;background:#D70015;color:#fff;font:600 12px/20px var(--font);text-align:center;box-shadow:0 0 0 2px var(--surface);} /* v15.61.0 */
+#dash-take{width:100%;min-height:48px;margin:0 0 16px;font-size:16px;}
+.pw{max-width:640px;margin:0 auto;}.pw-all{width:100%;min-height:52px;font-size:16px;margin:4px 0 8px;}
+.pw-r{display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 0;border-top:.5px solid var(--sep);}.card-title+.pw-r{border-top:0;}
+.pw-r>div{flex:1;min-width:0;overflow-wrap:anywhere;}.pw-r b{display:block;font-weight:600;font-size:15px;}.pw-r small{font-size:13px;color:#636366;}.pw-r .btn{flex:none;width:auto;margin:0;min-width:76px;}
+.pw .pp-line+.pp-line{border-top:.5px solid var(--sep);}.pw-q{display:flex;gap:10px;margin-top:12px;}.pw-q .btn{flex:1;margin:0;}@media(max-width:767px){.pw .btn{min-height:44px!important;}.pw .pw-all{min-height:52px!important;}#dash-take{min-height:48px!important;}}
 #dash-tools button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
 @media(hover:hover){#dash-tools button:hover{background:var(--fill);}}
 .vc-coin{height:150px;margin:0 0 6px;display:grid;place-items:center;font-size:56px;line-height:1;cursor:pointer;overflow:hidden;}
@@ -2164,16 +2177,15 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
     <div class="stat-card"><div class="stat-val" id="ds-products">—</div><div class="stat-lbl">Products</div></div>
   </div>
   <div class="card" id="dash-tools"><!-- v15.5.0: replaces the Tracking Status row -->
-    <button type="button" onclick="showSubPage('tracking')"><span class="ui-ico" style="background:#0A84FF;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-5.6-6-10.5a6 6 0 0 1 12 0C18 15.4 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg></span><span>Tracking</span></button>
-    <button type="button" onclick="showSubPage('labels')"><span class="ui-ico" style="background:#FF9500;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12.5v-8h8l9 9-8 8z"/><circle cx="8" cy="9" r="1.4"/></svg></span><span>Labels</span></button>
-    <button type="button" onclick="showSubPage('payments')"><span class="ui-ico" style="background:#34C759;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg></span><span>Payments</span></button>
-    <button type="button" onclick="showSubPage('coupons')"><span class="ui-ico" style="background:#FF2D55;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5V6.5a1 1 0 0 1 1-1h15a1 1 0 0 1 1 1v2a2.5 2.5 0 0 0 0 5v2a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-2a2.5 2.5 0 0 0 0-5z"/><path d="M9.5 9.5l5 5M9.5 14.5h.01M14.5 9.5h.01"/></svg></span><span>Coupons</span></button>
+    <button type="button" id="dt-tracking" onclick="showSubPage('tracking')"><span class="ui-ico" style="background:#0A84FF;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-5.6-6-10.5a6 6 0 0 1 12 0C18 15.4 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg></span><span>Tracking</span></button>
+    <button type="button" id="dt-printwait" onclick="showSubPage('printwait')"><span class="ui-ico" style="background:#FF9500;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V3.5h10V9M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v6.5H7z"/></svg></span><span>Print</span></button>
+    <button type="button" id="dt-payments" onclick="showSubPage('payments')"><span class="ui-ico" style="background:#34C759;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg></span><span>Payments</span></button>
+    <button type="button" id="dt-coupons" onclick="showSubPage('coupons')"><span class="ui-ico" style="background:#FF2D55;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5V6.5a1 1 0 0 1 1-1h15a1 1 0 0 1 1 1v2a2.5 2.5 0 0 0 0 5v2a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-2a2.5 2.5 0 0 0 0-5z"/><path d="M9.5 9.5l5 5M9.5 14.5h.01M14.5 9.5h.01"/></svg></span><span>Coupons</span></button>
   </div>
   <div id="dash-ip-note" role="button" tabindex="0" onclick="showSubPage('tracking')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showSubPage('tracking');}" style="display:none;cursor:pointer;font-size:12.5px;margin:-6px 4px 14px;line-height:1.45;"></div><!-- v14.85.0 -->
-  <div class="card" id="vc-pay-card" style="display:none;"></div>
+  <button type="button" class="btn btn-p" id="dash-take" style="display:none;" onclick="vcPayOpenTake()">💳 Take payment</button><!-- v15.61.0 -->
   <div class="card" id="dash-await" style="display:none;"></div>
   <div class="card" id="dash-cpn" style="display:none;"></div>
-  <div class="card" id="dash-print" style="display:none;"></div>
   <div class="card" id="dash-reels" style="display:none;"></div>
   <div class="card">
     <div class="card-title">📦 Pending Orders</div>
@@ -2618,7 +2630,7 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
   <div class="ui-group-h">Tools</div>
   <div class="ui-group">
       <button type="button" class="ui-row" onclick="showSubPage('bulkedit')"><span class="ui-ico" style="background:#5856D6;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></span><span class="ui-lbl">Bulk Invoice Editor</span><span class="ui-chev" aria-hidden="true">›</span></button>
-      <button type="button" class="ui-row" onclick="showSubPage('printwait')"><span class="ui-ico" style="background:#0A84FF;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V3.5h10V9M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v6.5H7z"/></svg></span><span class="ui-lbl">Waiting to print</span><span class="ui-chev" aria-hidden="true">›</span></button>
+      <button type="button" class="ui-row" onclick="showSubPage('printwait')"><span class="ui-ico" style="background:#0A84FF;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V3.5h10V9M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v6.5H7z"/></svg></span><span class="ui-lbl">Print</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" id="vc-wg-row" class="ui-row" onclick="showSubPage('widget')"><span class="ui-ico" style="background:#5856D6;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><rect x="9" y="6" width="6" height="5" rx="1"/><path d="M9 14.5h6M11 18.5h2"/></svg></span><span class="ui-lbl">iPhone widget</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="toggleSettings()"><span class="ui-ico" style="background:#8E8E93;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg></span><span class="ui-lbl">Settings</span><span class="ui-chev" aria-hidden="true">›</span></button>
   </div>
@@ -6727,7 +6739,7 @@ function showSubPage(id){
     salesbook:'📒 Sales Book',
     payments:'💳 Payments',
     coupons:'🎟 Coupons', // v14.67.0
-    printwait:'🖨 Waiting to print', // v14.77.0 (was Night printing)
+    printwait:'🖨 Print', // v14.77.0; v15.61.0: was Waiting to print
     reelcheck:'🎬 Reels to check', // v14.77.0
     widget:'📱 iPhone widget', // v14.94.0
     catvisits:'👀 Catalogue visits', // v14.98.0
@@ -9272,14 +9284,14 @@ function _vcPdocClear(){
 function _vcPdocBeforePrint(){ // another print replaced #print-area: its page size must not stay behind
   if(!document.getElementById('vc-pdoc')){const st=document.getElementById('vc-pdoc-css');if(st)st.remove();}
 }
+const _vcPdocCss=css=>'#vc-pdoc,#vc-pdoc *:where(:not(svg, svg *)){all:revert;}#vc-pdoc{display:block;color:#000;background:#fff;font:normal 400 16px/normal serif;letter-spacing:normal;word-spacing:normal;text-transform:none;text-align:start;white-space:normal;}'+vcScopeCss(css,'#vc-pdoc');
 // css: the document's own CSS. body: its HTML. opt.prep(root): runs after layout, before print (label shrink).
 function vcPrintInApp(css,body,opt){
   const o=opt||{},area=document.getElementById('print-area');
   if(!area){toast('⚠️ Printing is not available on this screen. Reload the app and try again.',5000);return false;}
   _vcPdocClear();
   const st=document.createElement('style');st.id='vc-pdoc-css';
-  st.textContent='#vc-pdoc,#vc-pdoc *:where(:not(svg, svg *)){all:revert;}#vc-pdoc{display:block;color:#000;background:#fff;font:normal 400 16px/normal serif;letter-spacing:normal;word-spacing:normal;text-transform:none;text-align:start;white-space:normal;}'
-    +vcScopeCss(css,'#vc-pdoc');
+  st.textContent=_vcPdocCss(css);
   document.head.appendChild(st);
   const root=document.createElement('div');root.id='vc-pdoc';root.innerHTML=body||'';
   area.innerHTML='';area.appendChild(root);
@@ -11541,6 +11553,14 @@ function dashProfitTap(){
   setPLPeriod('all');
 }
 // v14.85.0: Home line under Tracking Status: when India Post was last updated, parcels still to check
+// v15.61.0: the red number on an icon of Home: things that wait for the owner. 0 = no number.
+function vcBadge(id,n){
+  const b=document.getElementById('dt-'+id),i=b&&b.querySelector('.ui-ico');if(!i)return;
+  n=Math.max(0,Math.floor(Number(n)||0));let e=i.querySelector('.hb');
+  if(!n){if(e)e.remove();b.removeAttribute('aria-label');return;}
+  if(!e){e=document.createElement('span');e.className='hb';i.appendChild(e);}
+  e.textContent=n>99?'99+':String(n);b.setAttribute('aria-label',b.lastElementChild.textContent.trim()+', '+n+' waiting');
+}
 function vcIpDashNote(){
   const el=document.getElementById('dash-ip-note');if(!el)return;
   const n=vcIpPending().length;
@@ -11617,6 +11637,7 @@ function renderDashboard(){
   try{renderAwaitCard();}catch(e){console.warn('await card',e);} // v14.65.0
   try{vcCpnDash();}catch(e){console.warn('coupon card',e);} // v14.67.0
   try{vcIpDashNote();}catch(e){console.warn('ip note',e);} // v14.85.0
+  try{vcBadge('tracking',invoices.filter(i=>{const k=vcSaleOpen(i);return k>=0&&k<3;}).length);}catch(e){console.warn('tracking number',e);} // v15.61.0
   try{vcGpDash();}catch(e){console.warn('gst pack card',e);} // v14.89.0
   const ords=document.getElementById('ds-orders');if(ords)ords.textContent=invoices.length;
   renderDashProfit(); // v14.68.0: profit/loss, all time, same calculation as the P&L page
@@ -23839,25 +23860,28 @@ function vcPayOpenTake(opts){
   m.classList.add('open');
   {const _cb=document.getElementById('vc-take-cash');if(_cb)_cb.value='';} // v14.83.0
   vcTakeCpnReset();setTimeout(()=>{try{vcTakeCpnCheck();}catch(e){}},0); // v14.67.0
-  const pre=payWaPhone(vcPhClean(opts.phone)); // v14.53.0: opened from the Dashboard with a copied number
+  const pre=payWaPhone(vcPhClean(opts.phone)); // v14.53.0: opened with a number
   _vcTakeAddrTyped=false;_vcTakeAddrAuto=''; // v14.66.0
   if(pre){const ph=document.getElementById('vc-take-phone');if(ph)ph.value=vcFormatPhone(opts.phone,false);vcPayClipNote('Number filled from what you copied.');vcTakeAddrCheck();}
-  setTimeout(()=>{const ph=document.getElementById('vc-take-phone'),i=document.getElementById(ph&&String(ph.value).trim()?'vc-take-price':'vc-take-phone');if(i)i.focus();},50);
-  if(!pre&&!opts.noClip&&_payClipPlat()==='android')vcPayClipAuto();
+  const auto=!pre&&!opts.noClip&&_payClipCan(),n=++_payClipN;
+  const foc=()=>{if(n!==_payClipN||!m.classList.contains('open'))return;const a=document.activeElement;if(a&&a!==document.body&&m.contains(a)&&/INPUT|TEXTAREA/.test(a.tagName))return;const ph=document.getElementById('vc-take-phone'),i=document.getElementById(ph&&String(ph.value).trim()?'vc-take-price':'vc-take-phone');if(i)i.focus();};
+  if(auto&&_payClipPlat()==='ios')vcPayClipAuto(n).then(foc); // v15.61.0: moving to a box at once would close iPhone's own Paste button
+  else{setTimeout(foc,50);if(auto)vcPayClipAuto(n);}
 }
 // ── v14.53.0 COPIED NUMBER ──
 function _payClipPlat(){try{return payClipPlatform(navigator.userAgent,navigator.maxTouchPoints);}catch(e){return'other';}}
 function _payClipCan(){try{return!!(navigator.clipboard&&navigator.clipboard.readText);}catch(e){return false;}}
 function vcPayClipNote(t){const n=document.getElementById('vc-take-clipnote');if(!n)return;n.textContent=t||'';n.style.display=t?'block':'none';}
 function _payClipFail(){toast('⚠️ Could not read what you copied. Allow paste for this app, or press and hold in the number box and choose Paste.',6000);}
-// Android: fill the copied number when Take Payment opens. Quiet if refused, not a number, or used in the last 30 minutes.
-async function vcPayClipAuto(){
+// v15.61.0: every phone and computer fills the copied number when Take payment opens (it was Android only). iPhone shows its own
+// small Paste button first. Quiet if refused or not a number. Not filled twice within 30 minutes, except on iPhone, where Paste was tapped.
+let _payClipN=0; // the latest opening: an answer to an earlier one is ignored
+async function vcPayClipAuto(n){
   try{
-    if(!_payClipCan())return;
     const txt=await navigator.clipboard.readText();
     const m=document.getElementById('vc-take-modal'),ph=document.getElementById('vc-take-phone');
-    if(!m||!ph||!m.classList.contains('open')||_vcTakeId)return;
-    const d=payClipAutoFill(txt,ph.value,payClaims,Date.now());
+    if(n!==_payClipN||!m||!ph||!m.classList.contains('open')||_vcTakeId)return;
+    const d=payClipAutoFill(txt,ph.value,_payClipPlat()==='ios'?[]:payClaims,Date.now());
     if(!d)return;
     ph.value=d;vcPayClipNote('Number filled from what you copied.');vcTakeAddrCheck(); // v14.66.0
     const p=document.getElementById('vc-take-price');if(p&&(document.activeElement===ph||document.activeElement===document.body))p.focus();
@@ -23874,33 +23898,7 @@ async function vcPayPasteNum(){
   ph.value=r.full;vcPayClipNote('');vcTakeAddrCheck(); // v14.66.0
   const p=document.getElementById('vc-take-price');if(p)p.focus();
 }
-// Dashboard: iPhone / computer button "Paste number and take payment".
-async function vcPayPasteTake(){
-  if(!S.upiId){toast('⚠️ Add your UPI ID in Settings first',5000);return;}
-  if(!_payClipCan()){_payClipFail();return;}
-  let txt;try{txt=await navigator.clipboard.readText();}catch(e){_payClipFail();return;}
-  const r=payClipPaste(txt,'');
-  if(!r.ok){toast('⚠️ '+r.msg,5000);return;}
-  vcPayOpenTake({phone:r.digits});
-}
-// Dashboard: Android "Number copied … Take payment?" — only reads when paste is already allowed, never asks by itself.
-let _payClipDash='',_payClipDismissed='',_payClipTimer=null;
-async function vcPayClipDashCheck(){
-  try{
-    if(_payClipPlat()!=='android'||!S.upiId||document.visibilityState!=='visible')return;
-    if(!_payClipCan()||!navigator.permissions||!navigator.permissions.query)return;
-    const st=await navigator.permissions.query({name:'clipboard-read'});
-    if(!st||st.state!=='granted')return;
-    const _t=await navigator.clipboard.readText();
-    const d=payClipNumber(_t)?vcFormatPhone(_t,false):''; // v14.71.0: kept in WhatsApp's format, so +64… stays foreign
-    const show=d&&d!==_payClipDismissed&&!payClipRecent(d,payClaims,Date.now())?d:'';
-    if(show!==_payClipDash){_payClipDash=show;vcPayCard();}
-  }catch(e){}
-}
-function vcPayClipDashSoon(){clearTimeout(_payClipTimer);_payClipTimer=setTimeout(vcPayClipDashCheck,500);}
-function vcPayClipTake(){const d=_payClipDash;_payClipDismissed=d;_payClipDash='';vcPayCard();vcPayOpenTake({phone:d});}
-function vcPayClipDismiss(){_payClipDismissed=_payClipDash;_payClipDash='';vcPayCard();}
-function vcPayCloseTake(){const m=document.getElementById('vc-take-modal');if(m)m.classList.remove('open');_vcTakeId=null;setTimeout(vcPayPromptCheck,300);}
+function vcPayCloseTake(){_payClipN++;const m=document.getElementById('vc-take-modal');if(m)m.classList.remove('open');_vcTakeId=null;setTimeout(vcPayPromptCheck,300);}
 // v14.62.1: fetch the other phone's sales and payments before picking an amount. Resolves true to go ahead.
 let _payPicking=false;
 function _payAskStale(){
@@ -25041,6 +25039,7 @@ function vcPayRender(){
   let h=S.upiId?'':'<div class="card" style="font-size:13px;color:#C0392B;">Add your UPI ID in Settings before taking payments.</div>';
   const dup=payDupAmounts(v); // v14.50.1 fix 10
   if(dup.length)h+='<div class="card pp-warn">⚠️ Two waiting sales have the same amount: '+dup.map(x=>esc(_payInr(x))).join(', ')+'. A payment of this amount will not be linked by itself. When it is paid, link it by hand, or cancel the sale that will not be paid.</div>';
+  if(!q)h+=vcPayWarnHtml(v); // v15.61.0
   const miss=card('pp-miss','Payment not showing?','','<div class="list-sub" style="margin-bottom:10px;line-height:1.5;">Copy the bank SMS in Messages, then tap Paste bank SMS. Business account ending '+esc(vcPayAcct())+' only.</div>'
     +'<div class="btn-row" style="justify-content:flex-start;flex-wrap:wrap;margin-top:0;"><button class="btn btn-p btn-sm" onclick="vcPayClipboard()">📋 Paste bank SMS</button><button class="btn btn-o btn-sm" onclick="vcPayAddModal()">＋ Add payment (no SMS)</button><button class="btn btn-plain btn-sm" onclick="_payShowBox()">Paste by hand</button></div>'
     +'<div id="vc-pay-paste-box" style="display:none;margin-top:10px;"><div class="fg" style="margin-bottom:8px;"><textarea id="vc-pay-paste" rows="4" maxlength="1000" placeholder="INR … credited A/c no. XX'+esc(vcPayAcct())+' …" aria-label="Bank SMS"></textarea></div><button class="btn btn-o btn-sm" onclick="vcPayPaste()">Add</button></div>');
@@ -25062,26 +25061,21 @@ function vcPayRender(){
   if(ta&&_focus)ta.focus();
 }
 
-// ── Dashboard card and the midnight check ──
-function vcPayCard(){
-  const el=document.getElementById('vc-pay-card');if(!el)return;
-  const v=vcPayViewNow(),old=payUnbilledOld(v,today());
-  const any=S.upiId||payClaims.length||bankAlerts.length;
-  el.style.display=any?'block':'none';if(!any)return;
-  let h='<button type="button" class="vc-ln" style="border-top:0;padding-top:0;min-height:44px;" onclick="showSubPage(\'payments\')"><span><b>💳 Payments</b><small style="font-size:13px;">✅ '+v.toBill.length+' to bill · ⏳ '+v.waiting.length+' waiting</small></span><span>Open ›</span></button>';
-  const _pp=v.waiting.filter(c=>c._of>0&&c._got>0); // v14.97.0: split sales with some parts in
-  if(_pp.length)h+='<div style="background:#fff8e1;border:1px solid #f5c26b;border-radius:10px;padding:10px 12px;font-size:13px;color:#7a5200;margin-bottom:10px;line-height:1.6;"><strong>Part paid ('+_pp.length+')</strong><br/>'
-    +_pp.slice(0,10).map(c=>{const pr=payPartProgress(c);return esc(_payInr(pr.got))+' of '+esc(_payInr(pr.of))+' received ('+c._got+' of '+c._of+' parts)'+(c.phone?' · '+esc(c.phone):'')+' · waiting for '+esc(_payInr(pr.left));}).join('<br/>')+'</div>';
-  if(old.length)h+='<div style="background:#fde8e8;border:1px solid #e6b0aa;border-radius:10px;padding:10px 12px;font-size:13px;color:#C0392B;margin-bottom:10px;line-height:1.6;"><strong>Not billed from earlier days ('+old.length+')</strong><br/>'
+// ── Home: number and Take payment button ──
+function vcPayCard(){ // v15.61.0: a number on the Payments icon and the Take payment button; the box is gone
+  const b=document.getElementById('dash-take');if(!b)return;
+  const v=vcPayViewNow();
+  b.style.display=S.upiId||payClaims.length||bankAlerts.length?'':'none';
+  vcBadge('payments',v.toBill.length+v.waiting.filter(c=>c._of>0&&c._got>0).length);
+}
+// Top of the Payments page (was on Home's card)
+function vcPayWarnHtml(v){
+  const old=payUnbilledOld(v,today()),unc=payUnchecked(v);let h='';
+  if(old.length)h+='<div class="card pp-warn" style="background:#fde8e8;color:#B3261E;"><strong>Not billed from earlier days ('+old.length+')</strong><br/>'
     +old.slice(0,10).map(r=>esc(_payInr(r.paid))+' · '+esc(fmtDate(r.date))+(r.utrs.length?' · Ref '+esc(r.utrs.join(', ')):'')+' · '+r.days+(r.days===1?' day':' days')+' old').join('<br/>')+(old.length>10?'<br/>and '+(old.length-10)+' more':'')+'</div>';
-  const unc=payUnchecked(v);
-  if(unc.length)h+='<div style="background:#fff8e1;border:1px solid #f5c26b;border-radius:10px;padding:10px 12px;font-size:13px;color:#7a5200;margin-bottom:10px;line-height:1.6;"><strong>Not checked with bank ('+unc.length+')</strong><br/>'
-    +unc.slice(0,10).map(r=>esc(_payInr(r.paid))+' · marked paid '+esc(_payTimeTxt(r.claim&&(r.claim.paidAt||r.claim.createdAt)))).join('<br/>')+'<br/>Check these in the Axis app before shipping.</div>';
-  const clip=S.upiId&&_payClipDash&&!payClipRecent(_payClipDash,payClaims,Date.now())?_payClipDash:''; // v14.53.0 · v14.71.0 shown as WhatsApp shows it
-  if(clip)h+='<div id="vc-pay-clip" style="background:#e8f5e9;border:1px solid #a5d6a7;border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="flex:1;min-width:150px;">📋 Number copied: <strong>+'+esc(clip)+'</strong>. Take payment?</span><button class="btn btn-p btn-sm" onclick="vcPayClipTake()">💳 Take payment</button><button class="btn btn-plain btn-sm" aria-label="Not now" onclick="vcPayClipDismiss()">✕</button></div>';
-  const pasteBtn=S.upiId&&_payClipPlat()!=='android'&&_payClipCan()?'<button class="btn btn-o btn-sm" id="vc-pay-pastetake" onclick="vcPayPasteTake()">📋 Paste number</button>':'';
-  h+='<div class="btn-row" style="justify-content:flex-start;flex-wrap:wrap;margin-top:0;"><button class="btn btn-p btn-sm" onclick="vcPayOpenTake()">💳 Take payment</button>'+pasteBtn+'</div>';
-  el.innerHTML=h;
+  if(unc.length)h+='<div class="card pp-warn"><strong>Not checked with bank ('+unc.length+')</strong><br/>'
+    +unc.slice(0,10).map(r=>esc(_payInr(r.paid))+' · marked paid '+esc(_payTimeTxt(r.claim&&(r.claim.paidAt||r.claim.createdAt)))).join('<br/>')+(unc.length>10?'<br/>and '+(unc.length-10)+' more':'')+'<br/>Check these in the Axis app before shipping.</div>';
+  return h;
 }
 
 // ── Billing from a payment ──
@@ -25245,7 +25239,7 @@ function vcPaySettingsSave(){
   after('recalc',vcPayRecalcNote);
   after('renderDashboard',vcPayCard);
   after('resetInvoiceForm',()=>{_vcPayLink=null;_vcPayCash=0;vcPayLinkCard();});
-  after('showPage',p=>{if(p==='invoice')vcPayLinkCard();if(p==='dash'){vcPayPull(false);vcPayClipDashSoon();}});
+  after('showPage',p=>{if(p==='invoice')vcPayLinkCard();if(p==='dash'){vcPayPull(false);}});
   after('showSubPage',id=>{if(id==='payments'){_payBoxOpen=false;vcPayRender();vcPayPull(true);}});
   after('toggleSettings',vcPaySettingsFill);
   after('saveSettings',vcPaySettingsSave);
@@ -25254,12 +25248,11 @@ function vcPaySettingsSave(){
   // v14.63.1: check for payments every 30 s on every screen while the app is on screen (was: Payments page and QR only)
   setInterval(_vcPayPollTick,30000);
   // v14.52.0: check payments when the app comes back on screen (from WhatsApp, or the phone unlocked)
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){vcPayPromptCheck();vcPayPull(false);vcPayClipDashSoon();}});
-  window.addEventListener('focus',vcPayClipDashSoon); // v14.53.0: Android copied-number prompt
-  // The midnight check: redraw the Dashboard card when the date changes
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){vcPayPromptCheck();vcPayPull(false);}});
+  // The midnight check: redraw Home's number and button when the date changes
   let day=today();
   setInterval(()=>{if(today()!==day){day=today();try{vcPayCard();}catch(e){}}},60000);
-  vcPayAutoMatch();vcPayCard();vcPayLinkCard();vcPayClipDashSoon();
+  vcPayAutoMatch();vcPayCard();vcPayLinkCard();
 })();
 </script>
 <script>
@@ -25453,9 +25446,8 @@ function vcCpnDash(){
   const gv=vcGstViewOn();
   let h='';
   if(al.alert&&vcCpnOn())h+='<div role="alert" style="background:#FFF4E5;border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:13px;line-height:1.5;color:#8F5E00;"><strong>⚠️ Margin dropping:</strong> last 30 days '+vcCpnPct(al.cur)+', started at '+vcCpnPct(al.base)+'. Consider pausing new coupons.</div>';
-  if(pend.length)h+='<div class="list-row"><div><div class="list-main">🎟 '+pend.length+' coupon'+(pend.length>1?'s':'')+' ready</div><div class="list-sub">Delivered orders that earned a coupon</div></div><button class="btn btn-p btn-sm" onclick="vcCpnPrompt()">Review</button></div>';
+  vcBadge('coupons',pend.length); // v15.61.0: was a box with a Review button; the Coupons page shows these first
   c.style.display=h?'block':'none';c.innerHTML=h;
-  // v14.73.0: no popup. The banner's Review button opens the list when he chooses.
 }
 // ── decide on delivered bills ──
 function _vcCpnWhy(c){
@@ -26058,7 +26050,7 @@ function vcTabBilled(){
 <script>
 // ═══════════════════════════════════════════════════════════════════════
 // v14.77.0: WAITING TO PRINT (phones). Replaces v14.76.0 night printing on the laptop.
-// Home shows what has not been printed yet, with one button per batch:
+// The Print page (Home and More; v15.61.0) shows what has not been printed yet, with one button for all and one per batch:
 //   labels with details for new online orders (post or courier, with an address, not fully dropship),
 //   the TRIPLICATE FOR SUPPLIER copy of every new active Tax Invoice, new Sales Book entries (added to the
 //   book under that print), and Sales Book pages sent back as "did not come out".
@@ -26121,11 +26113,41 @@ function vcApLog(kind,list,mode){
   vcxStore('pr',rec);vcxPush();
   return rec;
 }
-// One batch, started inside the tap. kind: 'lbl' | 'inv' | 'sb' | 'sbre'
+// v15.61.0: Sales Book pages turned a quarter, so they print on the same upright A4 paper as the invoices. iPhone's Safari keeps a
+// block on one sheet only if it is at most 1.30 times as tall as wide (see print.html), so there they are 92% of the size.
+function _apSbTurned(pages){
+  const ios=_vcUsePdf(),k=ios?.92:1,H=ios?272:296,w=194*k,h=281*k;
+  return pages.map((x,i)=>'<div class="sbt" style="display:block;position:relative;overflow:hidden;width:210mm;height:'+H+'mm;page-break-inside:avoid;break-inside:avoid;'+(i<pages.length-1?'page-break-after:always;break-after:page;':'')+'">'
+    +'<div style="position:absolute;top:'+((H-h)/2)+'mm;left:'+((210-w)/2+w)+'mm;width:281mm;height:194mm;transform-origin:top left;transform:rotate(90deg) scale('+k+');">'+x+'</div></div>').join('');
+}
+// What Print all pending prints: supplier copies, new Sales Book pages, and pages that did not come out
+function _apAll(){
+  const ask=_sbAsking(),sb=ask?[]:_apSbPending();
+  return{inv:vcApPending().inv,sb:sb.length?sbPaginate(sb,sbRows,_vcFirstFy()):[],re:_apSbRedo()};
+}
+function _apRedoPages(re){return re.map(x=>{const rows=sbRows.filter(r=>r.fy===x.fy&&parseInt(r.page)===x.page);return rows.length?sbPageHtml(sbPageFromRows(rows,sbRows,x.fy,x.page),{legal:S.legalName||''}):'';}).filter(Boolean);}
+function _apSbKeep(rec,pages,re){ // after the print has started
+  pages.forEach(p=>p.rows.forEach(r=>vcxStore('sb',_apSbRow(r,p,rec.createdAt,rec.id))));
+  const l=(a,t)=>a.map(p=>'FY '+p.fy+' page '+p.page).join(', ')+t;
+  rec.sb=pages.concat(re).map(p=>({fy:p.fy,page:p.page}));rec.sbText=[pages.length?l(pages,''):'',re.length?l(re,' (again)'):''].filter(Boolean).join(', ');
+  const seen=new Set();re.forEach(x=>{if(seen.has(x.rec.id))return;seen.add(x.rec.id);x.rec.sbRedoDone=true;vcxStore('pr',x.rec);});
+}
+// One batch, started inside the tap. kind: 'all' | 'lbl' | 'inv' | 'sb' | 'sbre'
 function vcApPrint(kind){
   const rec=_apNewRec('printed');let started=false;
   try{
-    if(kind==='lbl'){
+    if(kind==='all'){ // v15.61.0
+      const a=_apAll(),book=a.sb.map(p=>sbPageHtml(p,{legal:S.legalName||''})).concat(_apRedoPages(a.re));
+      if(!a.inv.length&&!book.length){toast('Nothing waiting');return;}
+      const area=document.getElementById('print-area');_vcPdocClear();area.innerHTML=vcBillPages(a.inv,'triplicate');
+      if(book.length){
+        const st=document.createElement('style');st.id='vc-pdoc-css';st.textContent=_vcPdocCss(_SB_CSS.replace(/@page\{[^}]*\}/g,'')+'.sbt .sb-page{page-break-after:auto;break-after:auto;}')+'@page{size:A4 portrait;margin:0;}';document.head.appendChild(st);
+        const r=document.createElement('div');r.id='vc-pdoc';r.innerHTML=_apSbTurned(book);area.appendChild(r);
+      }
+      vcPrint('Pending-'+today(),true);started=true;
+      rec.inv=a.inv.map(i=>String(i.id));rec.invNos=a.inv.map(i=>i.invNo).join(', ');
+      if(book.length)_apSbKeep(rec,a.sb,a.re);
+    }else if(kind==='lbl'){
       const l=vcApPending().lbl;if(!l.length){toast('Nothing waiting');return;}
       started=_vlOpen(l.map(i=>_vlInvBoxes(i)).join(''))!==false;
       rec.lbl=l.map(i=>String(i.id));rec.lblNos=l.map(i=>i.invNo).join(', ');
@@ -26138,25 +26160,18 @@ function vcApPrint(kind){
       const n=_apSbPending();if(!n.length){toast('Nothing waiting');return;}
       const pages=sbPaginate(n,sbRows,_vcFirstFy());
       started=vcOpenPrintDoc('Sales Book',_SB_CSS,pages.map(p=>sbPageHtml(p,{legal:S.legalName||''})).join(''))!==false;
-      if(started){
-        pages.forEach(p=>p.rows.forEach(r=>vcxStore('sb',_apSbRow(r,p,rec.createdAt,rec.id))));
-        rec.sb=pages.map(p=>({fy:p.fy,page:p.page}));rec.sbText=rec.sb.map(p=>'FY '+p.fy+' page '+p.page).join(', ');
-      }
+      if(started)_apSbKeep(rec,pages,[]);
     }else if(kind==='sbre'){
       const re=_apSbRedo();if(!re.length){toast('Nothing waiting');return;}
-      let html='';
-      re.forEach(x=>{const rows=sbRows.filter(r=>r.fy===x.fy&&parseInt(r.page)===x.page);if(rows.length)html+=sbPageHtml(sbPageFromRows(rows,sbRows,x.fy,x.page),{legal:S.legalName||''});});
+      const html=_apRedoPages(re).join('');
       if(!html){toast('Those pages are not in the book');return;}
       started=vcOpenPrintDoc('Sales Book',_SB_CSS,html)!==false;
-      if(started){
-        rec.sb=re.map(x=>({fy:x.fy,page:x.page}));rec.sbText=rec.sb.map(p=>'FY '+p.fy+' page '+p.page).join(', ')+' (again)';
-        const seen=new Set();re.forEach(x=>{if(seen.has(x.rec.id))return;seen.add(x.rec.id);x.rec.sbRedoDone=true;vcxStore('pr',x.rec);});
-      }
+      if(started)_apSbKeep(rec,[],re);
     }else return;
   }catch(e){console.warn('print',e);toast('⚠️ Could not print: '+((e&&e.message)||e),6000);return;}
   if(!started)return;
   vcxStore('pr',rec);vcxPush();
-  setTimeout(()=>{try{vcApDash();if(document.getElementById('vc-ap-page'))vcApRender();}catch(e){}},300);
+  setTimeout(vcApDash,300);
 }
 function _apSbRow(r,p,at,batch){
   return{id:r.key,key:r.key,type:r.type,rank:r.rank,date:r.date,fy:p.fy,vol:p.vol,page:p.page,serial:r.serial,docNo:r.docNo,cust:r.cust,pos:r.pos,items:r.items,qty:r.qty,tax5:r.tax5,tax18:r.tax18,cgst:r.cgst,sgst:r.sgst,igst:r.igst,total:r.total,remarks:r.remarks,printedAt:at,batch,layout:2};
@@ -26164,31 +26179,16 @@ function _apSbRow(r,p,at,batch){
 // ── the check after a print ──
 function _apWhen(iso){const d=new Date(iso);if(isNaN(d))return'';const h=d.getHours(),m=('0'+d.getMinutes()).slice(-2);return fmtDate(d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2))+' '+((h%12)||12)+':'+m+(h<12?' am':' pm');}
 function _apSummary(r){
-  const n=_apArr(r.inv).length,l=_apArr(r.lbl).length;
-  return[l?l+' label'+(l>1?'s':''):'',n?n+' invoice'+(n>1?'s':''):'',r.sbText?'Sales Book '+r.sbText:''].filter(Boolean).join(', ');
+  const n=_apArr(r.inv).length,l=_apArr(r.lbl).length,b=_apArr(r.sb).length; // v15.61.0: pages are counted; No lists them one by one
+  return[l?l+' label'+(l>1?'s':''):'',n?n+' invoice'+(n>1?'s':''):'',b?b+' Sales Book page'+(b>1?'s':''):''].filter(Boolean).join(', ');
 }
-function _apWaitHtml(){
-  const p=vcApPending(),sb=_apSbPending(),re=_apSbRedo();
-  const sbPages=sb.length?sbPaginate(sb,sbRows,_vcFirstFy()).length:0;
-  const btn=(kind,label)=>'<button type="button" class="btn btn-p btn-sm" onclick="vcApPrint(\''+kind+'\')">🖨 '+esc(label)+'</button>';
-  const parts=[];const btns=[];
-  if(p.lbl.length){parts.push(p.lbl.length+' label'+(p.lbl.length>1?'s':''));btns.push(btn('lbl','Print '+p.lbl.length+' label'+(p.lbl.length>1?'s':'')));}
-  if(p.inv.length){parts.push(p.inv.length+' invoice'+(p.inv.length>1?'s':''));btns.push(btn('inv','Print '+p.inv.length+' invoice'+(p.inv.length>1?'s':'')));}
-  if(_sbAsking()){parts.push('Sales Book: did the last print come out properly?');btns.push('<button type="button" class="btn btn-p btn-sm" onclick="showSubPage(\'salesbook\')">📒 Answer</button>');} // v15.34.0
-  else if(sbPages){parts.push('Sales Book '+sbPages+' page'+(sbPages>1?'s':''));btns.push(btn('sb','Print Sales Book'));}
-  if(re.length){parts.push(re.length+' Sales Book page'+(re.length>1?'s':'')+' to print again');btns.push(btn('sbre','Print '+re.length+' page'+(re.length>1?'s':'')+' again'));}
-  if(!parts.length)return'';
-  return'<div class="list-row" style="flex-wrap:wrap;gap:10px;"><div style="min-width:0;flex:1 1 200px;"><div class="list-main">🖨 Waiting to print</div><div class="list-sub" style="word-break:break-word;">'+esc(parts.join(' · '))+'</div></div>'
-    +'<div style="display:flex;gap:8px;flex-wrap:wrap;">'+btns.join('')+'</div></div>';
+const _apOpen=()=>printLog.filter(r=>r.status==='printed').sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
+function vcApCount(){ // v15.61.0: the number on Print: pages and labels waiting, and questions not answered
+  const a=_apAll();return a.inv.length+a.sb.length+a.re.length+vcApPending().lbl.length+_apOpen().length+(_sbAsking()?1:0);
 }
 function vcApDash(){
-  const c=document.getElementById('dash-print');if(!c)return;
-  const open=printLog.filter(r=>r.status==='printed').sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
-  const h=_apWaitHtml()+open.map(r=>'<div class="list-row" style="flex-wrap:wrap;gap:10px;"><div style="min-width:0;flex:1 1 200px;"><div class="list-main">Did it print properly?</div>'
-    +'<div class="list-sub" style="word-break:break-word;">'+esc(_apWhen(r.createdAt))+' · '+esc(_apSummary(r))+'</div></div>'
-    +'<div style="display:flex;gap:8px;flex-shrink:0;"><button type="button" class="btn btn-p btn-sm" data-ap="'+esc(String(r.id))+'" onclick="vcApYes(this.dataset.ap)">Yes</button>'
-    +'<button type="button" class="btn btn-o btn-sm" data-ap="'+esc(String(r.id))+'" onclick="vcApNo(this.dataset.ap)">No</button></div></div>').join('');
-  c.innerHTML=h;c.style.display=h?'block':'none';
+  try{vcBadge('printwait',vcApCount());}catch(e){console.warn('print number',e);}
+  try{if(document.getElementById('vc-ap-page'))vcApRender();}catch(e){console.warn('print page',e);}
 }
 function _apRec(id){return printLog.find(r=>String(r.id)===String(id));}
 function vcApYes(id){
@@ -26206,7 +26206,7 @@ function vcApNo(id){
   _apIds(r.inv).forEach(x=>{const i=byId(x);h+=row('inv:'+x,'🧾 Invoice · '+esc(i?i.invNo+' · '+(i.custName||''):x));});
   _apArr(r.sb).forEach(p=>{if(p&&p.fy)h+=row('sb:'+p.fy+':'+parseInt(p.page),'📒 Sales Book · FY '+esc(String(p.fy))+' page '+esc(String(parseInt(p.page))));});
   _vcEnsureModal('vc-ap-modal','<div class="modal"><button class="modal-close" onclick="document.getElementById(\'vc-ap-modal\').classList.remove(\'open\')">✕</button>'
-    +'<div class="modal-title">🖨 What needs printing again?</div><div style="font-size:13px;color:#636366;margin-bottom:10px;line-height:1.5;">Tick what did not come out properly. It goes back to Waiting to print on Home. Sales Book pages keep their numbers and print exactly as before.</div>'
+    +'<div class="modal-title">🖨 What needs printing again?</div><div style="font-size:13px;color:#636366;margin-bottom:10px;line-height:1.5;">Tick what did not come out properly. It goes back to Waiting to print. Sales Book pages keep their numbers and print exactly as before.</div>'
     +(h||'<div style="font-size:14px;">Nothing was printed in this batch.</div>')
     +'<div class="btn-row" style="margin-top:14px;"><button class="btn btn-p" onclick="vcApNoSave()">Save</button><button class="btn btn-o" onclick="document.getElementById(\'vc-ap-modal\').classList.remove(\'open\')" style="width:auto;">Cancel</button></div></div>').classList.add('open');
 }
@@ -26224,20 +26224,29 @@ function vcApNoSave(){
   const n=r.redoInv.length+r.redoLbl.length+r.redoSb.length;
   toast(n?'✅ '+n+' item(s) are waiting to print again':'✅ Noted',5000);
 }
-// ── Waiting to print page (More → Daily) ──
-function buildPrintWaitPage(){return'<div id="vc-ap-page"></div>';}
+// ── Print page (Home and More → Daily) ──
+function buildPrintWaitPage(){return'<div id="vc-ap-page" class="pw"></div>';}
 function _apAppUrl(){const u=location.href.split('#')[0].split('?')[0];return /^https:\/\//.test(u)?u:'https://vismaadcreations.github.io/vismaad/';}
 function vcApRender(){
   const el=document.getElementById('vc-ap-page');if(!el)return;
-  const w=_apWaitHtml(),url=_apAppUrl()+'#print';
+  const a=_apAll(),lbl=vcApPending().lbl,ask=_sbAsking(),n=a.inv.length+a.sb.length+a.re.length,url=_apAppUrl()+'#print',rem=!!el.querySelector('#pw-rem[open]');
+  const pg=x=>x+(x===1?' page':' pages'),no=i=>String(i.invNo||'').split('/').pop();
+  const row=(id,t,s,b,fn)=>'<div class="pw-r"><div><b>'+t+'</b><small>'+esc(s||'Nothing waiting')+'</small></div>'+(s?'<button type="button" class="btn btn-o btn-sm" id="vc-ap-'+id+'" onclick="'+(fn||'vcApPrint(\''+id+'\')')+'">'+(b||'Print')+'</button>':'')+'</div>';
   const step=(n,t)=>'<div style="display:flex;gap:10px;margin:10px 0;"><div style="flex:0 0 24px;height:24px;border-radius:12px;background:#0071E3;color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;">'+n+'</div><div style="min-width:0;flex:1;font-size:14px;line-height:1.55;">'+t+'</div></div>';
-  el.innerHTML='<div class="card"><div class="card-title">Waiting to print</div>'+(w||'<div class="list-sub" style="padding:6px 0;">Nothing is waiting. Bills after INV/2026-27/063 show here until printed.</div>')
-    +'<div style="font-size:12px;color:#636366;margin-top:8px;line-height:1.5;">Each button prints one batch: labels with details for post and courier orders, the Triplicate copy of new Tax Invoices, new Sales Book entries. Printing a bill (Triplicate or All three) or a label anywhere else in the app also counts.</div></div>'
-    +'<div class="card"><div class="card-title">Daily reminder on iPhone</div>'
+  el.innerHTML=_apOpen().map(r=>'<div class="card"><div class="card-title">Did it print properly?</div><div class="list-sub" style="overflow-wrap:anywhere;">'+esc(_apWhen(r.createdAt))+' · '+esc(_apSummary(r))+'</div>'
+      +'<div class="pw-q"><button type="button" class="btn btn-p" data-ap="'+esc(String(r.id))+'" onclick="vcApYes(this.dataset.ap)">Yes</button><button type="button" class="btn btn-o" data-ap="'+esc(String(r.id))+'" onclick="vcApNo(this.dataset.ap)">No</button></div></div>').join('')
+    +'<div class="card"><div class="card-title">Waiting to print</div>'
+    +(n?'<button type="button" class="btn btn-p pw-all" id="vc-ap-all" onclick="vcApPrint(\'all\')">🖨 Print all pending ('+pg(n)+')</button>':'')
+    +row('inv','Invoices, supplier copy',a.inv.length?a.inv.length+' waiting, '+(a.inv.length>1?no(a.inv[0])+' to '+no(a.inv[a.inv.length-1]):no(a.inv[0])):'')
+    +(ask?row('ask','Sales Book','Did the last print come out properly?','Answer',"showSubPage('salesbook')"):row('sb','Sales Book',a.sb.length?pg(a.sb.length)+' waiting':''))
+    +(a.re.length?row('sbre','Sales Book, again',pg(a.re.length)+' that did not come out'):'')
+    +row('lbl','Parcel labels',lbl.length?lbl.length+' waiting':'')+'</div>'
+    +'<div class="card pp-folds"><button type="button" class="pp-line" onclick="showSubPage(\'labels\')">Make one label<span><i>›</i></span></button><button type="button" class="pp-line" onclick="showSubPage(\'salesbook\')">Open Sales Book<span><i>›</i></span></button>'
+    +'<details class="pp-fold" id="pw-rem"'+(rem?' open':'')+'><summary>Daily reminder on iPhone<span><i>›</i></span></summary><div>'
     +step(1,'Open the <strong>Shortcuts</strong> app → Automation → <strong>+</strong> → Time of Day. Pick the time and Daily. Choose <strong>Run Immediately</strong>.')
     +step(2,'Add the action <strong>Open URLs</strong> and paste this link:<div id="vc-ap-url" style="font-family:ui-monospace,Consolas,monospace;font-size:12px;background:#F2F2F7;border-radius:8px;padding:8px 10px;word-break:break-all;margin:6px 0;">'+esc(url)+'</div><button type="button" class="btn btn-o btn-sm" onclick="vcApCopyUrl()">Copy link</button>')
     +step(3,'Save. At that time Safari opens this list. Sign in to the app in Safari once, the first time.')
-    +'</div>';
+    +'</div></details></div>';
 }
 function vcApCopyUrl(){const t=document.getElementById('vc-ap-url')?.textContent||'';if(_vcCopyNow(t))toast('✅ Copied');else toast('⚠️ Select the link and copy it');}
 // ── hooks: prints made by hand count as printed ──
@@ -26252,7 +26261,7 @@ function vcApCopyUrl(){const t=document.getElementById('vc-ap-url')?.textContent
   wrap('printLabel',()=>vcApLog('lbl',byNo(),'manual'));
   wrap('renderDashboard',()=>vcApDash());
   const pull=window.vcxPull;
-  window.vcxPull=async function(){const r=await pull.apply(this,arguments);try{vcApDash();if(document.getElementById('vc-ap-page'))vcApRender();}catch(e){}return r;};
+  window.vcxPull=async function(){const r=await pull.apply(this,arguments);vcApDash();return r;};
   const ssp=window.showSubPage;
   window.showSubPage=function(id){const r=ssp.apply(this,arguments);if(id==='printwait'){try{vcApRender();}catch(e){console.warn(e);}}return r;};
   try{vcApDash();}catch(e){}
