@@ -3,10 +3,15 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.42.0
+APP: Vismaad Creations v15.43.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 28-Dec-2026 - v15.42.0: CUSTOMER TRACKING PAGE IN PLAIN WORDS, AND SMALL FIXES. Nothing to set up. Code.gs unchanged. Display only: no saved data and no calculation is changed. The owner approved it (design audit, 7 and 8 of 8).
+LAST_CHANGE: 28-Dec-2026 - v15.43.0: CALMER ROWS ON SALES, HOME AND TRACKING. Nothing to set up. Code.gs unchanged. Display only: no saved data and no calculation is changed. The owner found the rows too crowded with real bills and approved the pictures.
+(CR1) One line each, however long the bill: the name, the suits as "Organza Handwork + 4 more" (vcBillWhat), then date and bill number. Every suit with its price stays in the opened bill.
+(CR2) A delivered parcel reads "Delivered 23 Dec · Ludhiana" with no bar; the days it took are in its opened details (_vcTook). The bar shows only while a parcel is on its way.
+(CR3) "Nodal Delivery Centre" is left out before a town's name (vcPlace, and place in t/app.js). The status label sits beside the date, so it leaves no gap.
+TESTS: test_calm_rows_v844.js; tests of the old wording updated.
+PREV_CHANGE: 28-Dec-2026 - v15.42.0: CUSTOMER TRACKING PAGE IN PLAIN WORDS, AND SMALL FIXES. Nothing to set up. Code.gs unchanged. Display only: no saved data and no calculation is changed. The owner approved it (design audit, 7 and 8 of 8).
 (DS1) t/ v1.1.0: the expected date comes first, and scans read in the app's own words ("Item Received, Delhi NSH" is "Reached Delhi"). A scan it does not know keeps the courier's own words. The words are the same as vcSay in the app; change both together.
 (DS2) Outreach: Send is the one main button; Already sent, Skip, Never, Religion and Opted out are under "…" (vcOutMenu).
 (DS3) Purchases: the register comes first, newest on top; the form opens with a tap on Add purchase or expense.
@@ -1594,6 +1599,7 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 .ui-sheet-cancel{min-height:54px;border-radius:16px;border:none;background:#fff;font-family:var(--font);font-size:17px;font-weight:600;color:var(--accent-text);cursor:pointer;
   box-shadow:0 10px 40px rgba(0,0,0,.2);animation:uiUp .34s cubic-bezier(.2,.9,.3,1);}
 /* v15.42.0 */
+/* v15.43.0 */.sc-n,.dpo .list-main,.one,.vsh.p .r>:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.sc-n{display:block;max-width:100%;}.sc-id,.dpo-m{min-width:0;}.vsh.p:not(:has(.bar)):not(:has(.vsh-plus)){margin:-5px 0 -7px;}.b2{display:flex;justify-content:space-between;align-items:center;gap:8px;}.b2>span:first-child{min-width:0;}.b2 .badge{flex:none;}
 .row2>.fg{min-width:0;}#cs-from,#cs-to{width:100%;min-width:0;box-sizing:border-box;}
 .out-b{display:flex;gap:6px;align-items:center;flex-shrink:0;}.out-b a.btn{text-decoration:none;}
 .cs-r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:11px 0;border-top:.5px solid var(--sep);font-size:15px;}.cs-r>span{font-size:13px;color:#636366;}.cs-r>:nth-child(even){text-align:right;}
@@ -8270,7 +8276,7 @@ function vcDayWord(v){
 }
 const _vcOn=v=>{const w=vcDayWord(v);return!w?'':/^[TY]/.test(w)?' '+w.toLowerCase():' on '+w;};
 // India Post office codes at the end of a place name say nothing to a reader: "Ambala RMS" is Ambala
-function vcPlace(p){const s=_shTxt(p);return s.replace(/(?:\s+(?:H\.?O|S\.?O|B\.?O|G\.?P\.?O|RMS|NSH|ICH|PH|SPC|BPC|TMO)\.?)+$/i,'')||s;}
+function vcPlace(p){const s=_shTxt(p).replace(/^Nodal Delivery Cent(?:re|er)\s+(?=\S)/i,'');return s.replace(/(?:\s+(?:H\.?O|S\.?O|B\.?O|G\.?P\.?O|RMS|NSH|ICH|PH|SPC|BPC|TMO)\.?)+$/i,'')||s;}
 const _VC_SAY=new Map([['dispatched',['Left','On the way']],['despatched',['Left','On the way']],['received',['Reached','Reached a post office']],['arrived',['Reached','Reached a post office']],['booked',['Posted from','Posted']],['bagged',['Packed at','Packed to go']],['delivered',['Delivered in','Delivered']],['out for delivery',['Out for delivery in','Out for delivery']]]);
 // A courier's scan in plain words; anything not in the list is shown as the courier wrote it. Not escaped.
 function vcSay(e,p){
@@ -8293,7 +8299,17 @@ function vcBillPic(its){
 }
 const VC_NO_SUIT='<span class="bill-ph" aria-hidden="true">👗</span>';
 function vcDsMark(its){const n=its.filter(x=>x&&x.dsSupId).length;return!n?'':' · <span class="dsb">'+(n===its.length?'DS':'Part DS')+'</span>';}
-function vcBillSub(inv,its){return[esc(inv.itemsSummary),esc(vcDayWord(inv.invDate)||fmtDate(inv.invDate)),'<span title="'+esc(inv.invNo)+'">'+esc(vcBillShort(inv.invNo))+'</span>'].filter(x=>x&&!/><\/span>$/.test(x)).join(' · ')+vcDsMark(its);}
+// Days from booking to delivery, for the opened details
+function _vcTook(td){const a=vcBookedIso(td.bookedOn),b=_isDeliveredStatus(td.status)?_salesIso(_shTxt(td.deliveredOn)):'',k=a&&b?_shDays(a,b):-1;return k>=0?_shPl(k):'';}
+// "Organza Handwork + 4 more": the first suit by name, the others counted; prices stay in the opened bill
+function vcBillWhat(inv,its){
+  const n=(its||[]).filter(x=>x&&_shTxt(x.desc));if(!n.length)return _shTxt(inv.itemsSummary);
+  const q=Math.floor(+n[0].qty)||1;return _shTxt(n[0].desc)+(q>1?' ×'+q:'')+(n.length>1?' + '+(n.length-1)+' more':'');
+}
+function vcBillSub(inv,its,badge){
+  const w=vcBillWhat(inv,its),no=vcBillShort(inv.invNo),d=vcDayWord(inv.invDate)||fmtDate(inv.invDate);
+  return(w?'<div class="one" title="'+esc(w)+'">'+esc(w)+'</div>':'')+'<div class="b2"><span>'+[esc(d),no?'<span title="'+esc(inv.invNo)+'">'+esc(no)+'</span>':''].filter(Boolean).join(' · ')+vcDsMark(its)+'</span>'+(badge||'')+'</div>';
+}
 // What the parcel line of a row says: {cls, text, day, bar, warn}
 function vcShState(inv,no){
   const td=tdGet(no),manual=inv.deliveredManual===true||inv.deliveredManual==='true';
@@ -8305,7 +8321,7 @@ function vcShState(inv,no){
   const l=vcShLast(td),bk=vcBookedIso(td.bookedOn),del=_isDeliveredStatus(td.status);
   if(del||manual){
     const on=_salesIso(del?_shTxt(td.deliveredOn):inv.deliveredManualOn),k=bk&&on?_shDays(bk,on):-1;
-    return{cls:'green',text:(del?vcSay('delivered',l.p):'Marked delivered')+_vcOn(on),day:k>=0?'took '+_shPl(k):'',bar:4};
+    return{cls:'green',text:(del?'Delivered':'Marked delivered')+(on?_vcOn(on).replace(' on ',' '):'')+(del&&vcPlace(l.p)?' · '+vcPlace(l.p):''),day:''};
   }
   const w=vcShWarn(inv,td),odd=_dashOddStatus(td,l),k=/out for delivery/i.test(td.status+' '+l.e)?3:/^\s*(item\s+)?book/i.test(l.e)?1:2,d=bk&&!vcShDone(inv)?_shDays(bk,_shIst()):-1;
   const when=l.iso?_vcIpIst(l.iso).date:(l.e?'':bk);
@@ -8345,7 +8361,7 @@ function vcShJourney(inv,idx,n){
   let s=_vcScansList(td.scans).reverse().map(x=>[vcSay(x[1],x[2]),_vcIpIst(x[0]).text]);
   if(!s.length&&l.e)s=[[vcSay(l.e,l.p),l.full]];
   const f=[],add=(k,v)=>{if(v)f.push('<span>'+k+'</span><span>'+esc(v)+'</span>');},paid=parseFloat(inv.shippingCost)||0,chg=parseFloat(inv.shipping)||0,tar=_vcIpTariff(td.tariff),bk=vcBookedIso(td.bookedOn),up=_vcIpIst(td.updatedAt);
-  add(esc(ci.name),no);add('Booked at',_shTxt(td.bookedAt));add('Booked on',bk?fmtDate(bk):'');add('Going to',_shTxt(td.destination));
+  add(esc(ci.name),no);add('Booked at',_shTxt(td.bookedAt));add('Booked on',bk?fmtDate(bk):'');add('Going to',_shTxt(td.destination));add('Took',_vcTook(td));
   if(many&&tar)add('This parcel','₹'+tar.toFixed(2));
   add('Shipping charged'+many,chg?'₹'+chg.toLocaleString('en-IN'):'Free');
   add('You paid'+many,paid?'₹'+paid.toFixed(2):'Not entered yet');
@@ -8484,9 +8500,9 @@ function renderSales(){
         <input type="checkbox" class="sale-cb" data-idx="${idx}" aria-label="Select ${esc(inv.custName||inv.invNo||'bill')}" onchange="updateSelCount()"/>
         ${vcBillPic(_its)}
         <div class="sc">
-          <div class="sc-id"><button type="button" class="sc-n">${esc(inv.custName)||'No name'}</button>${inv._dupWarning?'<span style="margin-left:5px;font-size:11.5px;font-weight:700;color:#fff;background:#B45309;padding:1px 6px;border-radius:6px;">⚠️ DUPLICATE NO.</span>':''}</div>
-          <div class="sc-amt"><div class="amt" style="font-weight:700;color:var(--brown);">₹${(parseFloat(inv.grandTotal)||0).toLocaleString('en-IN')}</div>${_once?'':badge}</div>
-          <div class="sc-nm">${vcBillSub(inv,_its)}</div>
+          <div class="sc-id"><button type="button" class="sc-n" title="${esc(inv.custName||'')}">${esc(inv.custName)||'No name'}</button>${inv._dupWarning?'<span style="margin-left:5px;font-size:11.5px;font-weight:700;color:#fff;background:#B45309;padding:1px 6px;border-radius:6px;">⚠️ DUPLICATE NO.</span>':''}</div>
+          <div class="sc-amt"><div class="amt" style="font-weight:700;color:var(--brown);">₹${(parseFloat(inv.grandTotal)||0).toLocaleString('en-IN')}</div></div>
+          <div class="sc-nm">${vcBillSub(inv,_its,_once?'':badge)}</div>
           <div class="sc-sh">${_sh}</div>
           <div class="sc-act">
           ${vcDnBlock(inv)}${(()=>{const invCNs=creditNotes.filter(cn=>String(cn.refInvId)===String(inv.id));if(!invCNs.length)return'';return'<div style="margin-top:8px;border-top:1px solid #e8dcc8;padding-top:8px;">'+invCNs.map(cn=>'<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;"><div><span style="font-size:11px;font-weight:700;color:#c0392b;">'+esc(cn.cnNo)+'</span> <span style="font-size:11px;color:#888;">'+fmtDate(cn.cnDate)+' · '+esc(cn.reason)+'</span></div><div style="display:flex;align-items:center;gap:6px;"><span style="font-size:12px;font-weight:700;color:#c0392b;">−₹'+parseFloat(cn.creditAmount||0).toLocaleString('en-IN')+'</span><button class="btn btn-o btn-sm" style="padding:4px 8px;font-size:10px;min-height:0;" onclick="printCreditNote('+JSON.stringify(cn).replace(/"/g,'&quot;')+')">🖨️</button></div></div>').join('')+'</div>'})()}
@@ -10955,7 +10971,7 @@ function vcDashJourney(inv,no,w){
   if(odd&&!s.some(x=>lc(x[1])===lc(l.e)))add('Last event',vcSay(l.e,l.p));
   if(!s.some(x=>/book/i.test(x[1])))add('Booked',[_shTxt(td.bookedAt),bk?fmtDate(bk):''].filter(Boolean).join(' · '));
   if(!del)add('Going to',_shTxt(td.destination));
-  add('Delivered on',on?fmtDate(on):'');
+  add('Delivered on',on?fmtDate(on):'');add('Took',_vcTook(td));
   if(!on)add('Last scan',l.full);
   add('Last checked',up?up.text:'Not yet');
   if(w==='t'){const tr=_vcIpTariff(td.tariff);add('Postage',tr?'₹'+tr.toFixed(2):'');add('Reference',_shTxt(td.bookingRef));}
