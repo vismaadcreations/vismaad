@@ -3,10 +3,15 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.65.0
+APP: Vismaad Creations v15.66.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 29-Dec-2026 - v15.65.0: EXPECTED DATES FROM OUR OWN PAST PARCELS, AND A MAP ON THE CUSTOMER'S PAGE. Nothing to set up. Needs Code.gs v20. No amount is changed. The owner approved the plan and pictures.
+LAST_CHANGE: 29-Dec-2026 - v15.66.0: WHATSAPP CUSTOMERS WITH ONLY A USERNAME. Nothing to set up. Code.gs unchanged (the new user column is added to PayClaims on first save). No amount and no matching is changed. The owner approved it.
+(UN1) Take payment's number box also takes a username (payTakeWho, payUser; saved as claim.user, always with @). It shows with the sale on the Payments page, in the "…" details, Link to order, the payment list on the bill, the linked card and the Payment received window, and both searches find it (_payWhoTxt).
+(UN2) Send on WhatsApp for a username opens WhatsApp's list of chats with the message typed and the QR copied; the owner picks the chat.
+(UN3) "…" has Add / Change phone number. The address window is now Phone and address; Paste customer's message fills an empty phone box too.
+TESTS: test_username_v866.js.
+PREV_CHANGE: 29-Dec-2026 - v15.65.0: EXPECTED DATES FROM OUR OWN PAST PARCELS, AND A MAP ON THE CUSTOMER'S PAGE. Nothing to set up. Needs Code.gs v20. No amount is changed. The owner approved the plan and pictures.
 (JM1) Expected dates: 8 or more past parcels with the same courier, starting town and state give the usual quickest to the usual slowest day, plus one to spare (_vcUsualDays); else the standard days as before. Worked out once, when the dispatch message is made, and kept on the bill (trkPlan), so message, page and "days ahead of schedule" agree.
 (JM2) Only true delivery dates count (vcTrueTook): before v15.0.0 India Post's "delivered on" was the day of the import.
 (JM3) Where a parcel starts (vcParcelStart): India Post's booking office; before that the supplier's town for a dropship bill and Patiala for own stock; a bill with both kinds waits for the booking office. Supplier has a new box, Parcels leave from (fromCity), filled from the name until it is saved.
@@ -1835,7 +1840,7 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
 #pp-qx{position:absolute;right:0;top:0;bottom:0;width:44px;background:none;border:0;font-size:15px;color:var(--label2);cursor:pointer;}
 .pp-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:12px 0;border-top:.5px solid var(--sep);}.card-title+.pp-row,.pp-fresh+.pp-row{border-top:0;}
 .pp-a{font-size:18px;font-weight:700;letter-spacing:-.2px;overflow-wrap:anywhere;}.pp-t{font-size:13px;color:var(--label2);white-space:nowrap;padding-top:3px;}
-.pp-w,.pp-s,.pp-b{grid-column:1/-1;}.pp-w{font-size:14px;overflow-wrap:anywhere;}.pp-w span{color:var(--label2);white-space:nowrap;}.pp-s{font-size:13px;}.pp-s.o{color:#8F5E00;}.pp-s.g{color:#1A6E37;}
+.pp-w,.pp-s,.pp-b{grid-column:1/-1;}.pp-w{font-size:14px;overflow-wrap:anywhere;}.pp-w span{color:var(--label2);display:inline-block;max-width:100%;}.pp-s{font-size:13px;}.pp-s.o{color:#8F5E00;}.pp-s.g{color:#1A6E37;}
 .pp-b{display:flex;gap:8px;margin-top:8px;}.pp-more{margin-left:auto;min-width:44px;}
 .pp-row.pp-fresh{background:#E9F7ED;border:1px solid #B7DFC2;border-radius:12px;padding:12px;margin:8px -8px 6px;}.pp-new{display:inline-block;background:#1A7F37;color:#fff;font-size:11px;font-weight:700;letter-spacing:.2px;border-radius:6px;padding:2px 7px;margin-left:4px;vertical-align:2px;}
 .pp-warn{background:#fff8e1!important;border:1px solid #f5c26b;font-size:13px;color:#7a5200;line-height:1.5;}
@@ -4471,6 +4476,20 @@ function payWaPhone(v){
   const d=t.replace(/\D/g,'');
   return d.length>=8&&d.length<=15&&!/^0+$/.test(d)?d:'';
 }
+// v15.66.0 WHATSAPP USERNAMES: a customer whose number is hidden. payUser gives '@name' in small letters, or ''. The @ also makes the
+// sheet keep it as text (a name like may5 would become a date). WhatsApp's rule: 3 to 35 letters, digits, . and _, at least one letter.
+// Ten or more digits with one letter is a mistyped number, not a username.
+function payUser(v){
+  const t=typeof v==='string'?vcPhClean(v.slice(0,200)).trim().replace(/^@/,'').toLowerCase():'';
+  return /^[a-z0-9_][a-z0-9._]{1,33}[a-z0-9_]$/.test(t)&&/[a-z]/.test(t)&&!t.includes('..')&&!(t.replace(/\D/g,'').length>8&&t.replace(/[^a-z]/g,'').length<2)?'@'+t:'';
+}
+// What is in a "number or username" box: {user}, {phone} (digits), {bad:true}, or {} when empty.
+function payTakeWho(raw){
+  const t=vcPhClean(raw).trim();if(!t)return{};
+  const u=payUser(t);if(u)return{user:u};
+  const phone=/^@|^[a-z0-9._]*[a-z][a-z0-9._]*$/i.test(t)?'':payWaPhone(t);
+  return phone?{phone}:{bad:true};
+}
 // v14.53.0 COPIED NUMBER: decide whether copied text is a WhatsApp number we can fill in.
 // Only short text made of digits, spaces, brackets, dashes, dots and one leading + is accepted,
 // so a chat message that happens to contain digits is never taken as a number.
@@ -4502,10 +4521,10 @@ function payClipAutoFill(text,fieldValue,claims,now){
 }
 // Paste button: {ok,digits,msg}. Never replaces a number already in the box.
 function payClipPaste(text,fieldValue){
-  if(String(fieldValue||'').trim())return{ok:false,digits:'',msg:'A number is already in the box. Clear it first to paste another.'};
-  if(!String(text==null?'':text).trim())return{ok:false,digits:'',msg:'Nothing is copied. Copy the number in WhatsApp first.'};
-  const d=payClipNumber(text);
-  return d?{ok:true,digits:d,full:vcFormatPhone(text,false),msg:''}:{ok:false,digits:'',msg:'What you copied is not a phone number.'};
+  if(String(fieldValue||'').trim())return{ok:false,digits:'',msg:'The box is already filled. Clear it first to paste another.'};
+  if(!String(text==null?'':text).trim())return{ok:false,digits:'',msg:'Nothing is copied. Copy the number or username in WhatsApp first.'};
+  const d=payClipNumber(text),u=d?'':payUser(text); // v15.66.0: or a username
+  return d?{ok:true,digits:d,full:vcFormatPhone(text,false),msg:''}:u?{ok:true,digits:'',full:u,msg:''}:{ok:false,digits:'',msg:'What you copied is not a phone number or username.'};
 }
 function payClipPlatform(ua,touch){
   const u=String(ua||'');
@@ -23968,7 +23987,7 @@ function vcPayOpenTake(opts){
   _vcTakeId=null;
   const m=_vcEnsureModal('vc-take-modal','<div class="modal" style="max-width:440px;"><button class="modal-close" onclick="vcPayCloseTake()">✕</button>'
     +'<div class="modal-title">💳 Take payment</div>'
-    +'<div class="fg"><label for="vc-take-phone">Customer WhatsApp number (optional)</label><div style="display:flex;gap:8px;align-items:stretch;"><input id="vc-take-phone" style="flex:1;min-width:0;" type="tel" inputmode="tel" maxlength="40" autocomplete="off" placeholder="e.g. +91 98765 43210" oninput="vcPayClipNote(\'\');vcTakeAddrSoon();vcTakeCpnSoon()" onkeydown="if(event.key===\'Enter\'){event.preventDefault();var p=document.getElementById(\'vc-take-price\');if(p)p.focus();}"/><button type="button" class="btn btn-o" id="vc-take-paste" style="flex:none;white-space:nowrap;margin:0;" onclick="vcPayPasteNum()">📋 Paste</button></div><div id="vc-take-clipnote" role="status" style="display:none;font-size:12px;color:#1e7e34;margin-top:4px;"></div></div>'
+    +'<div class="fg"><label for="vc-take-phone">Customer WhatsApp number or username (optional)</label><div style="display:flex;gap:8px;align-items:stretch;"><input id="vc-take-phone" style="flex:1;min-width:0;" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="60" autocomplete="off" placeholder="98765 43210 or @username" oninput="vcPayClipNote(\'\');vcTakeAddrSoon();vcTakeCpnSoon()" onkeydown="if(event.key===\'Enter\'){event.preventDefault();var p=document.getElementById(\'vc-take-price\');if(p)p.focus();}"/><button type="button" class="btn btn-o" id="vc-take-paste" style="flex:none;white-space:nowrap;margin:0;" onclick="vcPayPasteNum()">📋 Paste</button></div><div id="vc-take-clipnote" role="status" style="display:none;font-size:12px;color:#1e7e34;margin-top:4px;"></div></div>'
     +'<div class="fg"><label for="vc-take-addr">Delivery address (optional)</label><textarea id="vc-take-addr" rows="2" maxlength="500" placeholder="House No, Street, City" oninput="_vcTakeAddrTyped=true"></textarea>'
     +'<input id="vc-take-pin" type="tel" inputmode="numeric" maxlength="6" placeholder="PIN code" style="margin-top:6px;" oninput="_vcTakeAddrTyped=true"/>'
     +'<div id="vc-take-addrnote" role="status" style="display:none;font-size:12px;color:#636366;margin-top:4px;line-height:1.5;"></div></div>' // v14.66.0
@@ -24024,7 +24043,7 @@ async function vcPayClipAuto(n){
 // The 📋 Paste button beside the number box (iPhone: tap, then tap the Paste bubble).
 async function vcPayPasteNum(){
   const ph=document.getElementById('vc-take-phone');if(!ph)return;
-  if(String(ph.value).trim()){toast('⚠️ A number is already in the box. Clear it first to paste another.',5000);return;}
+  if(String(ph.value).trim()){toast('⚠️ The box is already filled. Clear it first to paste another.',5000);return;}
   if(!_payClipCan()){_payClipFail();return;}
   let txt;try{txt=await navigator.clipboard.readText();}catch(e){_payClipFail();return;}
   const r=payClipPaste(txt,ph.value);
@@ -24059,8 +24078,8 @@ async function vcPayMakeQr(){
   if(!S.upiId){toast('⚠️ Add your UPI ID in Settings first',5000);return;}
   const price=parseFloat(document.getElementById('vc-take-price')?.value);
   if(!(price>1)||price>1000000){toast('⚠️ Enter the price');return;}
-  const rawPh=String(document.getElementById('vc-take-phone')?.value||'').trim(),phone=payWaPhone(rawPh); // v14.51.0
-  if(rawPh&&!phone){toast('⚠️ This WhatsApp number does not look right. Copy it again from WhatsApp, or leave it empty.',6000);return;}
+  const rawPh=String(document.getElementById('vc-take-phone')?.value||'').trim(),who=payTakeWho(rawPh),phone=who.phone; // v14.51.0
+  if(who.bad){toast('⚠️ This is not a WhatsApp number or username. Copy it again from WhatsApp, or leave it empty.',6000);return;}
   if(_payPicking)return; // v14.62.1: a second tap while checking makes no second sale
   _payPicking=true;
   try{if(!(await _payCheckFresh('vc-take-make')))return;if(_vcTakeCpn&&price>=CPN_MIN_ORDER&&!(await vcCpnFreshOrAsk()))return;}finally{_payPicking=false;} // v14.67.0: coupons re-read too
@@ -24075,6 +24094,7 @@ async function vcPayMakeQr(){
   if(amount===null){toast('⚠️ No free amount left below this price. Try again tomorrow or change the price slightly.',6000);return;}
   const address=addrTidy(document.getElementById('vc-take-addr')?.value),pin=addrPin(document.getElementById('vc-take-pin')?.value)||(address?addrPinFrom(address,getStateFromPin):''); // v14.66.0
   const c={id:'C'+uid(),price:netPrice,amount,createdAt:new Date().toISOString(),by:_payWho(),status:'open',phone:phone?vcFormatPhone(rawPh,false):'',address,pin}; // v14.71.0: saved with + and country code
+  if(who.user)c.user=who.user; // v15.66.0
   if(_cpnT)Object.assign(c,{listPrice,cpnId:String(_cpnT.id),cpnCode:_cpnT.code,cpnAmt:_cpnT.amt}); // v14.67.0
   if(cash){c.cash=cash;if(!c.listPrice)c.listPrice=listPrice;} // v14.83.0: the QR is for the rest
   vcxStore('payc',c);
@@ -24090,7 +24110,7 @@ function vcPayReopen(id){
   vcPayOpenTake({noClip:true});
   const i=document.getElementById('vc-take-price');if(i)i.value=c.listPrice||c.price||''; // v14.67.0: the price before the coupon
   {const _cb=document.getElementById('vc-take-cash');if(_cb)_cb.value=payCashAmt(c.cash)||'';} // v14.83.0
-  const ph=document.getElementById('vc-take-phone');if(ph)ph.value=vcFormatPhone(c.phone,false);
+  const ph=document.getElementById('vc-take-phone');if(ph)ph.value=vcFormatPhone(c.phone,false)||payUser(c.user);
   const ad=document.getElementById('vc-take-addr'),pn=document.getElementById('vc-take-pin');if(ad)ad.value=c.address||'';if(pn)pn.value=addrPin(c.pin); // v14.66.0
   _vcTakeId=c.id;vcPayShowQr(c);
   try{vcTakeCpnCheck();}catch(e){} // v14.67.0
@@ -24206,7 +24226,7 @@ function payFullNumber(raw){ // '+' and country code; a 10-digit Indian mobile g
   return n?'+'+n:'';
 }
 function _payCopyTakeNumber(){
-  const el=document.getElementById('vc-take-phone'),n=vcFormatPhone(el&&el.value,true); // v14.71.0: the way WhatsApp search finds it
+  const el=document.getElementById('vc-take-phone'),w=payTakeWho(el&&el.value),n=w.user||(w.phone?vcFormatPhone(el.value,true):''); // v14.71.0: the way WhatsApp search finds it
   if(!n)return'';
   try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(n).catch(()=>{});return n;}}catch(e){}
   return'';
@@ -24217,7 +24237,7 @@ function _payShareNow(files,text,fallback){
     const ok=files.length&&navigator.canShare&&navigator.canShare({files});
     navigator.share(ok?{files,text}:{text}).catch(()=>{});
   }catch(e){fallback();return;}
-  if(n)toast('Number copied ('+n+'). Paste it in WhatsApp search.',6000);
+  if(n)toast((n[0]==='@'?'Username':'Number')+' copied ('+n+'). Paste it in WhatsApp search.',6000);
 }
 function vcPayShareParts(){
   const c=_payClaim(_vcTakeId);if(!c)return;
@@ -24285,15 +24305,17 @@ function vcPayShare(){
 // The copy starts inside the tap (iPhone rule); the chat opens in a new tab so the app stays as it was.
 function vcPaySendWa(){
   const c=_payClaim(_vcTakeId);if(!c)return;
-  const el=document.getElementById('vc-take-phone'),raw=String(el&&el.value||'').trim(),phone=payWaPhone(raw);
-  if(!phone){toast(raw?'⚠️ This WhatsApp number does not look right. Copy it again from WhatsApp.':'⚠️ Paste the customer\'s WhatsApp number first',6000);if(el)el.focus();return;}
-  if(vcIntlDigits(c.phone)!==vcIntlDigits(raw)){_paySetClaim(c.id,{phone:vcFormatPhone(raw,false)});vcxPush();vcPayRefresh();} // v14.71.0
+  const el=document.getElementById('vc-take-phone'),box=String(el&&el.value||'').trim(),who=payTakeWho(box),raw=who.phone?box:'';
+  if(!who.phone&&!who.user){toast(box?'⚠️ This is not a WhatsApp number or username. Copy it again from WhatsApp.':'⚠️ Paste the customer\'s WhatsApp number or username first, or use Share.',6000);if(el)el.focus();return;}
+  const _in=who.user?'In WhatsApp, pick '+who.user+', then ':'In WhatsApp, '; // v15.66.0: no number, so WhatsApp shows the list of chats with the message typed
+  if(who.user){if(payUser(c.user)!==who.user||c.phone){_paySetClaim(c.id,{user:who.user,phone:''});vcxPush();vcPayRefresh();}}
+  else if(vcIntlDigits(c.phone)!==vcIntlDigits(raw)){_paySetClaim(c.id,{phone:vcFormatPhone(raw,false)});vcxPush();vcPayRefresh();} // v14.71.0
   const _parts=payParts(c); // v14.52.0
   if(_parts.length){
     const copyingP=_payCopyCanvas(_payPartImage(c,0),null);
     const urlP=payWaLink(raw,vcPayMsgFor(c,payQrMsgSplit(_parts,S.upiName,S.upiId))); // v14.67.0
     const wP=window.open(urlP,'_blank');if(!wP)location.href=urlP;
-    toast(copyingP?'Part 1 QR copied. In WhatsApp, long-press the message box, tap Paste, then send. Then come back and tap Copy QR on part 2.':'⚠️ This browser cannot copy images. Use Share all instead.',8000);
+    toast(copyingP?'Part 1 QR copied. '+_in+'long-press the message box, tap Paste, then send. Then come back and tap Copy QR on part 2.':'⚠️ This browser cannot copy images. Use Share all instead.',8000);
     return;
   }
   let copying=false;
@@ -24308,7 +24330,7 @@ function vcPaySendWa(){
   const url=payWaLink(raw,vcPayMsgFor(c,payQrMsg(c.amount,S.upiName,S.upiId))); // v14.67.0
   const w=window.open(url,'_blank');
   if(!w)location.href=url;
-  toast(copying?'QR copied. In WhatsApp, long-press the message box, tap Paste, then send.':'⚠️ This browser cannot copy images. Use Share QR instead.',6000);
+  toast(copying?'QR copied. '+_in+'long-press the message box, tap Paste, then send.':'⚠️ This browser cannot copy images. Use Share QR instead.',6000);
 }
 // v14.51.0: for a payment with no saved number. Copies the amount as the payment message wrote it, for WhatsApp search.
 function vcPayCopyRupee(key){
@@ -24436,8 +24458,8 @@ function vcPayNotSaleUndo(utr){
 function vcPayLinkMenu(utr,btn){
   const u=payCleanUtr(utr);if(!u)return;
   const v=vcPayViewNow();
-  const opts=v.waiting.map(c=>({label:'Waiting: '+_payInr(c.amount)+' · '+_payTimeTxt(c.createdAt),fn:()=>vcPayLinkTo(u,c.id)}))
-    .concat(v.toBill.filter(r=>r.claim).map(r=>({label:'Add to: '+_payInr(r.paid)+' received · '+_payTimeTxt(r.claim.createdAt),fn:()=>vcPayLinkTo(u,r.claim.id)})))
+  const opts=v.waiting.map(c=>({label:'Waiting: '+[_payInr(c.amount),_payTimeTxt(c.createdAt),_payWhoTxt(c)].filter(Boolean).join(' · '),fn:()=>vcPayLinkTo(u,c.id)}))
+    .concat(v.toBill.filter(r=>r.claim).map(r=>({label:'Add to: '+_payInr(r.paid)+' received · '+[_payTimeTxt(r.claim.createdAt),_payWhoTxt(r.claim)].filter(Boolean).join(' · '),fn:()=>vcPayLinkTo(u,r.claim.id)})))
     .concat(_payOpenBills(v).map(b=>({label:'Bill '+b.inv.invNo+': '+_payInr(b.paid)+' of '+_payInr(b.grand)+' received',fn:()=>vcPayLinkBill(u,b.inv.id)}))); // v14.77.0
   if(!opts.length){toast('No open sale to link to');return;}
   uiSheet('Link this payment to which sale?',opts,btn);
@@ -24627,7 +24649,7 @@ function vcPayPromptCheck(){
       +'<div class="vc-coin" aria-hidden="true">🎉</div><div class="modal-title">Payment received</div>'
       +'<div style="font-size:32px;font-weight:700;letter-spacing:-.5px;">'+esc(_payInr(r.paid))+'</div>'
       +'<div class="list-sub" style="margin:4px 0 10px;line-height:1.5;word-break:break-all;">'+esc(_payTimeTxt((r.pays[r.pays.length-1]||{}).txnAt))+(r.utrs.length?' · Ref '+esc(r.utrs.join(', ')):'')
-      +' · '+(ph?esc(vcFormatPhone(r.claim.phone,false)):'No WhatsApp number saved')+(r.claim&&_payCents(r.claim.price)!==_payCents(r.paid)?' · price '+esc(_payInr(r.claim.price)):'')+'</div>'
+      +' · '+(esc(_payWhoTxt(r.claim))||'No WhatsApp number saved')+(r.claim&&_payCents(r.claim.price)!==_payCents(r.paid)?' · price '+esc(_payInr(r.claim.price)):'')+'</div>'
       +'<div style="font-size:15px;margin-bottom:14px;">Send the customer a confirmation that the payment was received?</div>'
       +'<div style="display:flex;flex-direction:column;gap:8px;">'+btns+'</div>'
       +(list.length>1?'<div style="text-align:center;font-size:12px;color:#636366;margin-top:10px;">1 of '+list.length+' payments to confirm</div>':'')
@@ -24808,9 +24830,10 @@ function _payAddrState(c,quiet){
   if(has&&sent)return _ppS('o','📍 Address sent '+esc(sent));
   return quiet?'':_ppS('o',has?'📍 Address not checked yet':'📍 No address yet');
 }
+function _payWhoTxt(c){return c?[payUser(c.user),payWaPhone(c.phone)?vcFormatPhone(c.phone,false):''].filter(Boolean).join(' · '):'';} // v15.66.0: username, phone or both (plain text)
 function _payRowHtml(r,tag){
   const k=payKeyArg(r.key),c=r.claim,u=payCleanUtr(r.utrs[0]||''),at=_payRowAt(r),age=Date.now()-_payMs(at); // v14.50.1 fix 7: only letters, digits, - and : can reach a button
-  const fresh=String(at).length>10&&age>=-300000&&age<1800000,ph=c?payWaPhone(c.phone):'',unchecked=r.check==='none';
+  const fresh=String(at).length>10&&age>=-300000&&age<1800000,cu=_payWhoTxt(c),unchecked=r.check==='none';
   const cash=r.pays.length&&r.pays.every(p=>p.mode==='cash'),who=_payName((r.pays.find(p=>p.payer)||{}).payer)||(cash?'Cash':'');
   const gap=c&&(parseFloat(c.price)||0)-r.paid>PAY_ADJ_MAX;
   const btns=[_ppBtn('btn-p',"vcPayStartBill('"+k+"')",'Make bill')];
@@ -24818,7 +24841,7 @@ function _payRowHtml(r,tag){
   else if(!c&&u)btns.push(_ppBtn('btn-o',"vcPayLinkMenu('"+u+"',this)",'Link to order'));
   else if(!r.confirmed)btns.push(_ppBtn('btn-o',"vcPayConfirm('"+k+"')",'💬 Confirm'));
   return'<div data-mk="'+esc(r.key)+'" class="pp-row'+(fresh?' pp-fresh':'')+'"><div class="pp-a">'+esc(_payShort(_payInr(r.paid)))+(fresh?' <span class="pp-new">JUST IN</span>':'')+(tag||'')+'</div><div class="pp-t">'+esc(_payWhen(at))+'</div>'
-    +(who||ph?'<div class="pp-w">'+esc(who)+(who&&ph?' · ':'')+(ph?'<span>'+esc(vcFormatPhone(c.phone,false))+'</span>':'')+'</div>':'')
+    +(who||cu?'<div class="pp-w">'+esc(who)+(who&&cu?' · ':'')+cu.split(' · ').filter(Boolean).map(x=>'<span>'+esc(x)+'</span>').join(' · ')+'</div>':'')
     +(gap?_ppS('o','⚠️ Price was '+esc(_payShort(_payInr(c.price)))):'')
     +(unchecked?_ppS('o','⚠️ Not checked with bank'):'')
     +(c?_payAddrState(c):_ppS('o','⚠️ Which order is this for?'))
@@ -24828,13 +24851,14 @@ function _payAddrOpts(c){
   const id=c.id,has=!!String(c.address||'').trim(),ok=!!_payAgo(c.addrOkMs),o=[];
   if(has&&!ok&&payWaPhone(c.phone))o.push({label:'📍 Check address with customer',fn:()=>vcAddrSend(id)});
   if(has&&!ok)o.push({label:'✅ Address OK',fn:()=>vcAddrOk(id)});
+  o.push({label:payWaPhone(c.phone)?'📱 Change phone number':'📱 Add phone number',fn:()=>vcAddrEdit(id,true)}); // v15.66.0
   o.push({label:has?'✏️ Change address':'📍 Add address',fn:()=>vcAddrEdit(id)});
   return o;
 }
 // Everything known about a payment or sale, one fact a line, as the heading of its "…" menu (plain text)
 function _payFacts(r,c){
   const l=[],pays=r?r.pays:(c._pays||[]);
-  if(c){const p=parseFloat(c.price);l.push('Sale made '+(_payTimeTxt(c.createdAt)||'(no date)')+(isFinite(p)?' · price '+_payInr(p):''));if(payWaPhone(c.phone))l.push(vcFormatPhone(c.phone,false));}
+  if(c){const p=parseFloat(c.price);l.push('Sale made '+(_payTimeTxt(c.createdAt)||'(no date)')+(isFinite(p)?' · price '+_payInr(p):''));if(_payWhoTxt(c))l.push(_payWhoTxt(c));}
   pays.slice(0,8).forEach(p=>l.push('Received '+_payInr(p.amount)+' '+_payTimeTxt(p.txnAt)+(payCleanUtr(p.utr)?' · Ref '+p.utr:p.mode?' · '+(PAY_MODES[p.mode]||'')+(p.ref?' '+p.ref:''):'')+(p.payer?' · '+String(p.payer).slice(0,60):'')+(p.src==='paste'?' · Pasted':'')));
   if(c&&String(c.address||'').trim()){const one=addrOneLine(c.address),n=addrPin(c.pin);l.push(one+(n&&!one.endsWith(n)?' · '+n:''));}
   const t=[];if(r&&r.check==='you')t.push('Checked by you');if(r&&r.confirmed)t.push('Confirmed to customer');if(c&&c.added)t.push('Added by hand');
@@ -24855,9 +24879,9 @@ function vcPayRowMenu(key,btn){
   uiSheet(_payFacts(r,c),opts,btn);
 }
 function _payWaitHtml(c,tag){
-  const id=_vcIdArg(c.id),ph=payWaPhone(c.phone),rem=_payAgo(c.remindedMs);
+  const id=_vcIdArg(c.id),cu=_payWhoTxt(c),rem=_payAgo(c.remindedMs);
   return'<div data-mk="C:'+esc(String(c.id))+'" class="pp-row"><div class="pp-a">'+(c._paid||c._of?_payWaitHead(c):_payShort(_payWaitHead(c)))+(tag||'')+'</div><div class="pp-t">'+esc(_payWhen(c.createdAt))+'</div>'
-    +(ph?'<div class="pp-w"><span>'+esc(vcFormatPhone(c.phone,false))+'</span></div>':'')
+    +(cu?'<div class="pp-w">'+cu.split(' · ').map(x=>'<span>'+esc(x)+'</span>').join(' · ')+'</div>':'')
     +(rem?_ppS('o','🔔 Reminded '+esc(rem)):'')+_payAddrState(c,true)
     +'<div class="pp-b">'+_ppBtn('btn-o',"vcPayRemind('"+id+"')",'🔔 Remind')+(c._paid?_ppBtn('btn-o',"vcPayBillNow('"+id+"')",'Bill now'):_ppBtn('btn-o',"vcPayReopen('"+id+"')",'QR'))+_ppMore("vcPayWaitMenu('"+id+"',this)")+'</div></div>';
 }
@@ -25054,7 +25078,7 @@ function vcTakeAddrSoon(){clearTimeout(_vcTakeAddrTimer);_vcTakeAddrTimer=setTim
 function vcTakeAddrCheck(){
   const ph=document.getElementById('vc-take-phone'),ad=document.getElementById('vc-take-addr'),pn=document.getElementById('vc-take-pin'),note=document.getElementById('vc-take-addrnote');
   if(!ph||!ad||!note||_vcTakeId)return; // once the QR is made, the sale keeps its own address
-  const r=addrLookup(addrBook(invoices),ph.value,_vcAddrResellers());
+  const r=addrLookup(addrBook(invoices),_vcTakePhone(),_vcAddrResellers());
   const say=h=>{note.innerHTML=h||'';note.style.display=h?'block':'none';};
   const keep=r.status==='one'&&_vcTakeAddrAuto===r.key;
   if(_vcTakeAddrAuto&&!keep&&!_vcTakeAddrTyped){ad.value='';if(pn)pn.value='';_vcTakeAddrAuto='';} // filled for another number: taken out again
@@ -25084,20 +25108,21 @@ function vcAddrOk(id){
 let _vcAddrId=null;
 function vcAddrClose(){const m=document.getElementById('vc-addr-modal');if(m)m.classList.remove('open');_vcAddrId=null;}
 function _vcAddrNote(t){const n=document.getElementById('vc-addr-note');if(!n)return;n.textContent=t||'';n.style.display=t?'block':'none';}
-function vcAddrEdit(id){
+function vcAddrEdit(id,phFirst){ // v15.66.0: the phone number too
   const c=_payClaim(id);if(!c)return;_vcAddrId=String(c.id);
-  const ph=payWaPhone(c.phone);
   const m=_vcEnsureModal('vc-addr-modal','<div class="modal" style="max-width:440px;"><button class="modal-close" onclick="vcAddrClose()">✕</button>'
-    +'<div class="modal-title">📍 Delivery address</div>'
-    +'<div style="font-size:13px;color:#636366;margin-bottom:10px;">Sale '+esc(_payInr(c.amount))+(ph?' · '+esc(vcFormatPhone(c.phone,false)):'')+'</div>'
+    +'<div class="modal-title">📍 Phone and address</div>'
+    +'<div style="font-size:13px;color:#636366;margin-bottom:10px;overflow-wrap:anywhere;">Sale '+esc(_payInr(c.amount))+(payUser(c.user)?' · '+esc(payUser(c.user)):'')+'</div>'
     +'<button type="button" class="btn btn-o btn-sm" style="margin-bottom:10px;" onclick="vcAddrPaste()">📋 Paste customer\'s message</button>'
+    +'<div class="fg"><label for="vc-addr-phone">Phone number</label><input id="vc-addr-phone" type="tel" inputmode="tel" maxlength="40" autocomplete="off" placeholder="98765 43210"/></div>'
     +'<div class="fg"><label for="vc-addr-text">Address</label><textarea id="vc-addr-text" rows="4" maxlength="500" placeholder="House No, Street, City"></textarea></div>'
     +'<div class="fg"><label for="vc-addr-pin">PIN code</label><input id="vc-addr-pin" type="tel" inputmode="numeric" maxlength="6" placeholder="6-digit PIN code"/></div>'
     +'<div id="vc-addr-note" role="status" style="display:none;font-size:12px;color:#636366;margin-bottom:8px;line-height:1.5;"></div>'
     +'<div class="btn-row"><button type="button" class="btn btn-p" onclick="vcAddrSave()">Save</button><button type="button" class="btn btn-o" onclick="vcAddrClose()">Close</button></div></div>');
   document.getElementById('vc-addr-text').value=c.address||'';
   document.getElementById('vc-addr-pin').value=addrPin(c.pin);
-  m.classList.add('open');
+  const f=document.getElementById('vc-addr-phone');f.value=vcFormatPhone(c.phone,false);
+  m.classList.add('open');if(phFirst===true)f.focus();
 }
 async function vcAddrPaste(){
   const fail=()=>toast('⚠️ Could not read what you copied. Press and hold in the Address box and choose Paste.',6000);
@@ -25107,22 +25132,30 @@ async function vcAddrPaste(){
   if(!txt.trim()){toast('⚠️ Nothing copied. Copy the customer\'s message in WhatsApp first.',5000);return;}
   const d=parseDetailsText(txt),pin=addrPin(d.pin);
   const a=addrTidy(cleanAddressForLabel(d.address,d.name,d.phone,d.whatsapp,d.pin));
-  if(!a){toast('⚠️ No address found in what you copied.',5000);return;}
+  // v15.66.0: the number in the message fills an empty phone box; a different one is only pointed out
+  const only=payClipNumber(txt),num=only?txt:[d.whatsapp,d.phone].find(x=>payWaPhone(x))||'',nice=num?vcFormatPhone(num,false):'',f=document.getElementById('vc-addr-phone');
+  const had=f&&String(f.value).trim(),other=nice&&had&&vcIntlDigits(had)!==vcIntlDigits(num);
+  if(nice&&f&&!had)f.value=nice;
+  const more=other?' The message has another number: '+nice+'.':'';
+  if(!a||only){if(nice){_vcAddrNote(other?more.trim():'Phone number filled. Check it, then tap Save.');return;}toast('⚠️ No address found in what you copied.',5000);return;}
   const t=document.getElementById('vc-addr-text'),p=document.getElementById('vc-addr-pin');
   if(t)t.value=a;if(p&&pin)p.value=pin;
-  _vcAddrNote('Filled from what you copied. Check it, then tap Save.');
+  _vcAddrNote('Filled from what you copied. Check it, then tap Save.'+more);
 }
 function vcAddrSave(){
   const c=_payClaim(_vcAddrId);if(!c){vcAddrClose();return;}
   const address=addrTidy(document.getElementById('vc-addr-text')?.value),pinRaw=String(document.getElementById('vc-addr-pin')?.value||'').trim();
   let pin=addrPin(pinRaw);
   if(pinRaw&&!pin){toast('⚠️ The PIN code must be 6 digits.');return;}
+  const phRaw=String(document.getElementById('vc-addr-phone')?.value||'').trim(),who=payTakeWho(phRaw); // v15.66.0
+  if(phRaw&&!who.phone){toast('⚠️ This phone number does not look right.');return;}
   if(!pin&&address)pin=addrPinFrom(address,getStateFromPin);
+  const phNew=who.phone?vcFormatPhone(phRaw,false):'',phCh=vcIntlDigits(phNew)!==vcIntlDigits(c.phone);
   const changed=!addrSame({address:c.address||'',pin:c.pin||''},{address,pin});
-  const patch={address,pin};
+  const patch={address,pin};if(phCh)patch.phone=phNew;
   if(changed){patch.addrOkMs='';patch.addrSentMs='';}
   _paySetClaim(c.id,patch);vcxPush();vcAddrClose();vcPayRefresh();
-  toast(!address?'Address removed':changed&&_payAgo(c.addrOkMs)?'✅ Address saved. Check it with the customer again.':'✅ Address saved');
+  toast(!changed&&phCh?(phNew?'✅ Phone number saved':'Phone number removed'):!address?(c.address?'Address removed':'✅ Saved'):changed&&_payAgo(c.addrOkMs)?'✅ Address saved. Check it with the customer again.':'✅ Address saved');
 }
 function buildPaymentsPage(){return'<div id="vc-pay"></div>';}
 // v15.39.0 SIMPLER PAGE. The top (Take payment, search) is made once, so typing is never lost; #vc-pay-body is redrawn.
@@ -25140,9 +25173,9 @@ function _payNsHtml(p,tag){
 function _paySearchHtml(v,q){
   const tag=(c,t)=>' <span class="badge '+c+'">'+t+'</span>',bills={};(invoices||[]).forEach(i=>{if(i)bills[String(i.id)]=i;});
   const cf=c=>c?[parseFloat(c.amount),parseFloat(c.price)]:[],hit=(amts,words,nums,phones)=>payFind(q,{amts,text:words.filter(Boolean).join(' '),nums,phones});
-  const rf=r=>{const b=(r.invId&&bills[String(r.invId)])||{};return hit([r.paid].concat(r.pays.map(p=>p.amount),cf(r.claim)),r.pays.map(p=>p.payer).concat(r.invNo,b.custName),r.utrs,[r.claim&&r.claim.phone,b.custPhone,b.custWhatsapp]);};
+  const rf=r=>{const b=(r.invId&&bills[String(r.invId)])||{};return hit([r.paid].concat(r.pays.map(p=>p.amount),cf(r.claim)),r.pays.map(p=>p.payer).concat(r.invNo,b.custName,r.claim&&payUser(r.claim.user)),r.utrs,[r.claim&&r.claim.phone,b.custPhone,b.custWhatsapp]);};
   const out=[];const put=(l,at,f)=>l.forEach(x=>out.push({x,at:at(x),f}));
-  put(v.waiting.filter(c=>hit(cf(c).concat((c._pays||[]).map(p=>p.amount)),(c._pays||[]).map(p=>p.payer),(c._pays||[]).map(p=>p.utr),[c.phone])),c=>c.createdAt,c=>_payWaitHtml(c,tag('b-yellow','Waiting')));
+  put(v.waiting.filter(c=>hit(cf(c).concat((c._pays||[]).map(p=>p.amount)),(c._pays||[]).map(p=>p.payer).concat(payUser(c.user)),(c._pays||[]).map(p=>p.utr),[c.phone])),c=>c.createdAt,c=>_payWaitHtml(c,tag('b-yellow','Waiting')));
   put(v.toBill.filter(rf),_payRowAt,r=>_payRowHtml(r,tag('b-green','Received')));
   put(v.done.filter(rf),_payRowAt,r=>_payDoneHtml(r,tag('b-blue','Billed')));
   put(v.notSale.filter(p=>hit([p.amount],[p.payer,p.nsNote],[p.utr])),p=>p.txnAt,p=>_payNsHtml(p,tag('b-yellow','Not a sale')));
@@ -25237,7 +25270,7 @@ function vcPayLinkPick(btn){
   if(find)box.insertAdjacentHTML('beforeend','<div class="fg pk-find"><input id="pk-q" type="search" enterkeyhint="search" autocomplete="off" maxlength="60" aria-label="Search payments" placeholder="Search name, phone or amount"/></div>');
   out.className='pk-list';box.appendChild(out);
   const draw=q=>{
-    const l=list.filter(({r})=>payFind(q,{amts:[r.paid].concat(r.pays.map(p=>p.amount)),text:r.pays.map(p=>p.payer).filter(Boolean).join(' '),nums:r.utrs,phones:r.claim?[payWaPhone(r.claim.phone)]:[]}));
+    const l=list.filter(({r})=>payFind(q,{amts:[r.paid].concat(r.pays.map(p=>p.amount)),text:r.pays.map(p=>p.payer).concat(r.claim&&payUser(r.claim.user)).filter(Boolean).join(' '),nums:r.utrs,phones:r.claim?[payWaPhone(r.claim.phone)]:[]}));
     out.innerHTML=l.map(_payPickRow).join('')||'<div class="pk-none">Nothing found</div>';
     out.scrollTop=0;
   };
@@ -25255,7 +25288,7 @@ function vcPayLinkPick(btn){
   vv.addEventListener('resize',fit);vv.addEventListener('scroll',fit);
 }
 function _payPickRow(x){
-  const r=x.r,c=r.claim,ph=c&&payWaPhone(c.phone)?vcFormatPhone(c.phone,false).replace(/^\+91 /,''):'';
+  const r=x.r,c=r.claim,ph=_payWhoTxt(c).replace(/(^| )\+91 /,'$1');
   const who=_payName((r.pays.find(p=>p.payer)||{}).payer)||(r.pays.length&&r.pays.every(p=>p.mode==='cash')?'Cash':'');
   const id=[who,ph||(r.utrs.length?'Ref '+r.utrs.join(', '):'')].filter(Boolean).map(esc).join(' · ')||'No name or phone';
   return'<button type="button" class="pk-row" data-key="'+esc(r.key)+'"><span class="pp-a">'+esc(_payShort(_payInr(r.paid)))+'</span><span class="pp-t">'+esc(_payWhen(_payRowAt(r)))+'</span><span class="pk-w">'+id+'</span>'
@@ -25289,7 +25322,7 @@ function vcPayLinkCard(){
     if(_o)_again='<div id="vc-pay-again" style="color:#8F5E00;font-size:13px;line-height:1.5;margin-bottom:10px;">Same QR was already paid'+(_o.date?' on '+esc(fmtDate(_o.date)):'')+(_o.invNo?' (bill '+esc(_o.invNo)+')':'')+'. New order, or paid twice?</div>';}
   if(_vcPayLink)c.innerHTML='<div class="card-title">💳 Paid by UPI'+(_lc?' + Cash':'')+'</div>'+_seg+'<div style="font-size:15px;font-weight:600;">'+esc(_payInr(_vcPayLink.paid))+'</div>'
     +(_lc?'<div class="list-sub">UPI '+esc(_payInr(Math.max(0,_vcPayLink.paid-_lc)))+' + Cash '+esc(_payInr(_lc))+' (taken with the QR)</div>':'')
-    +'<div class="list-sub" style="margin-bottom:10px;">'+(_vcPayLink.utrs.length?'Ref '+esc(_vcPayLink.utrs.join(', ')):'No UPI reference')+'</div>'+_again+'<button class="btn btn-o btn-sm" onclick="vcPayUnlinkBill()">Remove link</button>'+_cashBox;
+    +'<div class="list-sub" style="margin-bottom:10px;">'+(_payWhoTxt(_payClaim(_vcPayLink.claimId))?esc(_payWhoTxt(_payClaim(_vcPayLink.claimId)))+' · ':'')+(_vcPayLink.utrs.length?'Ref '+esc(_vcPayLink.utrs.join(', ')):'No UPI reference')+'</div>'+_again+'<button class="btn btn-o btn-sm" onclick="vcPayUnlinkBill()">Remove link</button>'+_cashBox;
   else c.innerHTML='<div class="card-title">💳 Payment</div>'+_seg+'<div class="list-sub" style="margin-bottom:10px;">Paid by UPI? Link the payment so the bill matches the money received.</div><button class="btn btn-o btn-sm" onclick="vcPayLinkPick(this)">Link a received payment</button>'+_cashBox;
   vcOnlSync();
 }
@@ -25914,7 +25947,7 @@ function vcCpnBilled(inv){
 // ── payment QR ──
 function vcTakeCpnSoon(){clearTimeout(_vcCpnTakeTimer);_vcCpnTakeTimer=setTimeout(vcTakeCpnCheck,350);}
 function _vcTakePrice(){return parseFloat(document.getElementById('vc-take-price')?.value)||0;}
-function _vcTakePhone(){return document.getElementById('vc-take-phone')?.value||'';}
+function _vcTakePhone(){const v=document.getElementById('vc-take-phone')?.value||'';return payUser(v)?'':v;} // v15.66.0: digits in a username are not a phone
 function vcTakeCpnCheck(){
   const b=document.getElementById('vc-take-cpn');if(!b)return;
   if(_vcTakeId){const q=_payClaim(_vcTakeId);if(q&&q.cpnCode){b.innerHTML='<div class="list-sub">🎟 Coupon '+esc(q.cpnCode)+' · '+esc(cpnInr(q.cpnAmt))+' off · order '+esc(cpnInr(q.listPrice))+'</div>';return;}}
