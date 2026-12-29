@@ -1,5 +1,5 @@
 // Vismaad Creations — Google Apps Script Backend (CORS-safe version)
-// v20 - JOURNEY MAP AND EXPECTED DAYS (for app v15.64.0, tracking page v1.3.0). track also answers, for each parcel, start
+// v20 - JOURNEY MAP AND EXPECTED DAYS (for app v15.65.0, tracking page v1.3.0). track also answers, for each parcel, start
 //      (town it leaves from) and days (first and last expected day), both from column trkPlan of Invoices, and pin: the
 //      first four digits of the customer's PIN, enough for a town on the map. The whole PIN is never sent.
 //      SETUP: none. Merging to main deploys it.
