@@ -3,10 +3,16 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.64.0
+APP: Vismaad Creations v15.65.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 29-Dec-2026 - v15.64.0: NO QUESTION OVER A FEW PAISE. Nothing to set up. Code.gs unchanged. No saved data and no total is changed. The owner approved it.
+LAST_CHANGE: 29-Dec-2026 - v15.65.0: EXPECTED DATES FROM OUR OWN PAST PARCELS, AND A MAP ON THE CUSTOMER'S PAGE. Nothing to set up. Needs Code.gs v20. No amount is changed. The owner approved the plan and pictures.
+(JM1) Expected dates: 8 or more past parcels with the same courier, starting town and state give the usual quickest to the usual slowest day, plus one to spare (_vcUsualDays); else the standard days as before. Worked out once, when the dispatch message is made, and kept on the bill (trkPlan), so message, page and "days ahead of schedule" agree.
+(JM2) Only true delivery dates count (vcTrueTook): before v15.0.0 India Post's "delivered on" was the day of the import.
+(JM3) Where a parcel starts (vcParcelStart): India Post's booking office; before that the supplier's town for a dropship bill and Patiala for own stock; a bill with both kinds waits for the booking office. Supplier has a new box, Parcels leave from (fromCity), filled from the name until it is saved.
+(JM4) t/ v1.3.0: journey map (journey.js, map.js) drawn by the page itself, no map service. The page gets the first four digits of the PIN only.
+TESTS: test_journey_map_v865.js.
+PREV_CHANGE: 29-Dec-2026 - v15.64.0: NO QUESTION OVER A FEW PAISE. Nothing to set up. Code.gs unchanged. No saved data and no total is changed. The owner approved it.
 (PQ1) Cause: a customer paid an old QR a second time. Its sale was already billed, so the new payment had no QR behind it and even 5 paise asked "Payment is less than the bill". Now a gap under ₹1 never asks (PAY_ASK_FROM); it still goes on the bill as UPI payment adjustment. ₹1 to ₹10 less still asks, unless the app itself took it off that QR.
 (PQ2) When the linked payment came on a QR that was already paid, the payment card on the bill form says so with the date and bill number (payRepeatOf), in case the customer paid twice by mistake.
 TESTS: test_paise_quiet_v864.js.
@@ -3189,6 +3195,7 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
       <div class="fg"><label>GSTIN</label><input id="sup-gstin" placeholder="03XXXXXXXXX" style="text-transform:uppercase"/></div>
     </div>
     <div class="fg"><label>Address</label><textarea id="sup-address" rows="2" placeholder="City, State"></textarea></div>
+    <div class="fg"><label for="sup-from">Parcels leave from</label><input id="sup-from" maxlength="30" autocomplete="off" placeholder="City, for dropship parcels"/></div>
     <div class="fg"><label>Notes</label><input id="sup-notes" placeholder="Any extra details"/></div>
     <div style="background:var(--goldp);border-radius:8px;padding:10px 12px;margin-bottom:14px;">
       <div style="font-size:12px;font-weight:600;color:var(--brown);margin-bottom:8px;">Opening Balance (enter retrospectively any time)</div>
@@ -6038,7 +6045,7 @@ function _pBool(v){return v===true||v==='true'||v==='TRUE'||v===1||v==='1';}
 // v15.19.0: the sheet's copy of a bill is newer, so this device takes all of it. Before, each field was copied only when it
 // was not blank, so a cleared note or tracking number stayed here (and could be sent back), and totals were never copied.
 // A blank never replaces what a bill cannot be without; a column the sheet does not have leaves this device's value alone.
-const _INV_NEVER_BLANK=new Set(['trkName','invNo','invDate','fy','custName','custState','isGST','isIntra','grandTotal','gstAmt','taxableExcl','suitsTotal','itemCount','itemsSummary','itemsArr','invoiceStatus','status','payMode','dispatchMethod','invUpdatedAt']);
+const _INV_NEVER_BLANK=new Set(['trkName','trkPlan','invNo','invDate','fy','custName','custState','isGST','isIntra','grandTotal','gstAmt','taxableExcl','suitsTotal','itemCount','itemsSummary','itemsArr','invoiceStatus','status','payMode','dispatchMethod','invUpdatedAt']);
 const _INV_ZERO_BLANK=new Set(['discount','shipping','shippingCost','costPrice','qrAdj','cpnAmt']);
 function _mergeNewerInvoice(local,r){
   const p=parseInvoiceRow(r);
@@ -10294,11 +10301,11 @@ function shareTrackingWhatsApp(){
   const trackRaw=inv.tracking||'';
   if(!trackRaw){toast('⚠️ No tracking number on this invoice');return;}
   const trackNos=trackRaw.split(',').map(t=>t.trim()).filter(Boolean);
-  const hadName=inv.trkName;
-  const msg=buildTrackingMessage(trackNos,inv.custName,inv.dispatchDate,inv.dispatchMethod,inv.courierOverride,vcTrackLink(inv));
+  const had=inv.trkName+'|'+inv.trkPlan;
+  const msg=buildTrackingMessage(trackNos,inv.custName,inv.dispatchDate,inv.dispatchMethod,inv.courierOverride,vcTrackLink(inv),vcPlanParcels(inv,trackNos));
   const url='https://wa.me/'+ph+'?text='+encodeURIComponent(msg);
   window.open(url,'_blank');
-  if(inv.trkName!==hadName)gsWriteConfirmed(SHEETS.invoices,flattenInvoice(inv)).then(ok=>{if(!ok)toast('⚠️ The tracking link is not in the sheet yet. Tap sync, or the customer cannot open it.',6000);}); // v15.50.0
+  if(inv.trkName+'|'+inv.trkPlan!==had)gsWriteConfirmed(SHEETS.invoices,flattenInvoice(inv)).then(ok=>{if(!ok)toast('⚠️ The tracking link is not in the sheet yet. Tap sync, or the customer cannot open it.',6000);}); // v15.50.0
   closeShareModal();
 }
 
@@ -11052,10 +11059,10 @@ function _vcTrackSaved(inv,newTracking,oldTracking){
       const allNos=newTracking.split(',').map(function(t){return t.trim();}).filter(Boolean);
       const oldNos=oldTracking.split(',').map(function(t){return t.trim();}).filter(Boolean);
       const addedNos=allNos.filter(function(t){return t&&!oldNos.includes(t);});
-      let msg;
+      let msg;const plan=vcPlanParcels(inv,allNos); // v15.65.0
       if(!oldTracking.trim()||oldNos.length===0){
         // First time adding tracking — use full dispatch message
-        msg=buildTrackingMessage(allNos,inv.custName,inv.dispatchDate,inv.dispatchMethod,inv.courierOverride,vcTrackLink(inv));
+        msg=buildTrackingMessage(allNos,inv.custName,inv.dispatchDate,inv.dispatchMethod,inv.courierOverride,vcTrackLink(inv),plan);
       }else{
         // Additional packages added — use followup message
         msg=buildFollowupTrackingMessage(addedNos,allNos,inv.custName,inv.dispatchMethod,inv.courierOverride,vcTrackLink(inv));
@@ -14370,7 +14377,7 @@ function getFestivalMessage(festKey,custName,approx,inv,trackNo,trackIndex,total
           });
         }
         const groups=nos.length?groupTrackingByCourier(nos,inv.dispatchMethod,inv.courierOverride):[];
-        const diff=deliveryAheadDays(dispRaw,deliveredIso,groups);
+        const diff=deliveryAheadDays(dispRaw,deliveredIso,groups,_vcPlan(inv));
         if(diff>0)daysEarlyLine=' — '+diff+' day'+(diff>1?'s':'')+' ahead of schedule!';
       }
     }catch(e){}
@@ -17444,7 +17451,7 @@ function openAddSupplier() {
   _editingSupId = null;
   document.getElementById('sup-modal-title').textContent = '🏭 Add Supplier';
   document.getElementById('sup-modal-id').value = '';
-  ['sup-name','sup-phone','sup-gstin','sup-address','sup-notes','sup-opening-owed','sup-opening-theyowe'].forEach(id => {
+  ['sup-name','sup-phone','sup-gstin','sup-address','sup-from','sup-notes','sup-opening-owed','sup-opening-theyowe'].forEach(id => {
     const el = document.getElementById(id); if (el) el.value = '';
   });
   document.getElementById('sup-modal').classList.add('open');
@@ -17460,6 +17467,7 @@ function openEditSupplier(id) {
   document.getElementById('sup-phone').value = s.phone || '';
   document.getElementById('sup-gstin').value = s.gstin || '';
   document.getElementById('sup-address').value = s.address || '';
+  document.getElementById('sup-from').value = vcSupTown(s);
   document.getElementById('sup-notes').value = s.notes || '';
   document.getElementById('sup-opening-owed').value = s.openingOwed || '';
   document.getElementById('sup-opening-theyowe').value = s.openingTheyOwe || '';
@@ -17476,6 +17484,7 @@ function saveSupplier() {
     phone: document.getElementById('sup-phone').value,
     gstin: (document.getElementById('sup-gstin').value || '').toUpperCase(),
     address: document.getElementById('sup-address').value,
+    fromCity: vcTownClean(document.getElementById('sup-from').value),
     notes: document.getElementById('sup-notes').value,
     openingOwed: parseFloat(document.getElementById('sup-opening-owed').value) || 0,
     openingTheyOwe: parseFloat(document.getElementById('sup-opening-theyowe').value) || 0,
@@ -21041,22 +21050,94 @@ function groupTrackingByCourier(trackNos,dispatchMethod,courierOverride){
 // Mixed-courier invoices take the WIDEST window (earliest min, latest max) — the customer has
 // everything only when the slowest parcel arrives, but the first may come much sooner.
 const DELIVERY_WINDOW_DAYS={indiapost:[4,9],dtdc:[2,5],bluedart:[2,5],_default:[3,8]};
-function deliveryWindowRange(groups){
+function deliveryWindowRange(groups,plan){ // plan: v15.65.0, the days worked out for these parcels (_vcPlan)
   let lo=null,hi=null;
+  const take=function(w){if(lo===null||w[0]<lo)lo=w[0];if(hi===null||w[1]>hi)hi=w[1];};
   (groups||[]).forEach(function(g){
     const w=(g&&Object.prototype.hasOwnProperty.call(DELIVERY_WINDOW_DAYS,g.courierCode)&&DELIVERY_WINDOW_DAYS[g.courierCode])||DELIVERY_WINDOW_DAYS._default; // v14.60.1: own keys only
-    if(lo===null||w[0]<lo)lo=w[0];
-    if(hi===null||w[1]>hi)hi=w[1];
+    const nos=plan&&g&&Array.isArray(g.nos)&&g.nos.length?g.nos:[null];
+    nos.forEach(function(n){const p=n===null?null:_vcPlanOf(plan,n);take(p&&p.d||w);});
   });
   if(lo===null){lo=DELIVERY_WINDOW_DAYS._default[0];hi=DELIVERY_WINDOW_DAYS._default[1];}
   return[lo,hi];
 }
+// ── v15.65.0: WHERE A PARCEL STARTS, AND ITS EXPECTED DAYS FROM OUR OWN PAST PARCELS ──
+// Kept on the bill as trkPlan {number:{s:town it leaves from,d:[first day,last day]}} when the message is made, so the
+// message, the customer's page and "days ahead of schedule" always say the same. No d = the standard days of the courier.
+const SHIP_TOWN='Patiala',PLAN_MIN=8;
+function vcTownClean(v){return String(v==null?'':v).replace(/<[^>]*>/g,'').replace(/[^\p{L}\p{M}\s.'-]/gu,'').replace(/\s+/g,' ').trim().slice(0,30);}
+// The supplier's own box; until it is filled, a town in the name ("... Bathinda")
+function vcSupTown(s){
+  if(!s)return'';
+  const t=vcTownClean(s.fromCity);if(t)return t;
+  const m=/\b(bathinda|patiala|ludhiana|amritsar|jalandhar|chandigarh|delhi|jaipur|surat|ahmedabad|mumbai|kolkata)\b/i.exec(s.name||'');
+  return m?m[1][0].toUpperCase()+m[1].slice(1).toLowerCase():'';
+}
+// India Post's booking office, when it is a town we post from
+function _vcOfficeTown(at){
+  const t=String(at||'').toLowerCase();if(!t)return'';
+  if(/govt\.? printing press|\bpatiala\b/.test(t))return SHIP_TOWN;
+  return suppliers.map(vcSupTown).find(x=>x&&(' '+t+' ').includes(' '+x.toLowerCase()+' '))||'';
+}
+// '' = not known: a bill with both kinds, before India Post tells the booking office
+function vcParcelStart(inv,td){
+  const at=_vcOfficeTown(td&&td.bookedAt);if(at)return at;
+  const it=expandItems(inv.itemsArr||[]),d=it.filter(isDS);
+  if(!d.length)return SHIP_TOWN;
+  if(d.length<it.length)return'';
+  const t=[...new Set(d.map(x=>vcSupTown(suppliers.find(s=>String(s.id)===String(x.dsSupId)))))];
+  return t.length===1?t[0]:'';
+}
+// Days a parcel really took, or -1. Before v15.0.0 "delivered on" of India Post was the day of the import, so it counts
+// only when India Post's own delivery scan has the same date.
+function vcTrueTook(td){
+  if(!td||!_isDeliveredStatus(td.status)||/return|sender|\brto\b/i.test(td.lastEvent||''))return-1;
+  const a=vcBookedIso(td.bookedOn),b=toISODate(td.deliveredOn);if(!a||!b||b>today())return-1;
+  if(td.source!=='track123'){const e=_vcIpIst(td.lastEventTime);if(!e||e.date!==b||!/deliver/i.test(td.lastEvent||''))return-1;}
+  const n=Math.round((Date.parse(b)-Date.parse(a))/864e5);return n>=0&&n<=60?n:-1;
+}
+const _vcRoute=(code,start,state)=>[code,start,String(state||'').replace(/&/g,'and')].join('|').toLowerCase().replace(/[^a-z|]/g,'');
+function _vcTookTable(){
+  const t=new Map(),seen=new Set();
+  invoices.forEach(inv=>String(inv.tracking||'').split(',').forEach(x=>{
+    const no=x.trim().toUpperCase();if(!no||seen.has(no)||!inv.custState)return;
+    const td=tdGet(no),n=vcTrueTook(td);if(n<0)return;
+    const s=vcParcelStart(inv,td);if(!s)return;
+    seen.add(no);const k=_vcRoute(getCourierInfo(no,inv.dispatchMethod,inv.courierOverride).courierCode,s,inv.custState);
+    if(!t.has(k))t.set(k,[]);t.get(k).push(n);}));
+  return t;
+}
+// From the usual quickest to the usual slowest (the odd parcel at either end left out) and one day to spare
+function _vcUsualDays(list){
+  if(!list||list.length<PLAN_MIN)return null;
+  const a=[...list].sort((x,y)=>x-y),n=a.length-1,lo=Math.max(1,a[Math.floor(n*.1)]);
+  return[lo,Math.max(lo+1,a[Math.ceil(n*.9)]+1)];
+}
+function _vcPlan(inv){const o=inv&&typeof inv.trkPlan==='string'?tryParse(inv.trkPlan):null;return o&&typeof o==='object'&&!Array.isArray(o)?o:{};}
+function _vcPlanOf(plan,no){
+  const k=String(no).trim().toUpperCase(),p=plan&&Object.prototype.hasOwnProperty.call(plan,k)?plan[k]:null;if(!p||typeof p!=='object')return null;
+  const d=p.d,ok=Array.isArray(d)&&d.length===2&&d.every(n=>Number.isInteger(n)&&n>0&&n<=61)&&d[0]<=d[1];
+  return{s:vcTownClean(p.s),d:ok?d:null};
+}
+// What was told to the customer stays; only a new number is worked out
+function vcPlanParcels(inv,nos){
+  const old=_vcPlan(inv),out={};let t=null;
+  nos.forEach(x=>{
+    const no=String(x).trim().toUpperCase();if(!/^[A-Z0-9-]{5,30}$/.test(no))return;
+    if(_vcPlanOf(old,no)){out[no]=old[no];return;}
+    const s=vcParcelStart(inv,tdGet(no)),p={};
+    if(s){p.s=s;t=t||_vcTookTable();const d=_vcUsualDays(t.get(_vcRoute(getCourierInfo(no,inv.dispatchMethod,inv.courierOverride).courierCode,s,inv.custState)));if(d)p.d=d;}
+    out[no]=p;});
+  const j=JSON.stringify(out);
+  if(j!==inv.trkPlan){inv.trkPlan=j;inv.invUpdatedAt=new Date().toISOString();save();}
+  return out;
+}
 // v14.60.1: a date from the sheet arrived as long text, dispatchDate+'T00:00:00' became an
 // invalid date and the line was silently dropped. Any stored shape is now read through
 // toISODate; a blank or unreadable date counts from today, as a blank one always did.
-function buildDeliveryWindowText(dispatchDate,groups){
+function buildDeliveryWindowText(dispatchDate,groups,plan){
   try{
-    const r=deliveryWindowRange(groups),lo=r[0],hi=r[1];
+    const r=deliveryWindowRange(groups,plan),lo=r[0],hi=r[1];
     const iso=toISODate(dispatchDate);
     let base=iso?new Date(iso+'T00:00:00'):new Date();
     if(isNaN(base.getTime()))base=new Date();
@@ -21078,11 +21159,11 @@ function buildDeliveryWindowText(dispatchDate,groups){
 }
 // v14.60.1: whole days the parcel arrived BEFORE the last day of the range we quoted
 // (option 2). Was dispatch + 10 days for every courier. 0 when on time, late, or a date is missing.
-function deliveryAheadDays(dispatchDate,deliveredOn,groups){
+function deliveryAheadDays(dispatchDate,deliveredOn,groups,plan){
   try{
     const a=toISODate(dispatchDate),b=toISODate(deliveredOn);
     if(!a||!b)return 0;
-    const end=new Date(a+'T00:00:00');end.setDate(end.getDate()+deliveryWindowRange(groups)[1]);
+    const end=new Date(a+'T00:00:00');end.setDate(end.getDate()+deliveryWindowRange(groups,plan)[1]);
     const got=new Date(b+'T00:00:00');
     if(isNaN(end.getTime())||isNaN(got.getTime()))return 0;
     if(b<a)return 0; // delivered before it was sent: a bad courier date, say nothing
@@ -21155,14 +21236,14 @@ function _vcFollowLine(link,many){return link?'Follow your parcel'+(many?'s':'')
 const COURIER_SITE={indiapost:'www.indiapost.gov.in',dtdc:'www.dtdc.in',bluedart:'www.bluedart.com'};
 // The WhatsApp message when a bill is dispatched. v15.49.0: short, one line per parcel; the courier's
 // website is named only when this device has no tracking link to give.
-function buildTrackingMessage(trackNos,custName,dispatchDate,dispatchMethod,courierOverride,link){
+function buildTrackingMessage(trackNos,custName,dispatchDate,dispatchMethod,courierOverride,link,plan){
   const many=trackNos.length>1;
   const groups=groupTrackingByCourier(trackNos,dispatchMethod,courierOverride);
   const nos=trackNos.map(function(t,i){
     const c=getCourierInfo(t,dispatchMethod,courierOverride).name;
     return many?'Parcel '+(i+1)+', '+c+': '+t:c+' tracking no.: '+t;
   }).join('\n');
-  const eta=buildDeliveryWindowText(dispatchDate,groups);
+  const eta=buildDeliveryWindowText(dispatchDate,groups,plan);
   return 'Dear '+custName+',\n\n'
     +'Your order has been dispatched'+(many?' in '+trackNos.length+' parcels':'')+'.\n\n'
     +nos+'\n'

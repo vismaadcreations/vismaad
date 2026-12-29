@@ -1,4 +1,8 @@
 // Vismaad Creations — Google Apps Script Backend (CORS-safe version)
+// v20 - JOURNEY MAP AND EXPECTED DAYS (for app v15.65.0, tracking page v1.3.0). track also answers, for each parcel, start
+//      (town it leaves from) and days (first and last expected day), both from column trkPlan of Invoices, and pin: the
+//      first four digits of the customer's PIN, enough for a town on the map. The whole PIN is never sent.
+//      SETUP: none. Merging to main deploys it.
 // v19 - TRACKING LINK BY NAME (for app v15.50.0). track&k= also takes a customer's name, harpreet or harpreet2, kept in
 //      column trkName of Invoices as n-harpreet2. A name can be guessed: the owner was told, and chose that it shows the
 //      same as a signed link and never closes. A name found on two bills is refused. Signed links already sent work as
@@ -982,6 +986,8 @@ function linkTrackInv(ss, inv) {
   const rows = nos.length ? linkRows(ss, 'Tracking', nos) : {};
   let ov = {}; try { ov = JSON.parse(String(inv.courierOverride || '{}')) || {}; } catch (e) {}
   const manual = _wTrue(inv.deliveredManual);
+  let plan = {}; try { plan = JSON.parse(String(inv.trkPlan || '{}')) || {}; } catch (e) {} // v20
+  const pin = String(inv.custPin || '').replace(/\s/g, ''), area = /^[1-9]\d{5}$/.test(pin) ? pin.slice(0, 4) : '';
   return { ok: true, name: linkFirstName(inv.custName), sent: toYMD(inv.dispatchDate), via: linkText(inv.dispatchMethod),
     manual: manual, manualOn: manual ? toYMD(inv.deliveredManualOn) : '',
     parcels: nos.map(no => {
@@ -990,7 +996,9 @@ function linkTrackInv(ss, inv) {
       scans = (Array.isArray(scans) ? scans : []).filter(x => Array.isArray(x) && linkIso(x[0]) && x[1]).slice(-20).map(x => [linkIso(x[0]), linkText(x[1]), linkText(x[2])]);
       const ev = linkText(t.lastEventDetail) || linkText(t.lastEvent), at = linkIso(t.lastEventTime);
       if (!scans.length && ev && at) scans = [[at, ev, linkText(t.lastEventLocation)]];
-      return { no: no, via: linkText(ov[no]), status: linkText(t.status), booked: toYMD(t.bookedOn), from: linkText(t.bookedAt), to: linkText(t.destination),
+      const pl = Object.prototype.hasOwnProperty.call(plan, no) && plan[no] || {}, d = pl.d;
+      const days = Array.isArray(d) && d.length === 2 && d.every(n => Number.isInteger(n) && n > 0 && n <= 61) && d[0] <= d[1] ? d : null;
+      return { no: no, start: typeof pl.s === 'string' ? linkText(pl.s) : '', days: days, pin: area, via: linkText(ov[no]), status: linkText(t.status), booked: toYMD(t.bookedOn), from: linkText(t.bookedAt), to: linkText(t.destination),
         scans: scans, delivered: toYMD(t.deliveredOn), updated: linkIso(t.updatedAt) };
     }) };
 }

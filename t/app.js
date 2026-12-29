@@ -1,4 +1,4 @@
-// Vismaad Creations tracking page (v1.2.0). Everything from the sheet goes in as text, never as HTML.
+// Vismaad Creations tracking page (v1.3.0). Everything from the sheet goes in as text, never as HTML.
 (function(){
 'use strict';
 const API='https://script.google.com/macros/s/AKfycbwpfwN3NXnsxyOnYUyiMvEYCLJJaqzFqzuIWMSJ2XLucP6LEHZ4nLhGuuew2HtDmEIgbQ/exec';
@@ -41,14 +41,16 @@ function clean(d){
   const list=Array.isArray(d.parcels)?d.parcels.filter(p=>p&&typeof p==='object'&&/^[A-Z0-9-]{5,30}$/.test(str(p.no))):[];
   return{name:str(d.name),sent:ymd(str(d.sent)),via:str(d.via),manual:d.manual===true,manualOn:ymd(str(d.manualOn)),parcels:list.map(p=>({
     no:p.no,via:str(p.via),status:str(p.status),booked:ymd(str(p.booked)),from:str(p.from),to:str(p.to),delivered:ymd(str(p.delivered)),updated:str(p.updated),
+    start:str(p.start),pin:str(p.pin),days:Array.isArray(p.days)&&p.days.length===2&&p.days.every(n=>Number.isInteger(n)&&n>0&&n<=61)&&p.days[0]<=p.days[1]?p.days:null,
     scans:(Array.isArray(p.scans)?p.scans:[]).filter(x=>Array.isArray(x)&&!isNaN(Date.parse(x[0]))&&x[1]).map(x=>[String(x[0]),String(x[1]),str(x[2])])}))}}
 
+let maps=[];
 function parcelCard(p,i,many,bill){
   const c=courier(p.no,p.via,bill.via),st=bill.manual?3:stage(p),l=p.scans[p.scans.length-1],card=el('section','card');
   if(many)card.append(el('div','s','Parcel '+(i+1)+' of '+many));
   const from=p.booked||bill.sent;
-  if(st<3&&from){const a=addDays(from,c.days[0]),b=addDays(from,c.days[1]);
-    if(b>=todayIst())card.append(el('div','eta','Expected between '+(a.slice(0,7)===b.slice(0,7)?+a.slice(8):day(a,a.slice(0,4)!==b.slice(0,4)))+' and '+day(b,true)))}
+  if(st<3&&from){const w=p.days||c.days,a=addDays(from,w[0]),b=addDays(from,w[1]); // days: worked out in the app from past parcels, the same as in the WhatsApp message
+    if(b>=todayIst())card.append(el('div','eta',a<=todayIst()?'Expected by '+day(b,true):'Expected between '+(a.slice(0,7)===b.slice(0,7)?+a.slice(8):day(a,a.slice(0,4)!==b.slice(0,4)))+' and '+day(b,true)))}
   card.append(el('div','big',st===3?'Delivered':l?say(l[1],l[2]):HEAD[st]));
   if(st===3){const on=p.delivered||bill.manualOn;if(on)card.append(el('div','','On '+day(on,true)))}
   else if(l)card.append(el('div','',when(l[0])));
@@ -61,18 +63,26 @@ function parcelCard(p,i,many,bill){
   if(!p.scans.length&&!p.booked)box.append(el('p','s','The first scan will show here once '+c.name+' records it.'));
   if(p.updated&&when(p.updated))box.append(el('p','s','Last updated '+when(p.updated)));
   if(c.url&&st<3){const a=el('a','btn','Check '+c.name+' for the latest');a.href=c.url(p.no);a.target='_blank';a.rel='noopener noreferrer';box.append(a)}
-  return[card,box]}
+  const map=el('section','card mapc');map.hidden=true;maps.push([map,Object.assign({stage:st},p)]);
+  return[card,map,box]}
 
 function render(d){
+  maps=[];
   const b=clean(d),out=$('out');out.textContent='';
   const st=b.parcels.map(p=>b.manual?3:stage(p)),all=st.length?st.every(x=>x===3):b.manual,hi=b.name?b.name+', your':'Your';
   $('title').textContent=all?hi+' suit has arrived':st.includes(3)?hi+' suits are arriving':b.parcels.length?hi+' suit is on its way':hi+' suit is being packed';
   if(!b.parcels.length&&!all)message('Your tracking number will show here shortly. Please open this link again in a little while.');
   b.parcels.forEach((p,i)=>out.append(...parcelCard(p,i,b.parcels.length>1?b.parcels.length:0,b)));
+  showMaps();
   const f=el('section','card film');f.append(el('b','','Please film the parcel being opened.'),el('div','','We need the video to help with a refund or exchange.'));if(b.parcels.length)out.append(f);
   const p=b.parcels[0];show3d({name:b.name,city:p?p.to:'',no:p?p.no:'',done:all})}
 function message(t,retry){const c=el('section','card');c.append(el('p','',t));if(retry){const x=el('button','btn','Try again');x.type='button';x.style.cssText='width:100%;border:0';x.onclick=load;c.append(x)}$('out').append(c)}
 
+// The map comes after the words, and without it the page is as before
+function showMaps(){
+  const list=maps;if(!list.some(m=>m[1].pin||m[1].to))return;
+  script('map.js?v=1.0.0').then(()=>script('journey.js?v=1.0.0')).then(()=>list.forEach(([card,o])=>{
+    try{const v=window.VJourney.draw(o);if(v){card.append(v);card.hidden=false}}catch(e){}})).catch(()=>{})}
 function script(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.append(s)})}
 let shown=false;
 function show3d(o){
