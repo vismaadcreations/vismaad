@@ -3,10 +3,14 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.63.0
+APP: Vismaad Creations v15.64.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 29-Dec-2026 - v15.63.0: THE OTHER PHONE IS CHECKED BEFORE THE SALES BOOK PRINTS. Nothing to set up. Code.gs unchanged. No calculation is changed. The owner agreed.
+LAST_CHANGE: 29-Dec-2026 - v15.64.0: NO QUESTION OVER A FEW PAISE. Nothing to set up. Code.gs unchanged. No saved data and no total is changed. The owner approved it.
+(PQ1) Cause: a customer paid an old QR a second time. Its sale was already billed, so the new payment had no QR behind it and even 5 paise asked "Payment is less than the bill". Now a gap under ₹1 never asks (PAY_ASK_FROM); it still goes on the bill as UPI payment adjustment. ₹1 to ₹10 less still asks, unless the app itself took it off that QR.
+(PQ2) When the linked payment came on a QR that was already paid, the payment card on the bill form says so with the date and bill number (payRepeatOf), in case the customer paid twice by mistake.
+TESTS: test_paise_quiet_v864.js.
+PREV_CHANGE: 29-Dec-2026 - v15.63.0: THE OTHER PHONE IS CHECKED BEFORE THE SALES BOOK PRINTS. Nothing to set up. Code.gs unchanged. No calculation is changed. The owner agreed.
 (TP1) Two phones printing the Sales Book at the same moment could use the same page numbers. Now new pages print only after a sync and a "hold" in the PrintLog sheet (_sbClaim: status claim, or tap on an iPhone; write it, read again, give way if another phone has one). If the sheet cannot be reached the book is not printed; invoices and labels still can be.
 (TP2) Print page: "Checking the other phone…", then it prints. iPhone prints only straight from a tap, so there it shows Print now, good for 90 seconds. A hold ends by itself: claim after 3 minutes, tap after 30, sooner when the app is opened there.
 (TP3) The Sales Book page uses the same hold when it prepares pages, and keeps it (status ask, 30 minutes) until "Did all pages print?" is answered.
@@ -3798,7 +3802,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 </script>
 <script>
 // ── v14.50.0 PAY CORE: plain calculations for UPI payment confirmation and the parcel label. No screen or sheet access here. ──
-var PAY_DAYS=5,PAY_MAX_STEP=999,PAY_PICK_FROM=10,PAY_ADJ_MAX=10,PAY_SMS_MAX=1000;
+var PAY_DAYS=5,PAY_MAX_STEP=999,PAY_PICK_FROM=10,PAY_ADJ_MAX=10,PAY_ASK_FROM=1,PAY_SMS_MAX=1000;
 function _payCents(x){const n=parseFloat(x);return isFinite(n)?Math.round(n*100):NaN;}
 function _payStr(v,max){return typeof v==='string'?v.slice(0,max||PAY_SMS_MAX*10):'';}
 function _payPad(n){return String(n).padStart(2,'0');}
@@ -4363,19 +4367,27 @@ function payUnbilledOld(view,todayStr){
   return (view&&view.toBill||[]).filter(r=>r.date&&r.date<todayStr).map(r=>Object.assign({},r,{days:Math.max(1,Math.round((t-Date.parse(r.date+'T00:00:00Z'))/86400000))}));
 }
 // How the money received compares with the bill. Only up to ₹10 below the bill becomes an adjustment.
-// auto = the paise the app itself took off this sale; a bigger gap must be asked about (v14.50.1).
+// auto = the paise the app itself took off this sale; a bigger gap must be asked about (v14.50.1), from ₹1 up (v15.64.0).
 function payBillAdj(grand,paid,auto){
   const g=_payCents(grand),p=_payCents(paid),a=Math.max(0,_payCents(auto)||0);
   if(!isFinite(g)||!isFinite(p))return{kind:'short',adj:0,diff:0};
   if(p===g)return{kind:'exact',adj:0};
   if(p>g)return{kind:'over',adj:0,diff:(p-g)/100};
-  if(g-p<=PAY_ADJ_MAX*100)return{kind:'adjust',adj:(g-p)/100,ask:(g-p)>a};
+  if(g-p<=PAY_ADJ_MAX*100)return{kind:'adjust',adj:(g-p)/100,ask:g-p>a&&g-p>=PAY_ASK_FROM*100};
   return{kind:'short',adj:0,diff:(g-p)/100};
 }
 function payOwnGap(c){
   if(!c)return 0;
   const p=_payCents(c.price),a=_payCents(c.amount);
   return isFinite(p)&&isFinite(a)&&p>a?(p-a)/100:0;
+}
+// v15.64.0: this payment came on a QR that was already paid (its sale has its money). Gives that earlier sale's row, newest first, or null.
+function payRepeatOf(row,view){
+  if(!row||row.claim||!view)return null;
+  const p=(row.pays||[]).find(x=>payCleanUtr(x.utr));if(!p)return null;
+  const a=_payCents(p.amount),at=_payTime(p.txnAt);
+  return (view.done||[]).concat(view.toBill||[]).filter(r=>{const c=r.claim;return c&&_payCents(c.amount)===a&&payOwnGap(c)>0&&!(isFinite(at)&&_payTime(c.createdAt)>at+600000);})
+    .sort((x,y)=>String(y.claim.createdAt||'').localeCompare(String(x.claim.createdAt||'')))[0]||null;
 }
 function payDupAmounts(view){
   const n={};(view&&view.waiting||[]).forEach(c=>{const k=_payCents(c.amount);if(isFinite(k))n[k]=(n[k]||0)+1;});
@@ -25191,9 +25203,12 @@ function vcPayLinkCard(){
   const _lc=_vcPayLink?payCashAmt(_vcPayLink.cash):0; // v14.83.0: cash taken with the QR
   const _cashBox='<div class="fg" style="margin:14px 0 0;"><label for="vc-pay-cash">💵 Cash received ₹ (if paid part or all in cash)</label><input id="vc-pay-cash" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0" style="max-width:220px;width:100%;" value="'+(payCashAmt(_vcPayCash)||'')+'" oninput="vcPayCashInput(this)"/></div>';
   const _seg='<div class="vc-mode-sw vc-pmseg" id="vc-pm-seg" role="group" aria-label="Payment"><button type="button" class="vc-mode-b" id="vc-pm-pre" onclick="vcPayModeSet(\'Prepaid\')">Prepaid</button><button type="button" class="vc-mode-b" id="vc-pm-cod" onclick="vcPayModeSet(\'COD\')">Cash on delivery</button></div>'; // v15.53.0: Online
+  let _again=''; // v15.64.0
+  if(_vcPayLink){const _v=vcPayViewNow(),_o=payRepeatOf(_v.toBill.find(x=>x.key===_vcPayLink.key),_v);
+    if(_o)_again='<div id="vc-pay-again" style="color:#8F5E00;font-size:13px;line-height:1.5;margin-bottom:10px;">Same QR was already paid'+(_o.date?' on '+esc(fmtDate(_o.date)):'')+(_o.invNo?' (bill '+esc(_o.invNo)+')':'')+'. New order, or paid twice?</div>';}
   if(_vcPayLink)c.innerHTML='<div class="card-title">💳 Paid by UPI'+(_lc?' + Cash':'')+'</div>'+_seg+'<div style="font-size:15px;font-weight:600;">'+esc(_payInr(_vcPayLink.paid))+'</div>'
     +(_lc?'<div class="list-sub">UPI '+esc(_payInr(Math.max(0,_vcPayLink.paid-_lc)))+' + Cash '+esc(_payInr(_lc))+' (taken with the QR)</div>':'')
-    +'<div class="list-sub" style="margin-bottom:10px;">'+(_vcPayLink.utrs.length?'Ref '+esc(_vcPayLink.utrs.join(', ')):'No UPI reference')+'</div><button class="btn btn-o btn-sm" onclick="vcPayUnlinkBill()">Remove link</button>'+_cashBox;
+    +'<div class="list-sub" style="margin-bottom:10px;">'+(_vcPayLink.utrs.length?'Ref '+esc(_vcPayLink.utrs.join(', ')):'No UPI reference')+'</div>'+_again+'<button class="btn btn-o btn-sm" onclick="vcPayUnlinkBill()">Remove link</button>'+_cashBox;
   else c.innerHTML='<div class="card-title">💳 Payment</div>'+_seg+'<div class="list-sub" style="margin-bottom:10px;">Paid by UPI? Link the payment so the bill matches the money received.</div><button class="btn btn-o btn-sm" onclick="vcPayLinkPick(this)">Link a received payment</button>'+_cashBox;
   vcOnlSync();
 }
@@ -25210,7 +25225,7 @@ async function vcPayGate(){
     if(!r){_vcPayLink=null;vcPayLinkCard();toast('⚠️ The linked payment was billed on another device. Link another one.',6000);return false;}
     const _cash=payCashAmt(_vcPayCash),_paid=Math.round((r.paid+_cash)*100)/100; // v14.83.0: plus cash typed on the bill
     const a=payBillAdj(grand,_paid,payOwnGap(r.claim)),refs=r.utrs.join(','); // v14.50.1 fix 8
-    if(a.kind==='adjust'&&a.ask&&!(await _payAsk('Payment is less than the bill','The customer paid '+esc(_payInr(_paid))+', which is '+esc(_payInr(a.adj))+' less than this bill and more than the paise the app took off the QR. Show '+esc(_payInr(a.adj))+' as UPI payment adjustment, so the bill equals the money received?')))return false;
+    if(a.kind==='adjust'&&a.ask&&!(await _payAsk('Payment is less than the bill','The customer paid '+esc(_payInr(_paid))+', which is '+esc(_payInr(a.adj))+' less than this bill. Show '+esc(_payInr(a.adj))+' as UPI payment adjustment, so the bill equals the money received?')))return false;
     if(a.kind==='over'&&!(await _payAsk('Paid more than the bill','The customer paid '+esc(_payInr(_paid))+', which is '+esc(_payInr(a.diff))+' more than this bill. The bill will show '+esc(_payInr(grand))+'. Bill it anyway?')))return false;
     if(a.kind==='short'&&!(await _payAsk('Bill is more than the payment','This bill is '+esc(_payInr(a.diff))+' more than the payment'+(_cash?'s':' linked')+' ('+esc(_payInr(_paid))+'). Bill it anyway?')))return false;
     const _rc=payCashAmt(r.cash);
@@ -25257,7 +25272,7 @@ function vcPayRecalcNote(){
   const _paid=Math.round((_vcPayLink.paid+_cash)*100)/100;
   const g=calcTotals(items,ship,disc).grandIncl,a=payBillAdj(g,_paid,payOwnGap(lr&&lr.claim));
   let t=_cash?'<div class="list-row"><span>UPI '+esc(_payInr(_vcPayLink.paid))+' + Cash '+esc(_payInr(_cash))+'</span><strong>'+esc(_payInr(_paid))+'</strong></div>':'';
-  if(a.kind==='adjust')t+=(a.ask?'<div class="list-row" style="color:#8F5E00;font-size:13px;"><span>More than the QR paise, you will be asked</span><span>⚠️</span></div>':'')+'<div class="list-row" style="color:#c0392b;"><span>UPI payment adjustment</span><strong>−'+esc(_payInr(a.adj))+'</strong></div><div class="list-row" data-uibar="Bill total" style="font-weight:700;"><span>Bill total = paid</span><strong>'+esc(_payInr(_paid))+'</strong></div>';
+  if(a.kind==='adjust')t+=(a.ask?'<div class="list-row" style="color:#8F5E00;font-size:13px;"><span>Paid less than the bill, you will be asked</span><span>⚠️</span></div>':'')+'<div class="list-row" style="color:#c0392b;"><span>UPI payment adjustment</span><strong>−'+esc(_payInr(a.adj))+'</strong></div><div class="list-row" data-uibar="Bill total" style="font-weight:700;"><span>Bill total = paid</span><strong>'+esc(_payInr(_paid))+'</strong></div>';
   else if(a.kind==='exact')t+='<div class="list-row" style="color:#1A6E37;"><span>Matches the '+(_cash?'payments':'UPI payment')+'</span><strong>✓</strong></div>';
   else t+='<div class="list-row" style="color:#C0392B;font-size:13px;"><span>Payment'+(_cash?'s':' linked')+': '+esc(_payInr(_paid))+'</span><strong>'+(a.kind==='over'?'paid '+esc(_payInr(a.diff))+' more':'bill '+esc(_payInr(a.diff))+' more')+'</strong></div>';
   sb.insertAdjacentHTML('beforeend',t);
