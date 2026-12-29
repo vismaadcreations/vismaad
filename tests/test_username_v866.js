@@ -103,15 +103,15 @@ P('Choosing a payment on the bill: username in the row and in search, and on the
   await p.locator('.pk-row',{hasText:'1,849.97'}).click();assert.match(await p.innerText('#vc-paylink-card'),/@priya\.k_22/);assert.equal(await p.inputValue('#c-whatsapp'),'');
 });
 // ── phone added later ──
-P('Add phone number from "…" on a waiting and a received sale; the username stays',async p=>{
+P('Add phone or username from "…" on a waiting and a received sale; the username stays',async p=>{
   for(const [a,id] of [['2,249.94','C2'],['1,849.97','C1']]){
-    assert.ok((await menu(p,a)).some(x=>/Add phone number/.test(x)));await pick(p,'Add phone number');assert.equal(await p.evaluate(()=>document.activeElement.id),'vc-addr-phone');
+    assert.ok((await menu(p,a)).some(x=>/Add phone or username/.test(x)));await pick(p,'Add phone or username');assert.equal(await p.evaluate(()=>document.activeElement.id),'vc-addr-phone');
     await p.fill('#vc-addr-phone','\u202a+91 98765 33333\u202c');await p.click('#vc-addr-modal >> text="Save"');const c=await claim(p,id);assert.equal(c.phone,'+91 98765 33333');assert.ok(c.user);
-    const t=await row(p,a).innerText();assert.match(t,/98765 33333/);assert.match(t,/@/);assert.ok((await menu(p,a)).some(x=>/Change phone number/.test(x)));assert.ok((await p.$$eval('#ui-sheet-bg button',l=>l.map(b=>b.textContent))).some(x=>/Open chat/.test(x)));await p.click('.ui-sheet-cancel');
+    const t=await row(p,a).innerText();assert.match(t,/98765 33333/);assert.match(t,/@/);assert.ok((await menu(p,a)).some(x=>/Change phone or username/.test(x)));assert.ok((await p.$$eval('#ui-sheet-bg button',l=>l.map(b=>b.textContent))).some(x=>/Open chat/.test(x)));await p.click('.ui-sheet-cancel');
   }
 });
 P('A wrong phone number is refused and nothing is saved',async p=>{
-  await menu(p,'2,249.94');await pick(p,'Add phone number');for(const x of ['12345','abc','98765O3210','@simi']){await p.fill('#vc-addr-phone',x);await p.click('#vc-addr-modal >> text="Save"');assert.ok(await p.isVisible('#vc-addr-modal.open'),x);}
+  await menu(p,'2,249.94');await pick(p,'Add phone or username');for(const x of ['12345','abc','98765O3210','@simi']){await p.fill('#vc-addr-phone',x);await p.click('#vc-addr-modal >> text="Save"');assert.ok(await p.isVisible('#vc-addr-modal.open'),x);}
   assert.equal((await claim(p,'C2')).phone,'');
 });
 P('Pasted address message fills the phone too; it is saved only on Save',async p=>{
@@ -120,15 +120,45 @@ P('Pasted address message fills the phone too; it is saved only on Save',async p
   await p.click('#vc-addr-modal >> text="Save"');const c=await claim(p,'C2');assert.equal(c.phone,'+91 98765 44444');assert.equal(String(c.pin),'141002');
 });
 P('Only a number in the pasted message: the phone is filled',async p=>{
-  await menu(p,'2,249.94');await pick(p,'Add phone number');await clip(p,'98765 44444');await p.click('text=Paste customer\'s message');await p.waitForTimeout(200);assert.equal(await p.inputValue('#vc-addr-phone'),'+91 98765 44444');
+  await menu(p,'2,249.94');await pick(p,'Add phone or username');await clip(p,'98765 44444');await p.click('text=Paste customer\'s message');await p.waitForTimeout(200);assert.equal(await p.inputValue('#vc-addr-phone'),'+91 98765 44444');
 });
 P('Another number in the message never replaces the saved one; it is pointed out',async p=>{
   await menu(p,'1,549.97');await pick(p,'Add address');await clip(p,'Simi Kaur\nH No 12, Model Town\nLudhiana Punjab\n141002\nMob 98765 44444');await p.click('text=Paste customer\'s message');await p.waitForTimeout(200);
   assert.equal(await p.inputValue('#vc-addr-phone'),'+91 98765 00003');assert.match(await p.innerText('#vc-addr-note'),/98765 44444/);
 });
 P('Changing only the phone keeps a confirmed address confirmed',async p=>{
-  await menu(p,'1,549.97');await pick(p,'Change phone number');await p.fill('#vc-addr-phone','98765 55555');await p.click('#vc-addr-modal >> text="Save"');const c=await claim(p,'C3');assert.equal(c.phone,'+91 98765 55555');assert.ok(c.addrOkMs);
+  await menu(p,'1,549.97');await pick(p,'Change phone or username');await p.fill('#vc-addr-phone','98765 55555');await p.click('#vc-addr-modal >> text="Save"');const c=await claim(p,'C3');assert.equal(c.phone,'+91 98765 55555');assert.ok(c.addrOkMs);
 },()=>{const d=data();Object.assign(d.claims[2],{address:'H No 1, Street\nPatiala',pin:'147001',addrOkMs:NOW-6e4});return d;});
+P('Username added from "…" to a waiting and a received sale that had none; WhatsApp does not open',async p=>{
+  for(const [a,id] of [['999.96','C4'],['1,849.97','C1']]){
+    await menu(p,a);await pick(p,'Add phone or username');await p.fill('#vc-addr-user',' New.Name_1 ');await p.click('#vc-addr-modal >> text="Save"');
+    assert.equal((await claim(p,id)).user,'@new.name_1');assert.equal((await claim(p,id)).phone,'');assert.match(await row(p,a).innerText(),/@new\.name_1/);
+  }
+  assert.equal(await p.evaluate(()=>__open.length),0);
+  await p.waitForTimeout(1500);assert.equal(p.be.sheets.PayClaims.find(x=>x.id==='C4').user,'@new.name_1');
+},()=>{const d=data();delete d.claims[0].user;return d;});
+P('Phone and username can be saved together; emptying the username removes only it',async p=>{
+  await menu(p,'999.96');await pick(p,'Add phone or username');await p.fill('#vc-addr-user','@both');await p.fill('#vc-addr-phone','98765 66666');await p.click('#vc-addr-modal >> text="Save"');
+  let c=await claim(p,'C4');assert.equal(c.user,'@both');assert.equal(c.phone,'+91 98765 66666');
+  await menu(p,'999.96');await pick(p,'Change phone or username');assert.equal(await p.inputValue('#vc-addr-user'),'@both');await p.fill('#vc-addr-user','');await p.click('#vc-addr-modal >> text="Save"');
+  c=await claim(p,'C4');assert.equal(c.user,'');assert.equal(c.phone,'+91 98765 66666');
+});
+P('A wrong username is refused and nothing is saved',async p=>{
+  await menu(p,'999.96');await pick(p,'Add phone or username');for(const x of ['two words','<b>x</b>','98765 43210','a']){await p.fill('#vc-addr-user',x);await p.click('#vc-addr-modal >> text="Save"');assert.ok(await p.isVisible('#vc-addr-modal.open'),x);}
+  assert.ok(!(await claim(p,'C4')).user);
+});
+P('Share QR saves a username or number typed after the QR was made; an empty box changes nothing',async p=>{
+  await p.evaluate(()=>{window.__shared=0;Object.defineProperty(navigator,'share',{configurable:true,value:async()=>{__shared++;}});});
+  await row(p,'999.96').locator('button:has-text("QR")').click();await p.waitForTimeout(300);await p.fill('#vc-take-phone','late_user');await p.click('#vc-take-single >> text=Share QR');
+  assert.equal((await claim(p,'C4')).user,'@late_user');
+  await p.fill('#vc-take-phone','98765 77777');await p.click('#vc-take-single >> text=Share QR');let c=await claim(p,'C4');assert.equal(c.phone,'+91 98765 77777');assert.equal(c.user,'@late_user');
+  await p.fill('#vc-take-phone','');await p.click('#vc-take-single >> text=Share QR');c=await claim(p,'C4');assert.equal(c.phone,'+91 98765 77777');assert.equal(await p.evaluate(()=>__shared),3);
+  await p.fill('#vc-take-phone','two words');await p.click('#vc-take-single >> text=Share QR');assert.equal(await p.evaluate(()=>__shared),3);assert.match(await toastOf(p),/not a WhatsApp number or username/);
+});
+P('Share all on a split QR saves it too',async p=>{
+  await p.evaluate(()=>{Object.defineProperty(navigator,'share',{configurable:true,value:async()=>{}});});
+  await take(p,'','3000');await p.click('#vc-take-split');await p.waitForTimeout(400);await p.fill('#vc-take-phone','@split.one');await p.click('#vc-take-parts >> text=Share all');assert.equal((await newest(p)).user,'@split.one');
+});
 // ── safety and sizes ──
 P('Security: code planted as a username never shows or runs',async p=>{
   for(const q of ['','img']){await p.fill('#pp-q',q);await p.waitForTimeout(250);}await p.fill('#pp-q','');await p.waitForTimeout(250);

@@ -3,10 +3,14 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.66.0
+APP: Vismaad Creations v15.67.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 29-Dec-2026 - v15.66.0: WHATSAPP CUSTOMERS WITH ONLY A USERNAME. Nothing to set up. Code.gs unchanged (the new user column is added to PayClaims on first save). No amount and no matching is changed. The owner approved it.
+LAST_CHANGE: 30-Dec-2026 - v15.67.0: USERNAME ON A SALE ALREADY MADE. Nothing to set up. Code.gs unchanged. No amount is changed. The owner asked for it and approved it.
+(US1) "…" on a waiting or received sale: Add / Change phone or username. The Phone and address window has a username box; Save keeps it without opening WhatsApp.
+(US2) Share QR and Share all also save the number or username in the box; before, only Send on WhatsApp did (_payTakeSave, used by all three).
+TESTS: test_username_v866.js.
+PREV_CHANGE: 29-Dec-2026 - v15.66.0: WHATSAPP CUSTOMERS WITH ONLY A USERNAME. Nothing to set up. Code.gs unchanged (the new user column is added to PayClaims on first save). No amount and no matching is changed. The owner approved it.
 (UN1) Take payment's number box also takes a username (payTakeWho, payUser; saved as claim.user, always with @). It shows with the sale on the Payments page, in the "…" details, Link to order, the payment list on the bill, the linked card and the Payment received window, and both searches find it (_payWhoTxt).
 (UN2) Send on WhatsApp for a username opens WhatsApp's list of chats with the message typed and the QR copied; the owner picks the chat.
 (UN3) "…" has Add / Change phone number. The address window is now Phone and address; Paste customer's message fills an empty phone box too.
@@ -24240,7 +24244,7 @@ function _payShareNow(files,text,fallback){
   if(n)toast((n[0]==='@'?'Username':'Number')+' copied ('+n+'). Paste it in WhatsApp search.',6000);
 }
 function vcPayShareParts(){
-  const c=_payClaim(_vcTakeId);if(!c)return;
+  const c=_payClaim(_vcTakeId);if(!c||!_payTakeSave(c))return;
   const parts=payParts(c),text=vcPayMsgFor(c,payQrMsgSplit(parts,S.upiName,S.upiId)); // v14.67.0
   const cvs=parts.map((p,i)=>_payPartImage(c,i)).filter(Boolean);
   const fallback=()=>{
@@ -24288,8 +24292,16 @@ function vcPayShareImage(c){
   x.font='20px Arial';x.fillText('Scan with any UPI app',W/2,760);
   return cv;
 }
+// v15.67.0: keeps the number or username in the box on the sale (Send on WhatsApp and Share). false = neither, and it says so. Empty changes nothing.
+function _payTakeSave(c){
+  const el=document.getElementById('vc-take-phone'),box=String(el&&el.value||'').trim(),who=payTakeWho(box);
+  if(who.bad){toast('⚠️ This is not a WhatsApp number or username. Copy it again from WhatsApp.',6000);if(el)el.focus();return false;}
+  const patch=who.user&&(payUser(c.user)!==who.user||c.phone)?{user:who.user,phone:''}:who.phone&&vcIntlDigits(c.phone)!==vcIntlDigits(box)?{phone:vcFormatPhone(box,false)}:null; // v14.71.0
+  if(patch){_paySetClaim(c.id,patch);vcxPush();vcPayRefresh();}
+  return true;
+}
 function vcPayShare(){
-  const c=_payClaim(_vcTakeId);if(!c)return;
+  const c=_payClaim(_vcTakeId);if(!c||!_payTakeSave(c))return;
   const text=vcPayMsgFor(c,payQrMsg(c.amount,S.upiName,S.upiId)); // v14.67.0
   const cv=vcPayShareImage(c);
   const fallback=()=>{
@@ -24306,10 +24318,9 @@ function vcPayShare(){
 function vcPaySendWa(){
   const c=_payClaim(_vcTakeId);if(!c)return;
   const el=document.getElementById('vc-take-phone'),box=String(el&&el.value||'').trim(),who=payTakeWho(box),raw=who.phone?box:'';
-  if(!who.phone&&!who.user){toast(box?'⚠️ This is not a WhatsApp number or username. Copy it again from WhatsApp.':'⚠️ Paste the customer\'s WhatsApp number or username first, or use Share.',6000);if(el)el.focus();return;}
+  if(!box){toast('⚠️ Paste the customer\'s WhatsApp number or username first, or use Share.',6000);if(el)el.focus();return;}
+  if(!_payTakeSave(c))return;
   const _in=who.user?'In WhatsApp, pick '+who.user+', then ':'In WhatsApp, '; // v15.66.0: no number, so WhatsApp shows the list of chats with the message typed
-  if(who.user){if(payUser(c.user)!==who.user||c.phone){_paySetClaim(c.id,{user:who.user,phone:''});vcxPush();vcPayRefresh();}}
-  else if(vcIntlDigits(c.phone)!==vcIntlDigits(raw)){_paySetClaim(c.id,{phone:vcFormatPhone(raw,false)});vcxPush();vcPayRefresh();} // v14.71.0
   const _parts=payParts(c); // v14.52.0
   if(_parts.length){
     const copyingP=_payCopyCanvas(_payPartImage(c,0),null);
@@ -24851,7 +24862,7 @@ function _payAddrOpts(c){
   const id=c.id,has=!!String(c.address||'').trim(),ok=!!_payAgo(c.addrOkMs),o=[];
   if(has&&!ok&&payWaPhone(c.phone))o.push({label:'📍 Check address with customer',fn:()=>vcAddrSend(id)});
   if(has&&!ok)o.push({label:'✅ Address OK',fn:()=>vcAddrOk(id)});
-  o.push({label:payWaPhone(c.phone)?'📱 Change phone number':'📱 Add phone number',fn:()=>vcAddrEdit(id,true)}); // v15.66.0
+  o.push({label:payWaPhone(c.phone)?'📱 Change phone or username':'📱 Add phone or username',fn:()=>vcAddrEdit(id,true)}); // v15.66.0
   o.push({label:has?'✏️ Change address':'📍 Add address',fn:()=>vcAddrEdit(id)});
   return o;
 }
@@ -25115,13 +25126,14 @@ function vcAddrEdit(id,phFirst){ // v15.66.0: the phone number too
     +'<div style="font-size:13px;color:#636366;margin-bottom:10px;overflow-wrap:anywhere;">Sale '+esc(_payInr(c.amount))+(payUser(c.user)?' · '+esc(payUser(c.user)):'')+'</div>'
     +'<button type="button" class="btn btn-o btn-sm" style="margin-bottom:10px;" onclick="vcAddrPaste()">📋 Paste customer\'s message</button>'
     +'<div class="fg"><label for="vc-addr-phone">Phone number</label><input id="vc-addr-phone" type="tel" inputmode="tel" maxlength="40" autocomplete="off" placeholder="98765 43210"/></div>'
+    +'<div class="fg"><label for="vc-addr-user">WhatsApp username (if the number is hidden)</label><input id="vc-addr-user" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="60" autocomplete="off" placeholder="@username"/></div>' // v15.67.0
     +'<div class="fg"><label for="vc-addr-text">Address</label><textarea id="vc-addr-text" rows="4" maxlength="500" placeholder="House No, Street, City"></textarea></div>'
     +'<div class="fg"><label for="vc-addr-pin">PIN code</label><input id="vc-addr-pin" type="tel" inputmode="numeric" maxlength="6" placeholder="6-digit PIN code"/></div>'
     +'<div id="vc-addr-note" role="status" style="display:none;font-size:12px;color:#636366;margin-bottom:8px;line-height:1.5;"></div>'
     +'<div class="btn-row"><button type="button" class="btn btn-p" onclick="vcAddrSave()">Save</button><button type="button" class="btn btn-o" onclick="vcAddrClose()">Close</button></div></div>');
   document.getElementById('vc-addr-text').value=c.address||'';
   document.getElementById('vc-addr-pin').value=addrPin(c.pin);
-  const f=document.getElementById('vc-addr-phone');f.value=vcFormatPhone(c.phone,false);
+  const f=document.getElementById('vc-addr-phone');f.value=vcFormatPhone(c.phone,false);document.getElementById('vc-addr-user').value=payUser(c.user);
   m.classList.add('open');if(phFirst===true)f.focus();
 }
 async function vcAddrPaste(){
@@ -25149,13 +25161,15 @@ function vcAddrSave(){
   if(pinRaw&&!pin){toast('⚠️ The PIN code must be 6 digits.');return;}
   const phRaw=String(document.getElementById('vc-addr-phone')?.value||'').trim(),who=payTakeWho(phRaw); // v15.66.0
   if(phRaw&&!who.phone){toast('⚠️ This phone number does not look right.');return;}
+  const usRaw=String(document.getElementById('vc-addr-user')?.value||'').trim(),us=payUser(usRaw),usCh=us!==payUser(c.user); // v15.67.0
+  if(usRaw&&!us){toast('⚠️ This is not a WhatsApp username. It has no spaces: letters, digits, dots and _ only.',6000);return;}
   if(!pin&&address)pin=addrPinFrom(address,getStateFromPin);
   const phNew=who.phone?vcFormatPhone(phRaw,false):'',phCh=vcIntlDigits(phNew)!==vcIntlDigits(c.phone);
   const changed=!addrSame({address:c.address||'',pin:c.pin||''},{address,pin});
-  const patch={address,pin};if(phCh)patch.phone=phNew;
+  const patch={address,pin};if(phCh)patch.phone=phNew;if(usCh)patch.user=us;
   if(changed){patch.addrOkMs='';patch.addrSentMs='';}
   _paySetClaim(c.id,patch);vcxPush();vcAddrClose();vcPayRefresh();
-  toast(!changed&&phCh?(phNew?'✅ Phone number saved':'Phone number removed'):!address?(c.address?'Address removed':'✅ Saved'):changed&&_payAgo(c.addrOkMs)?'✅ Address saved. Check it with the customer again.':'✅ Address saved');
+  toast(!changed&&(phCh||usCh)?(phCh&&usCh?'✅ Saved':phCh?(phNew?'✅ Phone number saved':'Phone number removed'):us?'✅ Username saved':'Username removed'):!address?(c.address?'Address removed':'✅ Saved'):changed&&_payAgo(c.addrOkMs)?'✅ Address saved. Check it with the customer again.':'✅ Address saved');
 }
 function buildPaymentsPage(){return'<div id="vc-pay"></div>';}
 // v15.39.0 SIMPLER PAGE. The top (Take payment, search) is made once, so typing is never lost; #vc-pay-body is redrawn.
