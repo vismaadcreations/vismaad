@@ -68,6 +68,9 @@ await T('Sheet: start, days and the first four PIN digits only; never the whole 
   assert.equal(p.start,'Patiala');assert.deepEqual(p.days,[1,5]);assert.equal(p.pin,'1430');assert.equal(p.from,'Bathinda City SO');for(const x of['143001','98765','Mall','4321','Rani'])assert(!t.includes(x),x)});
 await T('Sheet: old bills, damaged plans and odd PINs still answer',()=>{for(const x of[{},{trkPlan:''},{trkPlan:'{bad'},{trkPlan:'[]'},{trkPlan:'null'},{trkPlan:'{"EP111111111IN":{"d":[5,1],"s":{"a":1}}}'},{trkPlan:'{"EP111111111IN":{"d":["=1",2]}}'}]){const p=JSON.parse(gs([row('1','asha',x)],[TR('EP111111111IN')])('asha')).parcels[0];assert.equal(p.start,'');assert.equal(p.days,null)}
   for(const[v,w]of[['',''],['14300',''],['143 001','1430'],['abc',''],['0123456',''],['143001 Punjab','']])assert.equal(JSON.parse(gs([row('1','asha',{custPin:v})],[TR('EP111111111IN')])('asha')).parcels[0].pin,w,v)});
+await T('Sheet: a parcel India Post has not scanned yet (booked 2001, office INDIA) has no booking date or office',()=>{for(const x of[{bookedOn:'2001-01-01',bookedAt:'INDIA'},{bookedOn:'Mon Jan 01 2001 00:00:00 GMT+0530',bookedAt:'N/A'},{bookedOn:'',bookedAt:'—'}]){const p=JSON.parse(gs([row('1','asha')],[TR('EP111111111IN',x)])('asha')).parcels[0];assert.equal(p.booked,'');assert.equal(p.from,'')}});
+await T('Sheet: a bill sent before the app kept a start: own stock is Patiala; dropship, both kinds and damaged suits are not guessed',()=>{for(const[i,w]of[[[own],'Patiala'],[[ds()],''],[[own,ds()],''],[[],''],['{bad',''],[[null],''],['7','']])assert.equal(JSON.parse(gs([row('1','asha',{itemsArr:typeof i==='string'?i:JSON.stringify(i)})],[TR('EP111111111IN')])('asha')).parcels[0].start,w,JSON.stringify(i));
+  assert.equal(JSON.parse(gs([row('1','asha',{itemsArr:JSON.stringify([own]),trkPlan:'{"EP111111111IN":{}}'})],[TR('EP111111111IN')])('asha')).parcels[0].start,'')});
 })()}
 
 async function pageTests(){
