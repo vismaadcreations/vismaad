@@ -3,10 +3,14 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.74.0
+APP: Vismaad Creations v15.75.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 30-Dec-2026 - v15.74.0: TRACKING: WHICH PARCELS CHANGED IN THE LAST INDIA POST IMPORT. Nothing to set up. Code.gs unchanged (new column chg on Tracking, added by itself). The owner approved it from pictures.
+LAST_CHANGE: 31-Dec-2026 - v15.75.0: TWO RARE TIMING FAULTS. Nothing to set up. Code.gs unchanged. No amount and no saved data is changed. The owner approved the diagnosis and the fix.
+(TM1) BUG FIX: two reads of one sheet in the same millisecond (gsRead) had the same callback name, so one was never answered and gave up after 30 seconds (payments could show late). Each read now has its own name.
+(TM2) BUG FIX: a bill changed on two devices within one second, when one of the two times ended in .000 (or both were the same), was taken for one's own change: it was not sent, and the bill was then listed as differing. _ivSame now allows for lost milliseconds only on the sheet's side, and _ivSync compares the bills when the times are equal.
+TESTS: test_timing_v875.js. The tests now run side by side and in Indian time: tests/run.js, tests/README.md.
+PREV_CHANGE: 30-Dec-2026 - v15.74.0: TRACKING: WHICH PARCELS CHANGED IN THE LAST INDIA POST IMPORT. Nothing to set up. Code.gs unchanged (new column chg on Tracking, added by itself). The owner approved it from pictures.
 (IC1) One line (#ipt-chg) in place of "Last updated" and the green "Imported at" box: "3 parcels changed · 1 needs you", or "No parcel has moved". A tap shows each parcel with old and new words, at most 5; with more, four lines with counts (Needs you, Out for delivery, Delivered, Moved) that open one at a time. A parcel opens its bill. Shipping costs changed and missing tariffs are inside, at the bottom.
 (IC2) _vcIpApplyRows compares the old and new scan and keeps the old one on the parcel: chg = [time of the import, event, place, status]. It goes to the sheet with the parcel, so the phone shows the same line. A later import with nothing new keeps it for that day.
 (IC3) Not a change: a parcel still not scanned (booked 01-01-2001), no details, delivered before. Needs you = _vcIpProblem (absent, refused, returned, door locked ...). The message after an import gives the number changed, not the number of records.
@@ -5127,9 +5131,10 @@ const _ivObj=k=>{const v=lsGet(k,{});return v&&typeof v==='object'&&!Array.isArr
 let _invBase=_ivObj('vc_inv_base'),_invDiff=_ivObj('vc_inv_diff'),_invTold=(v=>Array.isArray(v)?v.filter(x=>x&&typeof x==='object'):[])(lsGet('vc_inv_told',[]));
 const _invSeen=new Map(),_invWrote=new Map(),_ivKept={};
 const _ivMs=v=>{const t=v?new Date(v).getTime():NaN;return isFinite(t)?t:0;};
-// the sheet can drop milliseconds, so a time that ends in .000 counts as the same within a second
-const _ivSame=(a,b)=>{a=_ivMs(a);b=_ivMs(b);return a===b||(Math.abs(a-b)<1000&&(a%1000===0||b%1000===0));};
-const _ivAfter=(a,b)=>_ivMs(a)>_ivMs(b)&&!_ivSame(a,b);
+// The sheet can drop milliseconds: its 10:00:01.000 is the 10:00:01.300 of this device. Never the other way round (v15.75.0:
+// a change made on another device in the same second was taken for one's own when either time ended in .000).
+const _ivSame=(here,sheet)=>{here=_ivMs(here);sheet=_ivMs(sheet);return here===sheet||(sheet>0&&sheet%1000===0&&here-here%1000===sheet);};
+const _ivAfter=(a,b)=>_ivMs(a)>_ivMs(b);
 const _ivFlat=inv=>JSON.parse(JSON.stringify(flattenForSheet(inv)));
 function _ivSee(inv){_invSeen.set(String(inv.id),{t:inv.invUpdatedAt||'',j:JSON.stringify(flattenForSheet(inv))});}
 function _ivStore(){[['vc_inv_base',_invBase],['vc_inv_diff',_invDiff],['vc_inv_told',_invTold]].forEach(([k,v])=>{const j=JSON.stringify(v);if(_ivKept[k]===j)return;if(_ivKept[k]===undefined&&(j==='{}'||j==='[]')&&localStorage.getItem(k)===null){_ivKept[k]=j;return;}_ivKept[k]=j;lsSet(k,v);});}
@@ -5262,9 +5267,10 @@ function _ivSync(local,r,dirty,start){
   const id=String(local.id),rt=_ivMs(r.invUpdatedAt),lt=_ivMs(local.invUpdatedAt),e=_invBase[id],D=_invDiff[id];
   if(!rt||!lt)return false;
   if(e){
-    if((e.m||[]).some(t=>_ivSame(t,r.invUpdatedAt))){ // the sheet already has a change made here
+    const now=_ivSame(local.invUpdatedAt,r.invUpdatedAt),other=now&&!D&&_ivDiffList(_ivFlat(local),r).length>0; // v15.75.0: the same moment but not the same bill = another device's change
+    if(!other&&(e.m||[]).some(t=>_ivSame(t,r.invUpdatedAt))){ // the sheet already has a change made here
       if(D)D.row={...r};
-      if(_ivSame(r.invUpdatedAt,local.invUpdatedAt)){delete _invBase[id];dirty.delete(id);_ivSee(local);_ivCheck(local);return true;}
+      if(now){delete _invBase[id];dirty.delete(id);_ivSee(local);_ivCheck(local);return true;}
       if(!D)e.b={...r};e.t=r.invUpdatedAt;
     }else if(_ivAfter(r.invUpdatedAt,e.t)&&!_ivTake(local,r)){dirty.delete(id);return true;}
     dirty.add(id);return true;
@@ -5274,7 +5280,7 @@ function _ivSync(local,r,dirty,start){
     else _mergeNewerInvoice(local,r); // v15.19.0: the whole newer bill, blanks and totals included
     _ivSee(local);return true;
   }
-  if(dirty.has(id)&&_ivAfter(local.invUpdatedAt,r.invUpdatedAt))return true; // waiting to go up
+  if(dirty.has(id)&&_ivAfter(local.invUpdatedAt,r.invUpdatedAt)&&!_ivSame(local.invUpdatedAt,r.invUpdatedAt))return true; // waiting to go up
   if((_invWrote.get(id)||0)>=start)return true; // saved while this sync was reading: the row in hand is older
   if(_ivDiffList(_ivFlat(local),r).length)_invDiff[id]={row:{...r},at:(D&&D.at)||new Date().toISOString()};else delete _invDiff[id];
   return true;
@@ -5932,7 +5938,7 @@ function setSyncStatus(st){
 }
 function gsRead(sheet){
   return new Promise((resolve,reject)=>{
-    const cb='_gs_'+sheet.replace(/\W/g,'')+'_'+Date.now();
+    const cb='_gs_'+sheet.replace(/\W/g,'')+'_'+Date.now()+'_'+Math.floor(Math.random()*1e9); // v15.75.0: two reads in the same millisecond had one name, and one was never answered
     const s=document.createElement('script');
     // 30 second timeout — larger sheets need more time
     const timer=setTimeout(()=>{
@@ -7670,7 +7676,7 @@ function saveGstStartDate(v){
 }
 function gsArchivePreGst(cutoff){
   return new Promise((resolve,reject)=>{
-    const cb='_gs_archive_'+Date.now();
+    const cb='_gs_archive_'+Date.now()+'_'+Math.floor(Math.random()*1e9);
     const s=document.createElement('script');
     const timer=setTimeout(()=>{
       delete window[cb];try{document.head.removeChild(s);}catch{}

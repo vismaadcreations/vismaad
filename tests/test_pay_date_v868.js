@@ -1,7 +1,7 @@
 // v15.68.0: bill date and WhatsApp number from the linked payment, note about a later bill, lists above the keyboard. Made-up data only.
 const {makeBackend,openApp,waitIdle}=require('./harness');const assert=require('assert');
 const PH={width:390,height:844},SM={width:320,height:640},LP={width:1366,height:768},X='"><img src=x onerror=window.hk=1>';
-const NOW=Date.now(),ist=n=>new Date(NOW+198e5-n*864e5).toISOString().slice(0,10),loc=n=>{const d=new Date(NOW);d.setDate(d.getDate()-n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');},at=n=>ist(n)+'T11:00:00+05:30',dmy=s=>s.split('-').reverse().join('-');
+const NOW=Date.now(),ist=n=>new Date(NOW+198e5-n*864e5).toISOString().slice(0,10),loc=ist,at=n=>ist(n)+'T11:00:00+05:30',dmy=s=>s.split('-').reverse().join('-');
 const U=i=>'63391234000'+i,T0=new Date(NOW-36e5).toISOString();
 const SET={address:'Addr 1',phone:'9999999999',bizName:'Test Biz',gstin:'03ABCDE1234F1Z5',gstEnabled:true,gstStartDate:'2025-04-01',upiId:'x@upi',upiName:'T',updatedAt:T0};
 const pay=(i,amt,n,phone,o={})=>({al:{id:'U'+U(i),utr:U(i),amount:amt,txnAt:o.at||at(n),payer:'P '+i,src:'sms'},cl:phone===undefined?null:{id:'C'+i,amount:amt,price:amt,createdAt:at(n+1),phone,address:o.address||'',pin:o.pin||'',user:o.user||'',status:'open'},rec:{id:'U'+U(i),utr:U(i),claimId:o.to||'C'+i}});
