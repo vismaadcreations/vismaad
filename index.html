@@ -3,10 +3,14 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.75.0
+APP: Vismaad Creations v15.76.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 31-Dec-2026 - v15.75.0: THREE SMALL TIME FAULTS. Nothing to set up. Code.gs unchanged. No amount and no saved data is changed. The owner approved the diagnosis and the fix.
+LAST_CHANGE: 31-Dec-2026 - v15.76.0: OPEN THE CHAT OF A USERNAME CUSTOMER. Nothing to set up. Code.gs unchanged. No amount and no saved data is changed. The owner approved it after trying the link on the iPhone.
+(OC1) "…" on a waiting or received sale has Open chat when only a username is saved (wa.me/name, payWaChat). WhatsApp Business asks each time; Open link opens the chat.
+(OC2) Remind, Confirm, Send confirmation (Payment received window) and Send on WhatsApp go to that chat with the message in the link, not to the list of chats. With a number nothing changes; with neither, the list of chats opens as before.
+TESTS: test_username_v866.js.
+PREV_CHANGE: 31-Dec-2026 - v15.75.0: THREE SMALL TIME FAULTS. Nothing to set up. Code.gs unchanged. No amount and no saved data is changed. The owner approved the diagnosis and the fix.
 (TM1) BUG FIX: two reads of one sheet in the same millisecond (gsRead) had the same callback name, so one was never answered and gave up after 30 seconds (payments could show late). Each read now has its own name.
 (TM2) BUG FIX: a bill changed on two devices within one second, when one of the two times ended in .000 (or both were the same), was taken for one's own change: it was not sent, and the bill was then listed as differing. _ivSame now allows for lost milliseconds only on the sheet's side, and _ivSync compares the bills when the times are equal.
 (TM3) BUG FIX: Coupons page: a coupon sent or made between midnight and 5:30 am showed the day before (_cpnDay). Validity was always right.
@@ -4658,12 +4662,18 @@ function payClipPlatform(ua,touch){
   return'other';
 }
 function payWaLink(phone,text){return'https://wa.me/'+payFullNumber(phone).slice(1)+'?text='+encodeURIComponent(text||'');} // v14.60.2: 10-digit Indian numbers get 91
+// v15.76.0: the customer's own chat for a sale: by number, else by username (wa.me/name opens it; the owner tried it on the iPhone),
+// else WhatsApp's list of chats. text left out = nothing typed.
+function payWaChat(c,text){
+  const n=payFullNumber(c&&c.phone).slice(1),to=n||payUser(c&&c.user).slice(1);
+  return'https://wa.me/'+to+(text==null?'':'?text='+encodeURIComponent(text));
+}
 // v14.61.0 PAYMENT REMINDER. The QR message already gave the amount, so the reminder only says the product is held.
 function payRemindMsg(){
   return'Hi, just a gentle reminder that we are holding the product you selected. If you have changed your mind, please let us know so that we can offer it to other customers who are interested and waiting to buy it. Thank you! - Vismaad Creations';
 }
-// To the saved number; with none, wa.me opens WhatsApp to choose the chat.
-function payRemindLink(c){return payWaLink(c&&c.phone,payRemindMsg());}
+// To the saved number or username; with neither, wa.me opens WhatsApp to choose the chat.
+function payRemindLink(c){return payWaChat(c,payRemindMsg());}
 // "5 min ago". ms: a time in milliseconds (the sheet hands it back as text). '' when unreadable.
 // Plain digits only: Number() would also read "0x10" or "1e12" from a hand-edited sheet.
 function _payAgo(ms,nowMs){
@@ -24998,14 +25008,14 @@ function vcPayShare(){
 // The copy starts inside the tap (iPhone rule); the chat opens in a new tab so the app stays as it was.
 function vcPaySendWa(){
   const c=_payClaim(_vcTakeId);if(!c)return;
-  const el=document.getElementById('vc-take-phone'),box=String(el&&el.value||'').trim(),who=payTakeWho(box),raw=who.phone?box:'';
+  const el=document.getElementById('vc-take-phone'),box=String(el&&el.value||'').trim(),who=payTakeWho(box),to={phone:who.phone?box:'',user:who.user};
   if(!box){toast('⚠️ Paste the customer\'s WhatsApp number or username first, or use Share.',6000);if(el)el.focus();return;}
   if(!_payTakeSave(c))return;
-  const _in=who.user?'In WhatsApp, pick '+who.user+', then ':'In WhatsApp, '; // v15.66.0: no number, so WhatsApp shows the list of chats with the message typed
+  const _in=who.user?'If WhatsApp asks, tap Open link. Then ':'In WhatsApp, '; // v15.76.0: a username opens its own chat
   const _parts=payParts(c); // v14.52.0
   if(_parts.length){
     const copyingP=_payCopyCanvas(_payPartImage(c,0),null);
-    const urlP=payWaLink(raw,vcPayMsgFor(c,payQrMsgSplit(_parts,S.upiName,S.upiId))); // v14.67.0
+    const urlP=payWaChat(to,vcPayMsgFor(c,payQrMsgSplit(_parts,S.upiName,S.upiId))); // v14.67.0
     const wP=window.open(urlP,'_blank');if(!wP)location.href=urlP;
     toast(copyingP?'Part 1 QR copied. '+_in+'long-press the message box, tap Paste, then send. Then come back and tap Copy QR on part 2.':'⚠️ This browser cannot copy images. Use Share all instead.',8000);
     return;
@@ -25019,7 +25029,7 @@ function vcPaySendWa(){
       copying=true;
     }
   }catch(e){copying=false;}
-  const url=payWaLink(raw,vcPayMsgFor(c,payQrMsg(c.amount,S.upiName,S.upiId))); // v14.67.0
+  const url=payWaChat(to,vcPayMsgFor(c,payQrMsg(c.amount,S.upiName,S.upiId))); // v14.67.0
   const w=window.open(url,'_blank');
   if(!w)location.href=url;
   toast(copying?'QR copied. '+_in+'long-press the message box, tap Paste, then send.':'⚠️ This browser cannot copy images. Use Share QR instead.',6000);
@@ -25265,8 +25275,8 @@ function vcPayRemind(id){
 }
 // v14.63.0: open the customer's chat with nothing typed, to read what was discussed. Not counted as a reminder.
 function vcPayOpenChat(id){
-  const c=_payClaim(id);if(!c)return;const ph=payWaPhone(c.phone);if(!ph){toast('No WhatsApp number saved for this sale.');return;}
-  if(!window.open('https://wa.me/'+payFullNumber(c.phone).slice(1),'_blank'))toast('⚠️ Allow pop-ups for this app and try again.',5000);
+  const c=_payClaim(id);if(!c)return;if(!_payWhoTxt(c)){toast('No WhatsApp number or username saved for this sale.');return;}
+  if(!window.open(payWaChat(c),'_blank'))toast('⚠️ Allow pop-ups for this app and try again.',5000);
 }
 function vcPayCancelClaim(id){
   const c=_payClaim(id);if(!c)return;
@@ -25302,7 +25312,7 @@ function vcPayCancelDo(id,mode){
 function _payRowByKey(key){const k=payKeyArg(key);return vcPayViewNow().toBill.find(x=>payKeyArg(x.key)===k)||null;}
 function vcPayConfirm(key){
   const r=_payRowByKey(key);if(!r)return;
-  window.open(payWaLink(r.claim?r.claim.phone:'',payWaMsg(r.paid,r.date,r.utrs)),'_blank'); // v14.51.0: straight to the customer when the number is saved
+  window.open(payWaChat(r.claim,payWaMsg(r.paid,r.date,r.utrs)),'_blank'); // v14.51.0: straight to the customer when the number (v15.76.0: or username) is saved
   _paySetConfirmed(r);
 }
 function _paySetConfirmed(r){
@@ -25332,7 +25342,7 @@ function vcPayPromptCheck(){
     const r=list[0],k=payKeyArg(r.key);
     if(isOpen&&_payPromptKey===k)return;
     _payPromptKey=k;
-    const ph=r.claim?payWaPhone(r.claim.phone):'';
+    const ph=_payWhoTxt(r.claim); // v15.76.0: or a username
     const btns=(ph?'<button class="btn btn-p" id="vc-pay-rcv-send" style="width:100%;" onclick="vcPayPromptSend()">💬 Send confirmation</button>'
         :'<button class="btn btn-o" id="vc-pay-rcv-copy" style="width:100%;" onclick="vcPayCopyRupee(\''+k+'\')">Copy ₹ to find the chat</button>'
         +'<button class="btn btn-p" id="vc-pay-rcv-send" style="width:100%;" onclick="vcPayPromptSend()">💬 Send confirmation (choose chat)</button>')
@@ -25561,7 +25571,7 @@ function _payFacts(r,c){
 function vcPayRowMenu(key,btn){
   const r=_payRowByKey(key);if(!r)return;
   const c=r.claim,ph=c?payWaPhone(c.phone):'',u=payCleanUtr(r.utrs[0]||''),opts=[];
-  if(c&&ph)opts.push({label:'💬 Open chat',fn:()=>vcPayOpenChat(c.id)}); // v14.51.0 · v14.71.0
+  if(_payWhoTxt(c))opts.push({label:'💬 Open chat',fn:()=>vcPayOpenChat(c.id)}); // v14.51.0 · v14.71.0
   if(!c||r.check==='none'||r.confirmed)opts.push({label:'💬 '+(r.confirmed?'Confirm again':'Confirm')+' on WhatsApp',fn:()=>vcPayConfirm(r.key)});
   if(!ph)opts.push({label:'📋 Copy ₹ amount',fn:()=>vcPayCopyRupee(r.key)});
   if(c)opts.push(..._payAddrOpts(c));
@@ -25581,7 +25591,7 @@ function _payWaitHtml(c,tag){
 function vcPayWaitMenu(id,btn){
   const c=vcPayViewNow().waiting.find(x=>_vcIdArg(x.id)===String(id));if(!c)return;
   const opts=[];
-  if(payWaPhone(c.phone))opts.push({label:'💬 Open chat',fn:()=>vcPayOpenChat(c.id)});
+  if(_payWhoTxt(c))opts.push({label:'💬 Open chat',fn:()=>vcPayOpenChat(c.id)});
   if(c._paid)opts.push({label:'Show QR',fn:()=>vcPayReopen(c.id)});
   opts.push({label:'Mark paid',fn:()=>vcPayMarkModal(c.id)},{label:'+ Payment (part)',fn:()=>vcPayAddPart('C:'+c.id)},..._payAddrOpts(c),{label:'Cancel sale',danger:true,fn:()=>vcPayCancelClaim(c.id)});
   uiSheet(_payFacts(null,c),opts,btn);
