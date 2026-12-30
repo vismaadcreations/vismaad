@@ -73,7 +73,8 @@ P('A tap links that payment and closes the list; nothing links by itself',async 
   await form(p,{wa:'98765 00001'});await open(p);assert.equal(await p.evaluate(()=>_vcPayLink),null);
   await p.locator('.pk-row',{hasText:'2,100'}).click();assert.equal(await p.locator('#ui-sheet-bg').count(),0);
   assert.equal(await p.evaluate(()=>_vcPayLink.claimId),'C7');assert.match(await p.innerText('#vc-paylink-card'),/2,100\.00/);
-  assert.equal(await p.inputValue('#c-whatsapp'),'98765 00001');
+  // v15.68.0 (owner's rule): the payment's number is the WhatsApp number, the one typed before becomes the Phone
+  assert.equal(await p.inputValue('#c-whatsapp'),'+91 98765 00007');assert.equal(await p.inputValue('#c-phone'),'98765 00001');
 });
 P('Cancel, Escape and a tap outside close it without linking',async p=>{
   await open(p);await p.click('.ui-sheet-cancel');assert.equal(await p.locator('#ui-sheet-bg').count(),0);
