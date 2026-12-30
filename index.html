@@ -3,10 +3,17 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.67.0
+APP: Vismaad Creations v15.68.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 30-Dec-2026 - v15.67.0: USERNAME ON A SALE ALREADY MADE. Nothing to set up. Code.gs unchanged. No amount is changed. The owner asked for it and approved it.
+LAST_CHANGE: 30-Dec-2026 - v15.68.0: BILL DATE AND NUMBERS FROM THE PAYMENT, LISTS ABOVE THE KEYBOARD. Nothing to set up. Code.gs unchanged. Bills already made are not changed. The owner approved it.
+(DN1) A linked payment gives the bill its date (vcBillDateAuto; the last part when paid in parts), Walk-in and Online. A date set by hand stays; removing the link gives today. If the GST pack of that month is marked sent, the bill keeps today's date and says so (vcPayBillDay).
+(DN2) A bill with a later date already made: a note above Generate with a button for that date (vcDateNote, vcLaterBill), and in the message when the payment is linked. Never blocks.
+(DN3) Lists under a box move up and end above the keyboard (vcListFit): name search on the bill, supplier in Import Supplier Bill and in Mark as Dropshipped (own list, was the phone's datalist).
+(DN4) The number of the payment is always the WhatsApp number; any other number typed, pasted or written in the address is the Phone (vcPayNumbers, vcPayAddrNums).
+(DN5) BUG FIX: a bill of the old financial year made after 1 April took a number of the new year. The number now follows the bill's date. The address label shows one number once when it is written in two ways.
+TESTS: test_pay_date_v868.js.
+PREV_CHANGE: 30-Dec-2026 - v15.67.0: USERNAME ON A SALE ALREADY MADE. Nothing to set up. Code.gs unchanged. No amount is changed. The owner asked for it and approved it.
 (US1) "…" on a waiting or received sale: Add / Change phone or username. The Phone and address window has a username box; Save keeps it without opening WhatsApp.
 (US2) Share QR and Share all also save the number or username in the box; before, only Send on WhatsApp did (_payTakeSave, used by all three).
 TESTS: test_username_v866.js.
@@ -2249,7 +2256,7 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
     <div class="card-title" id="inv-form-title">🧾 Bill Details</div>
     <div class="row2">
       <div class="fg"><label id="inv-no-label">Bill No.</label><input id="inv-no" readonly/></div>
-      <div class="fg"><label>Date</label><input type="date" id="inv-date" oninput="onInvDateChange()"/></div>
+      <div class="fg"><label>Date</label><input type="date" id="inv-date" oninput="vcInvDateTyped(this)" onblur="vcInvDateLeft(this)"/></div>
     </div>
   </div>
 
@@ -2265,7 +2272,7 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
     </div>
     <div id="vc-addr-box" role="status" style="display:none;"></div><!-- v14.66.0: saved address for this number -->
     </div>
-    <div class="fg vc-ow"><label>Address</label><textarea id="c-address" placeholder="House No, Street, City" rows="2"></textarea></div>
+    <div class="fg vc-ow"><label>Address</label><textarea id="c-address" onchange="vcPayAddrNums()" placeholder="House No, Street, City" rows="2"></textarea></div>
     <div class="vc-pinrow vc-ow">
       <div class="fg"><label>PIN Code</label><input id="c-pin" type="tel" inputmode="numeric" maxlength="6" placeholder="6 digits" oninput="onPinInput(this.value,true)"/></div>
       <div class="fg vc-oh" id="vc-f-state"><label>State *</label>
@@ -2354,6 +2361,7 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
   <div class="card">
     <div class="card-title">💰 Summary</div>
     <div id="summary-box"><div style="color:#aaa;text-align:center;padding:16px;">Add items above</div></div>
+    <div id="vc-date-note" role="status" style="display:none;background:#fff3e0;color:#7a4100;border-radius:10px;padding:10px 12px;margin-top:12px;font-size:14px;line-height:1.5;"></div><!-- v15.68.0 -->
     <button class="btn btn-o" id="order-slip-btn" onclick="vcMakeOrderSlip()" style="display:none;margin-top:14px;width:100%;">🧾 Print Order Slip (no bill yet)</button>
     <div class="btn-row" style="margin-top:14px;">
       <button class="btn btn-p" onclick="generateInvoice()">🧾 Generate Invoice</button>
@@ -2496,7 +2504,7 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
         <div style="font-size:11px;color:#888;margin-top:6px;">Reading fills the form below. Nothing is saved until you tap Add to Inventory.</div>
       </div>
       <div class="row2">
-        <div class="fg"><label>Supplier</label><input id="sb-supplier" list="sb-sup-list" placeholder="e.g. Singh Collection" oninput="sbSupplierInput()"/><datalist id="sb-sup-list"></datalist></div>
+        <div class="fg ns-wrap vc-supw"><label for="sb-supplier">Supplier</label><input id="sb-supplier" placeholder="e.g. Singh Collection" autocomplete="off" autocorrect="off" spellcheck="false" onfocus="vcSupList(this,true)" onkeydown="if(event.key==='Escape')vcSupHide(this.parentElement.querySelector('.ns-list'))" oninput="vcSupList(this);sbSupplierInput()"/><div class="ns-list" style="display:none;"></div></div>
         <div class="fg"><label>Supplier GSTIN</label><input id="sb-gstin" maxlength="15" placeholder="03XXXXX1234X1Z5" style="text-transform:uppercase" oninput="this.value=this.value.toUpperCase()"/></div>
       </div>
       <div class="row2">
@@ -5051,18 +5059,18 @@ let trackingData = lsGet('vc_tracking',{});  // keyed by tracking number (UPPERC
 })();
 let invCtr = parseInt(lsGet('vc_ctr','0'))||0;
 // C2: per-FY GST invoice counter (only used when GST is enabled)
-function getGSTInvCtr(){
-  const fy=getFY(today());
+function getGSTInvCtr(fy){ // v15.68.0: the year of the bill's date (a bill of 31 March made on 2 April belongs to the old year)
+  fy=fy||getFY(today());
   const key='vc_ctr_gst_'+fy.replace('-','_');
   return parseInt(lsGet(key,'0'))||0;
 }
-function setGSTInvCtr(n){
-  const fy=getFY(today());
+function setGSTInvCtr(n,fy){
+  fy=fy||getFY(today());
   const key='vc_ctr_gst_'+fy.replace('-','_');
   lsSet(key,n);
 }
-function fmtGSTInvNo(n){
-  const fy=getFY(today());
+function fmtGSTInvNo(n,fy){
+  fy=fy||getFY(today());
   return'INV/'+fy+'/'+String(n).padStart(3,'0');
 }
 let items=[],itemId=0,selChannel='',currentInv=null,syncing=false;
@@ -7449,11 +7457,11 @@ function setInvNumber(){
   const el=document.getElementById('inv-no');
   if(isGSTEnabled()){
     // GST mode: FY-scoped counter, new format INV/YY-YY/NNN
-    let ctr=getGSTInvCtr();
-    const fy=getFY(today());
+    const fy=getFY(document.getElementById('inv-date')?.value||today()); // v15.68.0
+    let ctr=getGSTInvCtr(fy);
     const mx=vcGstSeqMax(invoices,fy); // v14.52.0
-    if(mx>ctr){ctr=mx;setGSTInvCtr(mx);}
-    if(el)el.value=fmtGSTInvNo(ctr+1);
+    if(mx>ctr){ctr=mx;setGSTInvCtr(mx,fy);}
+    if(el)el.value=fmtGSTInvNo(ctr+1,fy);
   }else{
     // BOS mode: legacy INV-NNN counter
     if(invoices.length>0){
@@ -7474,7 +7482,57 @@ function onInvDateChange(){
   vcOnlSync();vcDsDayFollow();
   const d=document.getElementById('inv-date')?.value;
   const fy=document.getElementById('inv-fy');if(fy)fy.value=getFY(d);
-  const dd=document.getElementById('dispatch-date');if(dd)dd.value=nextDispatch(d);
+  const dd=document.getElementById('dispatch-date');if(dd)dd.value=nextDispatch(_vcDateHand||!d?d:today()); // the parcel of an earlier payment still goes out from today
+  if(isGSTEnabled()&&d){const m=/^INV\/(\d{4}-\d{2})\//.exec(document.getElementById('inv-no')?.value||'');if(m&&m[1]!==getFY(d))setInvNumber();}
+  vcDateNote();
+}
+// ── v15.68.0 BILL DATE ── the day of the linked payment, else today. A date set by hand stays.
+let _vcDateHand=false,_vcDateKept='',_vcDatePay='';
+function vcInvDateTyped(el){_vcDateHand=!!el.value;if(_vcDateHand)_vcDateKept='';onInvDateChange();}
+function vcInvDateLeft(el){if(!el.value)vcBillDateAuto();}
+// Pure. payDay = the day the money came (the last part). sentYm = newest month whose GST pack was sent to the CA, or ''. kept = that month when the payment's day is not used.
+function vcPayBillDay(payDay,todayStr,sentYm){
+  const d=/^\d{4}-\d{2}-\d{2}$/.test(payDay||'')&&payDay<todayStr?payDay:todayStr,ym=d.slice(0,7);
+  return sentYm&&ym<=sentYm&&ym<todayStr.slice(0,7)?{date:todayStr,kept:d}:{date:d,kept:''};
+}
+function _gpLastSent(){return Object.keys(lsGet('vc_review_skipped',{})||{}).filter(k=>k.startsWith(GP_KEY)).map(k=>k.slice(GP_KEY.length)).filter(m=>/^\d{4}-\d{2}$/.test(m)).sort().pop()||'';}
+function vcBillDateAuto(force){
+  if(_vcDateHand)return;
+  const el=document.getElementById('inv-date');if(!el)return;
+  let d=today(),kept='',pay='';
+  if((force||!_vcTabBusy)&&_vcPayLink){
+    const row=_payRowByKey(_vcPayLink.key);
+    if(!row){if(force)return;}
+    else{pay=_payIstDay(_payMs(_payRowAt(row)));const x=vcPayBillDay(pay,d,isGSTEnabled()?_gpLastSent():'');d=x.date;kept=x.kept;}
+  }
+  _vcDateKept=kept;_vcDatePay=pay&&pay===d?pay:'';el.value=d;onInvDateChange();
+}
+// The bill with the latest date after this one, highest number first; null when there is none.
+function vcLaterBill(list,date){
+  let b=null,bd='';const gst=isGSTEnabled();
+  (list||[]).forEach(i=>{
+    if(!i||_vcBool(i.isGST)!==gst)return;const d=_vcIso(i.invDate);if(!d||d<=date)return;
+    if(!b||d>bd||(d===bd&&_sbDocNum(i.invNo)>_sbDocNum(b.invNo))){b=i;bd=d;}
+  });
+  return b?{no:String(b.invNo||''),date:bd}:null;
+}
+function vcLaterTxt(){
+  const d=document.getElementById('inv-date')?.value,l=d?vcLaterBill(invoices,d):null;
+  return l?'Bill '+l.no+' is already dated '+fmtDate(l.date)+'.':'';
+}
+function vcDateNote(){
+  const n=document.getElementById('vc-date-note');if(!n)return;
+  const d=document.getElementById('inv-date')?.value,t=today(),l=d?vcLaterBill(invoices,d):null;let h='';
+  if(_vcDateKept&&d===t)h='Paid on '+esc(fmtDate(_vcDateKept))+', but the GST pack of '+esc(gpMonthLabel(_gpLastSent()))+' is already marked as sent. This bill keeps today\'s date.';
+  else if(l)h='Bill '+esc(l.no)+' is already dated '+esc(fmtDate(l.date))+'. This bill will be dated '+esc(fmtDate(d))+(d===_vcDatePay?', the day of the payment':'')+'.'
+    +(l.date<=t?'<div style="margin-top:8px;"><button type="button" class="btn btn-o btn-sm" onclick="vcUseDate(\''+l.date+'\')">Use '+esc(fmtDate(l.date))+' instead</button></div>':'');
+  else if(d&&d!==t&&_vcWalk)h='This bill will be dated '+esc(fmtDate(d))+(d===_vcDatePay?', the day of the payment':'')+'.'; // Walk-in shows no date box
+  if(n._h!==h){n._h=h;n.innerHTML=h;}n.style.display=h?'block':'none';
+  try{uiSyncTotal();}catch(e){}
+}
+function vcUseDate(d){
+  const el=document.getElementById('inv-date');if(!el||!/^\d{4}-\d{2}-\d{2}$/.test(d))return;
+  el.value=d;vcInvDateTyped(el);try{vcTabSaveSoon();}catch(e){}toast('Bill date is now '+fmtDate(d));
 }
 
 // ═══════════════════════════════════════════
@@ -7556,7 +7614,7 @@ function vcOnlSync(){
   if(_vcWalk)return;
   const $=id=>document.getElementById(id),v=id=>String($(id)?.value||'').trim(),off=(id,x)=>{const e=$(id);if(e)e.classList.toggle('vc-off',!!x);},txt=(id,t)=>{const e=$(id);if(e&&e.textContent!==t)e.textContent=t;};
   const open=k=>{const e=_vcOnlEl(k);return !!e&&e.classList.contains('vc-open');},show=k=>{const e=_vcOnlEl(k);if(e)e.classList.add('vc-open');};
-  txt('vc-bill-txt',[v('inv-no'),v('inv-date')?fmtDate(v('inv-date')):''].filter(Boolean).join(' · '));off('vc-bill-line',open('bill'));
+  txt('vc-bill-txt',[v('inv-no'),v('inv-date')?fmtDate(v('inv-date'))+(!_vcDateHand&&_vcDatePay&&_vcDatePay===v('inv-date')?' (payment date)':''):''].filter(Boolean).join(' · '));off('vc-bill-line',open('bill'));
   if(v('c-whatsapp'))show('wa');if(v('c-gstin'))show('gst');if(parseFloat(v('discount')))show('disc');
   const st=v('c-state'),bad=!st&&v('c-pin').length===6;
   if(bad)show('state');
@@ -7579,7 +7637,7 @@ function vcOnlSync(){
   off('vc-pm-seg',!cod&&!!_vcPayLink); // paid by UPI already
 }
 function vcFormMode(mode,opts){
-  const walk=mode!=='online';_vcWalk=walk;_vcShowAll=false;
+  const walk=mode!=='online',was=_vcWalk;_vcWalk=walk;_vcShowAll=false;
   const pg=document.getElementById('page-invoice');if(pg){pg.classList.toggle('vc-walk',walk);pg.classList.toggle('vc-onl',!walk);}
   vcOnlReset();
   const wn=document.getElementById('vc-f-name'),wp=document.getElementById('vc-f-phone'),wb=document.getElementById('vc-addr-box'); // Online: phone first, so that a saved address is offered at once
@@ -7594,7 +7652,7 @@ function vcFormMode(mode,opts){
     const chip=Array.from(document.querySelectorAll('#sale-channel-chips .chip')).find(c=>c.textContent.trim()==='Offline');
     if(chip)setChannel(chip,'Offline');
     if(pm)pm.value='Prepaid';
-    const d=document.getElementById('inv-date');if(d){d.value=today();onInvDateChange();}
+    vcBillDateAuto(); // v15.68.0: today, or the day of the linked payment
   }else{
     if(dm&&(!dm.value||dm.value==='walkin'))dm.value='indiapost'; // v15.53.0: the usual courier
     const sc=document.getElementById('sale-channel');
@@ -7604,6 +7662,7 @@ function vcFormMode(mode,opts){
   const ph=document.getElementById('c-phone');if(ph)ph.placeholder=walk?'Mobile number (optional)':'Customer mobile number';
   vcShowAllApply();
   updateDispatchFields(); // walk-in: ₹0 shipping and Punjab; recalc
+  if(was&&!walk&&_vcPayLink&&!_vcTabBusy)vcPayNumbers(_payClaim(_vcPayLink.claimId)); // v15.68.0
   renderItems();
 }
 function vcShowAllApply(){
@@ -7928,9 +7987,59 @@ function _nsInput(rowId,val){
   }
   if(tab==='ds'?da.length>_NS_MAX:r.inStock.length>_NS_MAX||r.oos.length>_NS_MAX)h+='<div class="ns-none">Type more to see the rest</div>';
   box.innerHTML=h;box.style.display='block';
-  if(wasHidden){const inp=document.getElementById('iname-'+rowId);try{if(inp)inp.scrollIntoView({block:'start',behavior:'smooth'});}catch(e){}}
+  vcListFit(document.getElementById('iname-'+rowId),box,wasHidden);
 }
+// ── v15.68.0 LISTS ABOVE THE KEYBOARD ── the box moves up under the header and the list ends just above the keyboard. Every list under a box uses this.
+let _vcFit=null;
+function _vcFitWin(inp){return inp.closest('.modal-bg');}
+function _vcFitUndo(){const g=_vcFit&&_vcFitWin(_vcFit.inp);_vcFit=null;if(!g)return;['top','bottom','height'].forEach(k=>{g.style[k]='';});const m=g.querySelector('.modal');if(m)m.style.maxHeight='';}
+function vcListFit(inp,box,move){
+  if(!inp||!box||box.style.display==='none')return;
+  if(_vcFit&&_vcFit.inp!==inp)_vcFitUndo();
+  _vcFit={inp,box};
+  const vv=window.visualViewport,z=vv&&vv.scale>1.05,H=window.innerHeight,vt=vv&&!z?vv.offsetTop:0,vb=vv&&!z?Math.min(H,vv.offsetTop+vv.height):H,kb=H-vb>80||(vv&&!z&&H-vv.height>80);
+  const g=_vcFitWin(inp);
+  if(g){ // a window: it stands in the part of the screen that is free
+    g.style.top=kb?vt+'px':'';g.style.bottom=kb?'auto':'';g.style.height=kb?(vb-vt)+'px':'';
+    const m=g.querySelector('.modal');if(m)m.style.maxHeight=kb?(vb-vt-8)+'px':'';
+  }
+  let sc=inp.parentElement;while(sc&&sc!==document.body&&!/(auto|scroll)/.test(getComputedStyle(sc).overflowY))sc=sc.parentElement;
+  const hdr=document.querySelector('.hdr'),nav=document.querySelector('.bnav');
+  let top=vt,bot=vb;
+  if(sc&&sc!==document.body){const q=sc.getBoundingClientRect();top=Math.max(top,q.top);bot=Math.min(bot,q.bottom);}
+  if(!g&&hdr)top=Math.max(top,hdr.getBoundingClientRect().bottom);
+  if(!g&&nav&&!kb){const q=nav.getBoundingClientRect();if(q.height<H/2&&q.top>top)bot=Math.min(bot,q.top);} // no keyboard: above the tab bar
+  const cap=kb||window.innerWidth<760?1e4:Math.round(H*.45),size=()=>{box.style.maxHeight=Math.max(120,Math.min(cap,bot-box.getBoundingClientRect().top-8))+'px';};
+  const i=inp.getBoundingClientRect();
+  if((move||i.top<top||i.bottom>bot)&&(cap===1e4||bot-i.bottom<240)&&sc){
+    box.style.maxHeight=Math.max(120,Math.min(cap,bot-top-i.height-28))+'px';
+    sc.scrollTop+=i.top-top-10;
+  }
+  size();
+}
+if(window.visualViewport)window.visualViewport.addEventListener('resize',()=>{
+  if(!_vcFit)return;const f=_vcFit;
+  if(!f.inp.isConnected||f.box.style.display==='none'){_vcFitUndo();return;}
+  vcListFit(f.inp,f.box,true);
+});
+// Supplier names under a box (was the phone's own list, 2 or 3 words above the keyboard). A name not in the list can still be typed.
+function vcSupList(inp,all){
+  const box=inp.parentElement.querySelector('.ns-list');if(!box)return;
+  const names=[...new Set((suppliers||[]).map(x=>String(x&&x.name||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b)),t=all?[]:vcFindTxt(inp.value).split(/\s+/).filter(Boolean);
+  const l=names.filter(n=>{const h=vcFindTxt(n);return t.every(w=>h.includes(w));});
+  if(!l.length||(!all&&l.length===1&&l[0].toLowerCase()===inp.value.trim().toLowerCase())){vcSupHide(box);return;}
+  const was=box.style.display==='none';
+  box.innerHTML=l.map(n=>'<button type="button" class="ns-item" data-sup="'+esc(n)+'" onmousedown="event.preventDefault()" onclick="vcSupPick(this)">'+esc(n)+'</button>').join('');
+  box.style.display='block';box.scrollTop=0;vcListFit(inp,box,was);
+}
+function vcSupHide(box){box.style.display='none';box.innerHTML='';if(_vcFit&&_vcFit.box===box)_vcFitUndo();}
+function vcSupPick(b){
+  const box=b.closest('.ns-list'),inp=box.parentElement.querySelector('input');
+  inp.value=b.dataset.sup;inp.dispatchEvent(new Event('input',{bubbles:true}));vcSupHide(box);
+}
+const _VC_SUP_ATTR='autocomplete="off" autocorrect="off" spellcheck="false" onfocus="vcSupList(this,true)" onkeydown="if(event.key===\'Escape\'){event.stopPropagation();vcSupHide(this.parentElement.querySelector(\'.ns-list\'));}"';
 function _nsClose(rowId,clear){
+  _vcFitUndo();
   const box=document.getElementById('nsl-'+parseInt(rowId));if(box){box.style.display='none';box.innerHTML='';}
   if(clear){const inp=document.getElementById('iname-'+parseInt(rowId));if(inp)inp.value='';}
 }
@@ -7965,7 +8074,12 @@ function daPick(rowId,artId){
 document.addEventListener('pointerdown',e=>{
   const t=e.target;if(t&&t.closest&&t.closest('.ns-wrap'))return;
   document.querySelectorAll('.ns-list').forEach(b=>{if(b.style.display!=='none'){b.style.display='none';b.innerHTML='';}});
+  _vcFitUndo();
 },true);
+document.addEventListener('focusout',e=>{ // Tab key: a supplier list closes behind the box
+  const w=e.target&&e.target.closest&&e.target.closest('.vc-supw');if(!w||(e.relatedTarget&&w.contains(e.relatedTarget)))return;
+  vcSupHide(w.querySelector('.ns-list'));
+});
 
 // Render variant selector inside an invoice item row
 function renderVariantDropdown(rowId, prod) {
@@ -8262,6 +8376,7 @@ function recalc(){
   const sb=document.getElementById('summary-box');if(sb)sb.innerHTML=h;
   try{vcCpnFormRender();}catch(e){console.warn('coupon box',e);} // v14.67.0
   try{vcOnlSync();}catch(e){console.warn('online form',e);} // v15.53.0
+  try{vcDateNote();}catch(e){console.warn('bill date',e);} // v15.68.0
   try{vcRowFlags();}catch(e){} // v14.69.0
 }
 function setChannel(el,val){
@@ -8325,6 +8440,7 @@ async function generateInvoice(){
     if(!syncing)syncAll(true);
     return;
   }
+  if(_vcPayLink)vcBillDateAuto(); // v15.68.0
   const _pl=await vcPayGate(); if(_pl===false)return; // v14.50.0: UPI payment link, paise adjustment, warning when none
   if(!(await vcCpnGate()))return; // v14.67.0: the coupon is re-checked against the other phone first
 
@@ -8341,12 +8457,12 @@ async function generateInvoice(){
   let invNo;
   if(isGSTEnabled()){
     const fy=getFY(document.getElementById('inv-date')?.value||today());
-    let ctr=getGSTInvCtr();
+    let ctr=getGSTInvCtr(fy);
     const mx=vcGstSeqMax(invoices,fy); // v14.52.0
     if(mx>ctr){ctr=mx;}
     ctr++;
-    setGSTInvCtr(ctr);
-    invNo=fmtGSTInvNo(ctr);
+    setGSTInvCtr(ctr,fy);
+    invNo=fmtGSTInvNo(ctr,fy);
   }else{
     if(invoices.length>0){
       const nums=invoices.map(i=>{const m=(i.invNo||'').match(/(\d+)$/);return m?parseInt(m[1]):0;});
@@ -8460,7 +8576,7 @@ async function generateInvoice(){
 
   _nvY.invoice={y:0};{const sa=document.getElementById('scroll-area');if(sa)sa.scrollTop=0;}
   vcBillOpen(saved,true); // v15.58.0: on its own page; the form behind it is empty
-  toast('✅ Invoice '+invNo+' saved!');
+  toast('✅ Invoice '+invNo+' saved'+(invDate!==today()?', dated '+fmtDate(invDate):'')+'!');
   try{vcPdfPrompt(saved);}catch(e){console.warn('pdf prompt',e);} // v14.77.0
 }
 function getInvHtml(inv,copyLabel){
@@ -8477,6 +8593,7 @@ function printCurrentInvoice(){
 }
 function resetInvoiceForm(opts){
   const keepPreview=!!(opts&&opts.keepPreview); // v14.66.1: after Generate, the preview stays
+  _vcPayLink=null;_vcDateHand=false;_vcDateKept='';_vcDatePay='';{const e=document.getElementById('inv-date');if(e)e.value=today();} // v15.68.0
   try{vcCpnFormReset();}catch(e){} // v14.67.0
   setInvNumber();
   ['c-name','c-phone','c-whatsapp','c-gstin','c-address','c-pin','tracking'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
@@ -9215,13 +9332,10 @@ function bulkMarkDelivered(delivered){
 }
 function bulkMarkDropshipped(){
   const sel=getSelectedInvoices();if(!sel.length){toast('⚠️ Select at least one invoice');return;}
-  const supNames=[...new Set(suppliers.map(s=>s.name).filter(Boolean))];
   const lastUsed=lsGet('vc_last_ds_sup_name')||'';
-  const datalistOpts=supNames.map(n=>`<option value="${esc(n)}">`).join('');
   const bodyHtml=`<div style="margin-bottom:10px;font-size:13px;color:#555;">Tag all articles in <strong>${sel.length} invoice(s)</strong> as dropshipped. Date defaults to each invoice's own date.</div>
-<datalist id="bds-sup-dl">${datalistOpts}</datalist>
-<input id="bds-sup-input" list="bds-sup-dl" placeholder="Supplier name" value="${esc(lastUsed)}"
-  style="width:100%;padding:12px 14px;border-radius:10px;border:1.5px solid var(--border);font-family:'DM Sans',sans-serif;font-size:15px;background:var(--cream);margin-bottom:4px;"/>
+<div class="ns-wrap vc-supw" style="margin-bottom:4px;"><input id="bds-sup-input" aria-label="Supplier name" ${_VC_SUP_ATTR} oninput="vcSupList(this)" placeholder="Supplier name" value="${esc(lastUsed)}"
+  style="width:100%;padding:12px 14px;border-radius:10px;border:1.5px solid var(--border);font-family:'DM Sans',sans-serif;font-size:15px;background:var(--cream);"/><div class="ns-list" style="display:none;"></div></div>
 <div style="font-size:11px;color:#aaa;">Articles already DS-tagged will not be changed.</div>`;
   showConfirmModal('📦 Bulk Mark as Dropshipped',bodyHtml,function(){
     const rawName=(document.getElementById('bds-sup-input')||{}).value||'';
@@ -10828,6 +10942,7 @@ function parsePastedDetails(){
   if(!raw.trim()){toast('⚠️ Paste a message first');return;}
   try{if(_vcWalk)vcFormMode('online');}catch(e){} // v14.69.0: pasted address = online order
   const result=parseDetailsText(raw); // v14.66.0: reading split out so the Payments address box can use it too
+  {const ph=payWaPhone((_vcPayLink&&_payClaim(_vcPayLink.claimId)||{}).phone);if(ph){result.whatsapp=vcFormatPhone('+'+ph,false)||ph;result.phone=_payOtherNums(raw,ph)[0]||null;}} // v15.68.0
   _parsedDetails=result;
 
   // ── SHOW RESULTS ──
@@ -10923,7 +11038,8 @@ function applyParsedDetails(){
   const nameEl=document.getElementById('c-name');
   if(nameEl&&!nameEl.value&&d.name)nameEl.value=d.name;
   const phoneEl=document.getElementById('c-phone');
-  if(phoneEl&&!phoneEl.value&&d.phone)phoneEl.value=d.phone;
+  const _pn=(_vcPayLink&&_payClaim(_vcPayLink.claimId)||{}).phone;
+  if(phoneEl&&d.phone&&(!phoneEl.value||(addrKey(_pn)&&addrKey(phoneEl.value)===addrKey(_pn))))phoneEl.value=d.phone;
   const waEl=document.getElementById('c-whatsapp');
   if(waEl&&!waEl.value&&d.whatsapp)waEl.value=d.whatsapp;
   // Fill PIN code field
@@ -21622,11 +21738,6 @@ let _sbSeq=0;
 let _sbUploading=0;   // background uploads in flight — deletes wait for these
 
 function sbInitForm(){
-  const dl=document.getElementById('sb-sup-list');
-  if(dl){
-    const names=[...new Set((suppliers||[]).map(x=>String(x.name||'').trim()).filter(Boolean))];
-    dl.innerHTML=names.map(n=>'<option value="'+esc(n)+'"></option>').join('');
-  }
   if(!_sbLines.length)sbAddLine(false,true);
   else sbRenderLines();
 }
@@ -22799,6 +22910,7 @@ function uiSyncTotal(){
     const st=rows[i].querySelectorAll('strong');
     if(st.length>=2){l=st[0].textContent.trim();t=st[st.length-1].textContent.trim();break;}
   }
+  {const d=_ui$('inv-date')?.value;if(d&&d!==today())l='Total · '+fmtDate(d);} // v15.68.0: a bill not dated today says so beside Generate
   tot.textContent=t;if(lbl)lbl.textContent=l;
 }
 function uiSyncBars(){
@@ -23765,7 +23877,7 @@ function _vlBox(d,parcel,inv){
   void m;
   const qr=(typeof qrB64!=='undefined'&&qrB64)?'<img src="'+esc(qrB64)+'" style="width:30mm;height:30mm;object-fit:contain;flex-shrink:0;"/>':'';
   const logo=(typeof logoB64!=='undefined'&&logoB64)?'<img src="'+esc(logoB64)+'" style="max-height:14mm;max-width:45mm;object-fit:contain;"/>':'<span style="font-size:10pt;font-weight:700;color:#5c3d1e;">Vismaad Creations</span>';
-  const ph=d.phone&&d.wa&&d.phone!==d.wa?'&#9990; '+esc(d.phone)+' &nbsp;|&nbsp; 💬 '+esc(d.wa):d.phone?'&#9990; '+esc(d.phone):d.wa?'💬 '+esc(d.wa):'';
+  const ph=d.phone&&d.wa&&!_phEq(d.phone,d.wa)?'&#9990; '+esc(d.phone)+' &nbsp;|&nbsp; 💬 '+esc(d.wa):d.phone?'&#9990; '+esc(d.phone):d.wa?'💬 '+esc(d.wa):'';
   return'<div class="page"><div class="box"><div class="ref"><span class="pn">'+(parcel&&parcel.of>1?'Parcel '+parcel.no+' of '+parcel.of:'')+'</span><span>'+[d.invNo?'Inv: '+esc(d.invNo):'',d.invDate?esc(fmtDate(d.invDate)):'',d.track?esc(d.track):''].filter(Boolean).join(' · ')+'</span></div>'
     +'<div class="mid"><div class="to"><div class="tolbl">To</div><div class="toname">'+esc(d.name)+'</div><div class="toaddr">'+esc(d.addr).replace(/\n/g,'<br/>')+(d.pin?'<br/>PIN: '+esc(d.pin):'')+'</div>'+(ph?'<div class="toph">'+ph+'</div>':'')+'</div>'+qr+'</div>'
     +ord+'<div class="ty"><span class="tytext">Thank you for shopping with us!</span></div>'
@@ -25076,11 +25188,50 @@ async function vcAddrUse(){
 // Bill from a received payment: the sale's number and address go into empty boxes, then the saved-customer check runs.
 function _vcAddrFromClaim(c){
   if(!c)return;const el=id=>document.getElementById(id);
-  const ph=payWaPhone(c.phone),wa=el('c-whatsapp'),ad=el('c-address'),pn=el('c-pin');
-  if(ph&&wa&&!wa.value.trim()&&!_vcAddrFormNums().some(v=>addrKey(v)&&addrKey(v)===addrKey(ph)))wa.value=vcFormatPhone(c.phone,false); // v14.71.0
+  const ad=el('c-address'),pn=el('c-pin');
   if(c.address&&ad&&!ad.value.trim())ad.value=addrTidy(c.address);
   const p=addrPin(c.pin);if(p&&pn&&!pn.value.trim()){pn.value=p;onPinInput(p);}
+  vcPayNumbers(c);
   _vcAddrDismiss='';vcAddrCheck();
+}
+// ── v15.68.0 NUMBERS OF A PAID ORDER ── the number the customer paid from is the WhatsApp number, always. Any other number (typed, pasted, or
+// written in the address) is the Phone. Walk-in has one number box, so the payment's number goes there, only when it is empty.
+function _addrDropPhone(text,num){
+  const d=String(num||'').replace(/\D/g,''),k=addrKey(num);if(!k)return text;
+  const S='[ \\t().\\-\\u00a0]*',ind=isIndianPhoneKey(k),core=(ind?k:d).split('').join(S);
+  const re=new RegExp('(^|[^\\d+])\\(?(?:(?:\\+|00)'+S+')?'+(ind?'(?:91|0)?'+S:'')+core+'(?!\\d)','g');
+  return String(text||'').split('\n').map(l=>{
+    const c=vcPhClean(l),n=c.replace(re,'$1');if(n===c)return l;
+    return n.replace(/[\s,;|\/&\-]*\b(?:(?:alt(?:ernate)?|other|second|2nd)\b\.?\s*)?(?:ph(?:one)?|mob(?:ile)?|contact|whats\s?app|wa|tel|cell|call)\b\.?\s*(?:no|number|num)?\.?\s*[:\-–]*\s*$/i,'').replace(/^[\s,;|\/&\-]+|[\s,;|\/&\-]+$/g,'');
+  }).filter((l,i,a)=>l.trim()||a.length===1).join('\n');
+}
+function _payOtherNums(text,ph){
+  const x=extractPhones(vcPhClean(text||'').slice(0,2000)),k=addrKey(ph);
+  return x.indian.concat(x.intl.map(n=>vcFormatPhone('+'+n,false)||'+'+n)).filter(n=>addrKey(n)&&addrKey(n)!==k);
+}
+function vcPayNumbers(c){
+  const ph=payWaPhone(c&&c.phone);if(!ph)return;
+  const wa=document.getElementById('c-whatsapp'),p=document.getElementById('c-phone'),ad=document.getElementById('c-address');if(!wa||!p||!ad)return;
+  const same=v=>addrKey(v)===addrKey(ph),nice=vcFormatPhone(c.phone,false)||ph,w=wa.value.trim();
+  if(_vcWalk){if(!p.value.trim()&&!w)p.value=nice;return;}
+  if(!same(w)){
+    if(w){
+      if(!p.value.trim()||same(p.value))p.value=w;
+      else if(!_phEq(p.value,w))ad.value=(ad.value.trim()?ad.value.trim()+'\n':'')+'Phone 2: '+w; // both boxes taken: never lost
+    }
+    wa.value=nice;
+  }
+  vcPayAddrNums();
+}
+// Numbers written in the address of a paid order (also when it is typed or pasted straight into the box)
+function vcPayAddrNums(){
+  const c=_vcPayLink?_payClaim(_vcPayLink.claimId):null,ph=payWaPhone(c&&c.phone);if(!ph||_vcWalk)return;
+  const p=document.getElementById('c-phone'),ad=document.getElementById('c-address'),t=ad.value;if(!t.trim())return;
+  const o=_payOtherNums(t,ph)[0];
+  if(o&&(!p.value.trim()||addrKey(p.value)===addrKey(ph)))p.value=o;
+  let n=_addrDropPhone(t,ph);if(o&&_phEq(o,p.value))n=_addrDropPhone(n,o);
+  if(n!==t)ad.value=n;
+  try{vcOnlSync();vcTabSaveSoon();}catch(e){}
 }
 
 // ── Take payment: fill the address box from past bills ──
@@ -25268,10 +25419,11 @@ function vcPayStartBill(key){
   showPage('invoice',document.getElementById('bnav-invoice'));
   try{vcFormMode('online');}catch(e){} // v14.69.0: a paid online order
   const pm=document.getElementById('pay-mode');if(pm)pm.value='Prepaid';
+  vcBillDateAuto(); // v15.68.0
   vcPayLinkCard();recalc();
   try{_vcAddrFromClaim(r.claim);}catch(e){console.warn(e);} // v14.66.0
   try{vcCpnFormReset();vcCpnFormFromClaim(r.claim);}catch(e){console.warn(e);} // v14.67.0
-  toast('Payment linked. Fill in the customer and items, then generate the bill.',4000);
+  {const l=vcLaterTxt();toast('Payment linked. '+(l?'⚠️ '+l:'Fill in the customer and items, then generate the bill.'),l?6000:4000);}
 }
 function vcPayLinkPick(btn){
   const v=vcPayViewNow();
@@ -25315,13 +25467,14 @@ function vcPayLinkHere(key){
   if(!r){toast('⚠️ This payment is no longer waiting for a bill');return;}
   _vcPayLink={key:r.key,utrs:r.utrs.slice(),paid:r.paid,cash:r.cash||0,upi:r.upi||0,claimId:r.claim?String(r.claim.id):''};
   const pm=document.getElementById('pay-mode');if(pm)pm.value='Prepaid';
+  vcBillDateAuto(); // v15.68.0
   vcPayLinkCard();recalc();
-  if(!_vcWalk){try{_vcAddrFromClaim(r.claim);}catch(e){console.warn(e);}} // Walk-in: no address from the payment
+  try{if(!_vcWalk)_vcAddrFromClaim(r.claim);else vcPayNumbers(r.claim);}catch(e){console.warn(e);} // Walk-in: no address from the payment, only the number
   if(r.claim&&r.claim.cpnId&&parseFloat(r.claim.cpnAmt)>0){try{vcCpnFormReset();vcCpnFormFromClaim(r.claim);}catch(e){console.warn(e);}}
   try{vcTabSaveNow();}catch(e){}
-  toast('💳 Payment linked to this bill.',3000);
+  {const l=vcLaterTxt();toast('💳 Payment linked to this bill.'+(l?' ⚠️ '+l:''),l?6000:3000);}
 }
-function vcPayUnlinkBill(){_vcPayLink=null;vcPayLinkCard();recalc();}
+function vcPayUnlinkBill(){_vcPayLink=null;vcBillDateAuto();vcPayLinkCard();recalc();}
 function vcPayLinkCard(){
   let c=document.getElementById('vc-paylink-card');
   if(!c){
@@ -25350,7 +25503,7 @@ async function vcPayGate(){
   const grand=calcTotals(items,ship,disc).grandIncl;
   if(_vcPayLink){
     const r=vcPayViewNow().toBill.find(x=>x.key===_vcPayLink.key);
-    if(!r){_vcPayLink=null;vcPayLinkCard();toast('⚠️ The linked payment was billed on another device. Link another one.',6000);return false;}
+    if(!r){_vcPayLink=null;vcBillDateAuto();vcPayLinkCard();toast('⚠️ The linked payment was billed on another device. Link another one.',6000);return false;}
     const _cash=payCashAmt(_vcPayCash),_paid=Math.round((r.paid+_cash)*100)/100; // v14.83.0: plus cash typed on the bill
     const a=payBillAdj(grand,_paid,payOwnGap(r.claim)),refs=r.utrs.join(','); // v14.50.1 fix 8
     if(a.kind==='adjust'&&a.ask&&!(await _payAsk('Payment is less than the bill','The customer paid '+esc(_payInr(_paid))+', which is '+esc(_payInr(a.adj))+' less than this bill. Show '+esc(_payInr(a.adj))+' as UPI payment adjustment, so the bill equals the money received?')))return false;
@@ -26054,7 +26207,7 @@ function vcTabsLoadState(){
   const tabs=(raw&&Array.isArray(raw.tabs)?raw.tabs:[]).filter(t=>t&&typeof t==='object').slice(0,30).map(t=>({
     id:_vcTabCleanId(t.id)||_vcTabId(),n:Math.max(1,parseInt(t.n)||1),
     snap:(t.snap&&typeof t.snap==='object')?{f:(t.snap.f&&typeof t.snap.f==='object')?t.snap.f:{},items:Array.isArray(t.snap.items)?t.snap.items:[],walk:t.snap.walk!==false,
-      shipManual:!!t.snap.shipManual,cpn:t.snap.cpn&&typeof t.snap.cpn==='object'?t.snap.cpn:null,cpnOff:String(t.snap.cpnOff||''),slip:t.snap.slip?String(t.snap.slip):'',
+      shipManual:!!t.snap.shipManual,cpn:t.snap.cpn&&typeof t.snap.cpn==='object'?t.snap.cpn:null,cpnOff:String(t.snap.cpnOff||''),dateHand:t.snap.dateHand===true,slip:t.snap.slip?String(t.snap.slip):'',
       payLink:t.snap.payLink&&typeof t.snap.payLink==='object'?t.snap.payLink:null}:{f:{},items:[],walk:true}}));
   const active=raw&&tabs.some(t=>t.id===_vcTabCleanId(raw.active))?_vcTabCleanId(raw.active):'';
   return{tabs,active};
@@ -26067,7 +26220,7 @@ function _vcTabName(t){
 }
 function vcTabSnap(){
   const f={};_VC_TAB_FIELDS.forEach(k=>{const e=document.getElementById(k);if(e)f[k]=e.value;});
-  return{f,items:(Array.isArray(items)?items:[]).map(i=>{const c={...i};delete c._nsOpen;delete c._more;return c;}),walk:!!_vcWalk,shipManual:!!_shipManual,
+  return{f,dateHand:_vcDateHand,items:(Array.isArray(items)?items:[]).map(i=>{const c={...i};delete c._nsOpen;delete c._more;return c;}),walk:!!_vcWalk,shipManual:!!_shipManual,
     cpn:(typeof _vcCpnForm!=='undefined'&&_vcCpnForm)?{..._vcCpnForm}:null,cpnOff:(typeof _vcCpnFormOff!=='undefined')?_vcCpnFormOff:'',
     slip:(typeof _vcActiveSlip!=='undefined'&&_vcActiveSlip)?String(_vcActiveSlip):'',payLink:(typeof _vcPayLink!=='undefined'&&_vcPayLink)?JSON.parse(JSON.stringify(_vcPayLink)):null,payCash:(typeof _vcPayCash!=='undefined')?payCashAmt(_vcPayCash):0};
 }
@@ -26080,10 +26233,11 @@ function vcTabApply(s){
     arr.forEach(i=>{if(!i.id)i.id=++mx;});
     items=arr;itemId=mx;
     if(!items.length){itemId++;items.push({id:itemId,prodNo:'',desc:'Unstitched Suit',hsn:'540754',qty:1,unitPrice:0,discType:'rs',discVal:''});}
+    _vcDateHand=!!s.dateHand;_vcDateKept='';_vcDatePay=''; // v15.68.0
     vcFormMode(s.walk===false?'online':'walk');
     const f=s.f||{};
     _VC_TAB_FIELDS.forEach(k=>{
-      if(k==='inv-date'&&s.walk!==false)return; // walk-in bills are always dated today
+      if(k==='inv-date'&&s.walk!==false&&!s.dateHand)return; // a walk-in bill is dated today, or by its payment below
       const e=document.getElementById(k);if(!e)return;
       e.value=f[k]!=null?String(f[k]):(k==='shipping'||k==='discount'||k==='shipping-cost'?'0':'');
     });
@@ -26099,6 +26253,7 @@ function vcTabApply(s){
     _vcActiveSlip=s.slip||null;
     _vcPayLink=s.payLink||null;
     _vcPayCash=payCashAmt(s.payCash); // v14.83.0
+    try{if(_vcPayLink)vcBillDateAuto(true);else vcDateNote();}catch(e){} // v15.68.0
     try{vcPayLinkCard();}catch(e){}
     try{vcSlipBtn();}catch(e){}
     try{_vcAddrDismiss='';vcAddrCheck();}catch(e){}
