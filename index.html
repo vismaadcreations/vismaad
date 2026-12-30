@@ -6,10 +6,11 @@
 APP: Vismaad Creations v15.75.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 31-Dec-2026 - v15.75.0: TWO RARE TIMING FAULTS. Nothing to set up. Code.gs unchanged. No amount and no saved data is changed. The owner approved the diagnosis and the fix.
+LAST_CHANGE: 31-Dec-2026 - v15.75.0: THREE SMALL TIME FAULTS. Nothing to set up. Code.gs unchanged. No amount and no saved data is changed. The owner approved the diagnosis and the fix.
 (TM1) BUG FIX: two reads of one sheet in the same millisecond (gsRead) had the same callback name, so one was never answered and gave up after 30 seconds (payments could show late). Each read now has its own name.
 (TM2) BUG FIX: a bill changed on two devices within one second, when one of the two times ended in .000 (or both were the same), was taken for one's own change: it was not sent, and the bill was then listed as differing. _ivSame now allows for lost milliseconds only on the sheet's side, and _ivSync compares the bills when the times are equal.
-TESTS: test_timing_v875.js. The tests now run side by side and in Indian time: tests/run.js, tests/README.md.
+(TM3) BUG FIX: Coupons page: a coupon sent or made between midnight and 5:30 am showed the day before (_cpnDay). Validity was always right.
+TESTS: test_timing_v875.js, test_design_money_v842.js. The tests now run side by side and in Indian time: tests/run.js, tests/README.md.
 PREV_CHANGE: 30-Dec-2026 - v15.74.0: TRACKING: WHICH PARCELS CHANGED IN THE LAST INDIA POST IMPORT. Nothing to set up. Code.gs unchanged (new column chg on Tracking, added by itself). The owner approved it from pictures.
 (IC1) One line (#ipt-chg) in place of "Last updated" and the green "Imported at" box: "3 parcels changed · 1 needs you", or "No parcel has moved". A tap shows each parcel with old and new words, at most 5; with more, four lines with counts (Needs you, Out for delivery, Delivered, Moved) that open one at a time. A parcel opens its bill. Shipping costs changed and missing tariffs are inside, at the bottom.
 (IC2) _vcIpApplyRows compares the old and new scan and keeps the old one on the parcel: chg = [time of the import, event, place, status]. It goes to the sheet with the parcel, so the phone shows the same line. A later import with nothing new keeps it for that day.
@@ -26264,6 +26265,8 @@ function vcCpnSet(id,patch){const c=vcCpnGet(id);if(!c)return null;const n=Objec
 function vcCpnRand(){try{const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]/4294967296;}catch(e){return Math.random();}}
 function vcCpnNums(){const ap=cpnAvgPostage(invoices);return{ap,avg:cpnLiveAvg(invoices,ap).margin};}
 function vcCpnPct(x){return x===null||x===undefined||!isFinite(x)?'–':(Math.round(x*1000)/10).toFixed(1)+'%';}
+// v15.75.0: the day in India of a saved time (the time is kept in UTC, 5:30 hours behind); a plain date stays as it is
+function _cpnDay(v){return /^\d{4}-\d{2}-\d{2}T\d/.test(String(v||''))?_payIstDay(Date.parse(v)):_cpnIso(v);}
 function vcCpnDmy(iso){return iso?fmtDate(iso):'';}
 function vcCpnMask(p){const d=String(p||'').split(',')[0]||'';return d.length>=8?d.slice(0,5)+'xxxxx'.slice(0,Math.max(0,d.length-7))+d.slice(-2):d;}
 // A bill counts once it is delivered (every parcel) or handed over.
@@ -26498,12 +26501,12 @@ function _vcCpnRow(c,t){
   let say='',o='',btn='';
   if(st==='offered'){say=_vcCpnWhy(c)+(c.phones?'':' · <span style="color:#B3261E;">no phone number on the bill</span>')+(c.laterAt?' · set for later':'');btn=b('Give '+esc(cpnInr(c.amount)),'vcCpnCreate','btn-p')+b('Skip','vcCpnSkip');}
   else if(st==='active'&&!c.sentAt){say='Not sent yet';o=' o';btn=b('💬 Send','vcCpnSend','btn-p');}
-  else if(st==='active')say='Sent '+esc((w=>/^[TY]/.test(w)?w.toLowerCase():w)(vcDayWord(_cpnIso(c.sentAt))))+' · valid till '+esc(vcDayWord(c.expDate));
+  else if(st==='active')say='Sent '+esc((w=>/^[TY]/.test(w)?w.toLowerCase():w)(vcDayWord(_cpnDay(c.sentAt))))+' · valid till '+esc(vcDayWord(c.expDate));
   else if(st==='expired'){say='Expired '+esc(vcDayWord(c.expDate));btn=b('Reactivate','vcCpnReactivate');}
   else if(st==='reserved')say='Held for a payment QR';
   else if(st==='used')say='Used'+(c.usedInvNo?' on '+esc(c.usedInvNo):'');
   else{say='Skipped';if(!c.code)btn=b('Give after all','vcCpnReactivateSkipped');}
-  const more=_ppMore('vcCpnMenu(\''+id+'\',this)'),made=c.activeAt&&_cpnIso(c.activeAt);
+  const more=_ppMore('vcCpnMenu(\''+id+'\',this)'),made=c.activeAt&&_cpnDay(c.activeAt);
   return'<div class="cp-row'+(btn?'':' nb')+'"><div class="t"><span>'+(sp?'⭐ ':'')+(esc(c.name)||'Customer')+'</span><b>'+esc(cpnInr(c.amount))+'</b></div><div class="s'+o+'">'+say+'</div>'
     +(c.code?'<div class="s">'+esc(c.code)+(made?' · Made '+esc(vcCpnDmy(made)):'')+(sp&&c.note?' · '+esc(String(c.note).slice(0,80)):'')+'</div>':'')+'<div class="pp-b">'+btn+more+'</div></div>';
 }

@@ -149,7 +149,7 @@ for(const vp of [{width:390,height:844},{width:1280,height:800}]){
     try{
       await page.evaluate(()=>showSubPage('coupons'));await page.waitForTimeout(500);
       const r=await page.evaluate(()=>{const b=document.getElementById('vc-cpn-page');return{t:b.textContent,over:document.documentElement.scrollWidth>innerWidth+1};});
-      const d=await page.evaluate(t=>vcCpnDmy(_cpnIso(t)),T1);
+      const d=new Date(Date.parse(T1)+330*6e4).toISOString().slice(0,10).split('-').reverse().join('-'); // the day in India (v15.75.0; was the day in London)
       assert.ok(r.t.includes('Made '+d),r.t.slice(0,400));assert.ok(!r.over,'no sideways scroll');
     }finally{await page.close2();}
   });
