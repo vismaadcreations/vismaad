@@ -3,10 +3,15 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.71.0
+APP: Vismaad Creations v15.72.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 30-Dec-2026 - v15.71.0: DATES AND PAID / UNPAID ON TOP OF THE DROPSHIP REPORT. Nothing to set up. Code.gs unchanged. No saved data and no calculation is changed. The owner could not find the date filter at the bottom and asked for it on top, with a paid / unpaid filter.
+LAST_CHANGE: 30-Dec-2026 - v15.72.0: DROPSHIP REPORT: TOTAL, PAID AND OWED FOR THE DATES YOU CHOOSE. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner found v15.71.0 poorly designed and approved this one from pictures.
+(DT1) One card (_dsCard): Total, Paid and You owe for the dates, suits and shipping apart, and the number of suits. Paid = the suits of those dates that are paid for, whichever day they were paid, so paid + owed = total. A suit the supplier took back counts only its shipping. Below: missing amounts (Add), refund due, profit.
+(DT2) One list (_dsTab): To pay, Paid, All, each with its own total, the same as on the card. A part-paid suit is under To pay and under Paid, each with its own amount. It replaces Needs you, To pay per supplier and Paid suits. Mark as paid works as before.
+(DT3) Dates are one grey switch: This month, Last month, All, Choose. The supplier box shows only with two or more suppliers. "Excel of this list" has the same suits and a total line; both Excel files have a new column, Paid to Supplier. On a laptop the card is on the left, the list on the right.
+TESTS: test_ds_filters_v871.js (also checks the card, the lists and Excel on random bills); test_same_style_v848.js follows the new page.
+PREV_CHANGE: 30-Dec-2026 - v15.71.0: DATES AND PAID / UNPAID ON TOP OF THE DROPSHIP REPORT. Nothing to set up. Code.gs unchanged. No saved data and no calculation is changed. The owner could not find the date filter at the bottom and asked for it on top, with a paid / unpaid filter.
 (DF1) On top: This month, Last month, All, Choose dates (_dsDates; opens From and To). Below: Paid and unpaid, Unpaid, Paid (_dsPayShow). They work together and with the supplier, and everything on the page and in Excel follows them. "Showing ... only" says what is chosen; Show all clears it. Supplier and Excel stay in the last line.
 (DF2) Unpaid = the suit or its shipping is still to be paid, or that amount is not entered yet (_dsPayState). Paid = both settled, paid upfront too. The Paid suits line uses the same rule, so a paid suit waiting for its shipping amount is under Needs you, not under Paid.
 (DF3) The buttons and date boxes are made once and only updated (_dsBar), so the phone's date wheel stays open. Changing a filter while ticking suits to pay stops the ticking.
@@ -1858,7 +1863,16 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
 .pp-fold .card{box-shadow:none!important;padding:8px 0!important;margin:0!important;border-radius:0;}
 .cp-row{padding:12px 0;border-top:.5px solid var(--sep);}.card-title+.cp-row,.pp-fold>div>.cp-row:first-child{border-top:0;}
 .cp-row .t{display:flex;justify-content:space-between;gap:12px;font-size:16px;font-weight:600;overflow-wrap:anywhere;}.cp-row .t b{white-space:nowrap;}.cp-row .s{font-size:13px;color:#636366;margin-top:1px;overflow-wrap:anywhere;}.cp-row .s.o{color:#8F5E00;}.cp-row.nb{position:relative;}.cp-row.nb>.s{padding-right:58px;}.cp-row.nb>.pp-b{position:absolute;right:0;bottom:8px;margin:0;}
-#ds-bar .pl-chips{gap:5px;margin-bottom:8px;}#ds-bar .pl-chips button{min-height:40px;border-radius:20px;}#ds-pick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;max-width:760px;}#ds-pick[hidden]{display:none;}#ds-pick .fg{margin:0;min-width:0;}#ds-pick input{width:100%;min-width:0;}@media(max-width:420px){#ds-bar .pl-chips button{padding:0 9px;flex:1 0 auto;}}@media(max-width:375px){#ds-bar .pl-chips{gap:4px;}#ds-bar .pl-chips button{padding:0 6px;}}@media(max-width:350px){#ds-bar .pl-chips button{padding:0 5px;font-size:12px;}}#ds-showing{margin-bottom:6px;}
+.dx-seg{display:flex;background:#E3E5EA;border-radius:10px;padding:2px;margin-bottom:12px;}.dx-seg button{flex:1 1 auto;min-width:0;min-height:40px;border:0;background:none;border-radius:8px;font:500 13px var(--font);color:#3a3a3c;padding:0 4px;white-space:nowrap;cursor:pointer;}.dx-seg button[aria-pressed=true]{background:#fff;font-weight:600;color:#000;box-shadow:0 1px 3px rgba(0,0,0,.14);}
+#ds-pick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:-2px 0 12px;}#ds-pick[hidden],#ds-sup[hidden]{display:none;}#ds-pick .fg{margin:0;min-width:0;}#ds-pick input{width:100%;min-width:0;}#ds-sup{width:100%;min-height:44px;margin-bottom:12px;padding:0 36px 0 12px;border-radius:10px;background-color:#fff;border-color:#d9dde5;font-size:15px;color:var(--label);}
+.dx{background:var(--surface);border-radius:16px;box-shadow:0 1px 3px rgba(20,40,80,.06);padding:14px 16px 4px;margin-bottom:16px;}.dx-h{display:flex;justify-content:space-between;gap:10px;font-size:15px;font-weight:600;}.dx-h small{font-weight:400;color:#636366;font-size:14px;white-space:nowrap;}
+.dx-g{display:grid;grid-template-columns:minmax(56px,.7fr) 1fr 1fr 1fr;margin-top:12px;font-variant-numeric:tabular-nums lining-nums;}.dx-g>*{text-align:right;font-size:15px;white-space:nowrap;}.dx-g .l{text-align:left;color:#636366;font-size:14px;}.dx-g .ln{padding:7px 0;border-top:.5px solid var(--sep);}.dx-g .c{font-size:13px;color:#636366;}.dx-g .b{font-size:20px;font-weight:700;padding:2px 0 10px;letter-spacing:-.3px;}.dx-g.sm .b{font-size:16px;}.dx-g.sm .ln:not(.l){font-size:14px;}
+.dx .ok{color:#1A6E37;}.dx .due{color:#B3261E;}.dx .no{color:#636366;}.dx-g .dx-bar{grid-column:1/-1;height:6px;border-radius:3px;background:#F3C6C2;overflow:hidden;margin-bottom:8px;}.dx-bar i{display:block;height:100%;background:#2E8B4F;}
+.dx-f{display:flex;justify-content:space-between;gap:10px;align-items:center;width:100%;min-height:44px;padding:4px 0;background:none;border:0;border-top:.5px solid var(--sep);font:400 14px var(--font);color:#636366;text-align:left;}button.dx-f{cursor:pointer;}.dx-f b{white-space:nowrap;color:var(--label);font-weight:600;}.dx-f small{display:block;font-size:12px;}.dx-f.w{color:#7A5200;}button.dx-f b{color:#0B57A4;}
+.dx-t{display:flex;gap:22px;border-bottom:.5px solid var(--sep);padding:0 14px;}.dx-t button{background:none;border:0;border-bottom:2.5px solid transparent;min-height:46px;padding:0;font:500 15px var(--font);color:#636366;white-space:nowrap;cursor:pointer;}.dx-t button[aria-pressed=true]{color:#000;font-weight:600;border-color:var(--accent);}
+.dx-s{display:flex;justify-content:space-between;gap:10px;padding:11px 14px;font-size:14px;color:#636366;border-bottom:.5px solid var(--sep);background:#FAFBFD;}.dx-s span{min-width:0;overflow-wrap:anywhere;}.dx-s b{color:var(--label);font-size:15px;white-space:nowrap;}
+@media(max-width:375px){.dx-g .l{font-size:13px;}.dx-g .b{font-size:17px;}.dx-g.sm .b{font-size:14px;}.dx-g.sm .ln:not(.l){font-size:13px;}.dx-seg button{padding:0 2px;}}@media(max-width:345px){.dx{padding-left:12px;padding-right:12px;}.dx-seg button{font-size:12px;}.dx-g .b{font-size:15px;}.dx-g.sm .b,.dx-g.sm .ln:not(.l){font-size:12px;}.dx-g .l{font-size:13px;}.dx-t{gap:16px;}}
+@media(min-width:1000px){.dx-2{display:grid;grid-template-columns:430px minmax(0,1fr);gap:0 20px;align-items:start;}}
 @media(min-width:1000px){#sup-list{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;align-items:start;}#sup-list>.open{grid-column:1/-1;}#pl-content,.pl-chips,#pl-era-row{max-width:760px;}}
 /* v15.39.0 Payments page */
 .pp-top{display:flex;gap:12px;align-items:center;margin-bottom:12px;}.pp-top>.btn{flex:1;max-width:320px;}
@@ -18262,7 +18276,7 @@ function setSupTab(supId, tab) {
 // ═══════════════════════════════════════════
 
 let _dsDateFrom='',_dsDateTo='',_dsSupFilter='all',_dsSelectMode=false,_dsSelected=new Set(),_dsPayDate='';
-let _dsPick=false,_dsPayFilter='all'; // v15.71.0: Choose dates is open; 'all', 'unpaid' or 'paid'
+let _dsPick=false,_dsPayFilter='unpaid'; // v15.72.0: Choose is open; the list shown: 'unpaid', 'paid', 'all', or 'miss' (an amount is missing)
 let _dsMissOnly=false; // v15.18.0: Missing details list
 let _dsdShow='due',_dsdSel=new Set(),_dsdDate=''; // v15.1.0: Shipping dues list
 
@@ -18365,13 +18379,28 @@ function _dsRows(allFilters){
         shipCollected:coll[idx],shipOwed:paid>0?cost[idx]:null,shipState,mixed,status});
     });
   });
-  return allFilters===false||_dsPayFilter==='all'?rows:rows.filter(r=>_dsPayState(r)===_dsPayFilter);
+  return rows;
 }
-// v15.71.0: suit and shipping are paid apart, so a suit is unpaid while either is still owed or its amount is not known yet.
-// Paid = both settled (upfront too). '' = there was never anything to pay (cancelled before posting, or taken back unpaid).
-function _dsPayState(r){
-  if(r.owed===null||r.owed>0.004)return'unpaid';
-  return r.dsPaid||r.dsUpfront||r.shipPaid&&r.shipOwed>0?'paid':'';
+// v15.72.0: what is paid for one suit: its cost, its shipping, or both. With what is owed (r.owed) it makes the total, so card, lists and Excel always agree.
+// A suit the supplier took back is not a cost any more, so only its shipping counts.
+function _dsPaidAmt(r){return(!r.released&&(r.dsPaid||r.dsUpfront)?r.suitCost:0)+(r.shipPaid?r.shipOwed||0:0);}
+const _dsOwes=r=>r.owed===null||r.owed>0.004; // null = still to pay, amount not entered yet
+const _dsHasPaid=r=>_dsPaidAmt(r)>0.004||!r.released&&!_dsOwes(r)&&(r.dsPaid||r.dsUpfront);
+const _dsIsMiss=r=>r.missCost||r.missShip;
+// The suits of one list. A part-paid suit is under To pay and under Paid, each with its own amount.
+function _dsTab(rows,k){return rows.filter(k==='unpaid'?_dsOwes:k==='paid'?_dsHasPaid:k==='miss'?_dsIsMiss:r=>_dsOwes(r)||_dsHasPaid(r));}
+// The card: whole rupees that add up across and down
+function _dsCard(rows){
+  const paise=l=>Math.round(l.reduce((a,b)=>a+b,0)*100)/100,o={};
+  [['s',r=>r.released?0:r.suitCost,r=>r.dsPaid||r.dsUpfront],['c',r=>r.shipOwed||0,r=>r.shipPaid]].forEach(([k,amt,paid])=>{
+    const p=Math.round(paise(rows.filter(paid).map(amt))),d=Math.round(paise(rows.filter(r=>!paid(r)).map(amt)));o[k]={t:p+d,p,o:d};});
+  o.t={t:o.s.t+o.c.t,p:o.s.p+o.c.p,o:o.s.o+o.c.o};return o;
+}
+function _dsDateTitle(){
+  const {from,to}=_dsRange(),M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],d=(v,y)=>+v.slice(8,10)+' '+M[+v.slice(5,7)-1]+(y?' '+v.slice(0,4):'');
+  if(!from&&!to)return'All dates';if(!to)return'From '+d(from,1);if(!from)return'Up to '+d(to,1);
+  const m=_salesPresetRange('month',from);if(m.from===from&&m.to===to)return _VC_MONTH[+from.slice(5,7)-1]+' '+from.slice(0,4);
+  return from===to?d(from,1):d(from,from.slice(0,4)!==to.slice(0,4))+' to '+d(to,1);
 }
 // From and To in the right order, whichever was chosen first
 function _dsRange(){const a=_dsDateFrom,b=_dsDateTo;return a&&b&&a>b?{from:b,to:a}:{from:a,to:b};}
@@ -18391,21 +18420,28 @@ function _dsDateSet(which,v){
   const d=_salesOkIso(v);if(v&&(!d||d<'2000'))return;
   _dsPick=true;if(which==='to')_dsDateTo=d;else _dsDateFrom=d;_dsFilter();
 }
-function _dsPayShow(k){if(!['all','unpaid','paid'].includes(k))return;_dsPayFilter=k;_dsFilter();}
-// The filters on top. Made once and then only updated: a date box that is drawn again closes the phone's date wheel.
-function _dsBar(el){
+function _dsPayShow(k){if(!['all','unpaid','paid','miss'].includes(k))return;_dsPayFilter=k;_dsMore=false;_dsFilter();}
+// Add, on the card: one suit opens its bill at the empty box, more are listed
+function _dsAddMiss(){
+  const l=_dsTab(_dsRows(),'miss');if(l.length===1){_dsFill(l[0].inv.id,l[0].missCost?'cost':'ship',l[0].idx);return;}
+  _dsPayShow('miss');document.getElementById('ds-list-card')?.scrollIntoView({block:'center'});
+}
+function _dsRefunds(){_dsOpen.add('void');renderDSReport();document.getElementById('ds-void-card')?.scrollIntoView({block:'center'});}
+// The dates on top. Made once and then only updated: a date box that is drawn again closes the phone's date wheel.
+function _dsBar(el,sups){
   if(!document.getElementById('ds-bar')){
-    const b=(id,fn,t)=>'<button type="button" id="'+id+'" aria-pressed="false" onclick="'+fn+'">'+t+'</button>',row=(l,h)=>'<div class="ui-scrollrow pl-chips" role="group" aria-label="'+l+'">'+h+'</div>',
-      box=(id,w,t)=>'<div class="fg"><label for="'+id+'">'+t+'</label><input type="date" id="'+id+'" onchange="_dsDateSet(\''+w+'\',this.value)"/></div>';
-    el.innerHTML='<div id="ds-bar">'+row('Dates',b('ds-d-month',"_dsDates('month')",'This month')+b('ds-d-last',"_dsDates('last')",'Last month')+b('ds-d-all',"_dsDates('all')",'All')+b('ds-d-pick',"_dsDates('pick')",'Choose dates'))
-      +'<div id="ds-pick" hidden>'+box('ds-from','from','From')+box('ds-to','to','To')+'</div>'
-      +row('Paid or unpaid',b('ds-p-all',"_dsPayShow('all')",'Paid and unpaid')+b('ds-p-unpaid',"_dsPayShow('unpaid')",'Unpaid')+b('ds-p-paid',"_dsPayShow('paid')",'Paid'))+'</div><div id="ds-body"></div>';
+    const b=(k,t)=>'<button type="button" id="ds-d-'+k+'" aria-pressed="false" onclick="_dsDates(\''+k+'\')">'+t+'</button>',box=(id,w,t)=>'<div class="fg"><label for="'+id+'">'+t+'</label><input type="date" id="'+id+'" onchange="_dsDateSet(\''+w+'\',this.value)"/></div>';
+    el.innerHTML='<div class="dx-2"><div><div id="ds-bar"><div class="dx-seg" role="group" aria-label="Dates">'+b('month','This month')+b('last','Last month')+b('all','All')+b('pick','Choose')+'</div><div id="ds-pick" hidden>'+box('ds-from','from','From')+box('ds-to','to','To')+'</div>'
+      +'<select id="ds-sup" aria-label="Supplier" onchange="_dsSupFilter=this.value;_dsFilter()" hidden></select></div><div id="ds-sum"></div></div><div id="ds-body"></div></div>';
   }
-  const m=_dsDateMode(),on=['ds-d-'+(m==='lastmonth'?'last':m),'ds-p-'+_dsPayFilter];
-  document.querySelectorAll('#ds-bar button').forEach(b=>b.setAttribute('aria-pressed',String(on.includes(b.id))));
+  const m=_dsDateMode(),on='ds-d-'+(m==='lastmonth'?'last':m),sel=document.getElementById('ds-sup');
+  document.querySelectorAll('#ds-bar button').forEach(b=>b.setAttribute('aria-pressed',String(b.id===on)));
   document.getElementById('ds-pick').hidden=m!=='pick';
   [['ds-from',_dsDateFrom],['ds-to',_dsDateTo]].forEach(([id,v])=>{const i=document.getElementById(id);if(i.value!==v)i.value=v;});
-  return document.getElementById('ds-body');
+  if(!sups.has(_dsSupFilter))_dsSupFilter='all';
+  const h='<option value="all">All suppliers</option>'+[...sups].map(([id,n])=>`<option value="${esc(id)}">${esc(n)}</option>`).join('');
+  if(sel._h!==h){sel.innerHTML=h;sel._h=h;}
+  sel.value=_dsSupFilter;sel.hidden=sups.size<2; // one supplier: nothing to choose
 }
 // Per supplier. Suits and shipping are counted apart: a line without a cost price still has its shipping counted.
 function _dsTotals(rows){
@@ -18508,7 +18544,6 @@ function _dsdMarkPaid(){
   renderDSReport();
 }
 function _dsMoney(v){return'₹'+(parseFloat(v)||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});}
-function _dsShowAll(){_dsPick=false;_dsDateFrom='';_dsDateTo='';_dsSupFilter='all';_dsPayFilter='all';_dsFilter();}
 function _dsFilter(){
   _dsdSel.clear();_dsSelected.clear();
   if(_dsPaySup){_dsPaySup='';_dsSelectMode=false;} // v15.71.0: Mark as paid under a supplier starts afresh on the new list
@@ -18533,11 +18568,11 @@ function _dsMenu(b){
   if(!paid)l.push({label:'✓ Suit paid',fn:()=>_dsSetSuit(id,idx,'paid')},{label:'✓ Suit was paid upfront',fn:()=>_dsSetSuit(id,idx,'upfront')});
   else l.push({label:'↩ Suit not paid',fn:()=>_dsSetSuit(id,idx,'')});
   if(x.shipState!=='none'||x.shipPaid)l.push({label:x.shipPaid?'↩ Shipping not paid':'✓ Shipping paid',fn:()=>cycleDSShip(id,idx)});
-  uiSheet([x.inv.custName||'',x.inv.invNo||'','cost '+_dsMoney(x.suitCost),x.shipOwed!==null?'shipping '+_dsMoney(x.shipOwed):''].filter(Boolean).join(' · '),l,b);
+  uiSheet([x.inv.custName||'',x.inv.invNo||'','cost '+_dsMoney(x.suitCost)+(x.dsUpfront?' paid upfront':x.dsPaid&&x.dsPaidDate?' paid '+fmtDate(x.dsPaidDate):''),x.shipOwed!==null?'shipping '+_dsMoney(x.shipOwed):''].filter(Boolean).join(' · '),l,b);
 }
 // Mark as paid under one supplier: ticks all that can be paid, ready to untick
 function _dsPayStart(sup){
-  _dsSelectMode=true;_dsPaySup=String(sup);_dsMissOnly=false;_dsPayDate='';
+  _dsSelectMode=true;_dsPaySup=String(sup);_dsMissOnly=false;_dsPayFilter='unpaid';_dsPayDate='';
   _dsSelected=new Set(_dsListed().filter(r=>_dsSuitOpen(r)||_dsShipOpen(r)).map(r=>r.inv.id+'_'+r.idx));renderDSReport();
 }
 const _dsNo=inv=>vcBillShort(inv.invNo).replace(/^Bill /,'')||'No bill number';
@@ -18642,16 +18677,12 @@ function _dsNoHtml(){
 function renderDSReport(){
   const el=document.getElementById('ds-report-content');
   if(!el)return;
+  const supNames=new Map();_dsRows(false).forEach(r=>{if(!supNames.has(r.dsSupId))supNames.set(r.dsSupId,r.dsSupName||r.dsSupId);});
+  _dsBar(el,supNames);
   const filtered=_dsRows(),f=_dsMoney;
   const missing=filtered.filter(r=>r.missCost||r.missShip),shown=_dsMissOnly?missing:filtered; // v15.18.0
   const listed=shown.filter(r=>!r.isVoid),voids=shown.filter(r=>r.isVoid); // v15.21.0: cancelled and returned have their own list
   const oldScroll=el.querySelector('.ds-scroll'),keepX=oldScroll?oldScroll.scrollLeft:0;
-
-  // Supplier options
-  const supNames=new Map();_dsRows(false).forEach(r=>{if(!supNames.has(r.dsSupId))supNames.set(r.dsSupId,r.dsSupName||r.dsSupId);});
-  const supOpts='<option value="all">All Suppliers</option>'+[...supNames].map(([id,n])=>
-    `<option value="${esc(id)}" ${id===_dsSupFilter?'selected':''}>${esc(n)}</option>`).join('');
-
 
   // Summary cards: suits and shipping apart, then together
   const bySup=_dsTotals(filtered);
@@ -18764,34 +18795,45 @@ function renderDSReport(){
   }).join('');
   const heads=['Invoice','Date','Customer','Article','Supplier','Suit','Shipping'].map(h=>`<th style="padding:8px 6px;">${h}</th>`).join('')
     +['Cost','Sale','Ship Coll.','Courier','Shortfall','Owed','Profit'].map(h=>`<th style="padding:8px 6px;text-align:right;">${h}</th>`).join('');
-  const inp='padding:9px 10px;border-radius:8px;border:1.5px solid var(--border);font-size:13px;width:100%;';
-  // v15.47.0: what needs the owner, then what is to be paid to each supplier; everything else is one tap away
-  const tot=Object.values(bySup).reduce((t,b)=>({s:t.s+b.suitDue,c:t.c+b.shipDue,p:t.p+b.profit,n:t.n+b.notCounted,ok:t.ok+b.counted}),{s:0,c:0,p:0,n:0,ok:0}),pf=Math.round(tot.p);
-  const byDay=l=>l.sort((a,b)=>String(b.dsDate||'').localeCompare(String(a.dsDate||''))),w=(n,a)=>n+' '+a+(n===1?'':'s');
-  const back=filtered.filter(r=>r.refund==='due'),need=byDay([...missing.filter(r=>r.refund!=='due'),...back]),pay=byDay(filtered.filter(r=>r.owed>0.004)),paid=byDay(filtered.filter(r=>!r.isVoid&&_dsPayState(r)==='paid'));
-  const needRow=r=>{const j=_jsq(r.inv.id),what=r.missCost?'cost':'ship';return r.refund==='due'?_dsRowHtml(r,{amt:r.suitCost,k:'Refund due',cls:'way',kb:`onclick="_dsOpen.add('void');renderDSReport();document.getElementById('ds-void-card')?.scrollIntoView({block:'center'})"`})
-    :_dsRowHtml(r,{amt:r.missCost?r.saleAmt:r.suitCost,k:r.missCost&&r.missShip?'Add cost, shipping':r.missCost?'Add cost':'Add shipping',cls:'warn',kb:`data-ds-need="${esc(r.inv.id+'_'+r.idx)}" onclick="_dsFill('${j}','${what}',${r.idx})"`});};
-  const payRow=(r,tick)=>{const key=r.inv.id+'_'+r.idx,suit=!r.released&&!r.dsPaid&&!r.dsUpfront&&r.hasCost;return _dsRowHtml(r,{amt:r.owed,sub:suit&&r.shipOwed>0&&!r.shipPaid?', with shipping':'',k:suit?'Not paid':'Shipping due',cls:'way',attr:'data-ds-pay="'+esc(key)+'"',
-    tick:tick?`<input type="checkbox" data-ds-tick="${esc(key)}" aria-label="Select ${esc(r.inv.invNo||r.inv.id)}" ${_dsSuitOpen(r)||_dsShipOpen(r)?'':'disabled'} ${_dsSelected.has(key)?'checked':''} onchange="toggleDSSelect('${_jsq(key)}',this.checked)"/>`:''});};
+  // v15.72.0: one card (total, paid, owed for the dates chosen), one list under it; the rest is one tap away
+  const tot=Object.values(bySup).reduce((t,b)=>({p:t.p+b.profit,n:t.n+b.notCounted,ok:t.ok+b.counted}),{p:0,n:0,ok:0}),pf=Math.round(tot.p),card=_dsCard(filtered),tab=_dsPayFilter;
+  const qty=l=>l.reduce((a,r)=>a+r.qty,0),w=n=>n+' suit'+(n===1?'':'s'),L={unpaid:_dsTab(filtered,'unpaid'),paid:_dsTab(filtered,'paid'),all:_dsTab(filtered,'all'),miss:missing};
+  const list=L[tab].slice().sort((a,b)=>String(b.dsDate||'').localeCompare(String(a.dsDate||''))),refund=filtered.reduce((a,r)=>a+(r.refund==='due'?r.suitCost:0),0);
+  const missTxt=missing.every(r=>!r.missShip)?'Cost':missing.every(r=>!r.missCost)?'Shipping':'Cost or shipping',big=vcAmt(card.t.t).length>8?' sm':'';
+  const line=(t,o)=>`<div class="l ln">${t}</div><div class="ln">${vcAmt(o.t)}</div><div class="ln ok">${vcAmt(o.p)}</div><div class="ln ${o.o?'due':'no'}">${vcAmt(o.o)}</div>`;
+  const cardHtml=`<div class="dx" id="ds-top"><div class="dx-h"><span id="ds-when">${esc(_dsDateTitle())}</span><small id="ds-count">${w(qty(L.all))}</small></div>
+    <div class="dx-g${big}"><div></div><div class="c">Total</div><div class="c">Paid</div><div class="c">You owe</div><div></div><div class="b" id="ds-t">${vcAmt(card.t.t)}</div><div class="b ok" id="ds-pd">${vcAmt(card.t.p)}</div><div class="b ${card.t.o?'due':'no'}" id="ds-ow">${vcAmt(card.t.o)}</div>
+    ${card.t.t>0?`<div class="dx-bar${card.t.o?'':' full'}"><i style="width:${Math.floor(card.t.p/card.t.t*100)}%"></i></div>`:''}${line('Suits',card.s)}${line('Shipping',card.c)}</div>
+    ${missing.length?`<button type="button" class="dx-f w" id="ds-add" onclick="_dsAddMiss()"><span>${missTxt} missing on ${w(qty(missing))}</span><b>Add ›</b></button>`:''}
+    ${refund>0.004?`<button type="button" class="dx-f" id="ds-refund" onclick="_dsRefunds()"><span>Refund due from supplier</span><b>${vcAmt(refund)} ›</b></button>`:''}
+    <div class="dx-f" id="ds-profit"><span>Your profit before GST${tot.n?'<small>'+w(tot.n)+' not counted</small>':''}</span><b>${tot.ok?(pf<0?'-':'')+vcAmt(Math.abs(pf)):'—'}</b></div></div>`;
+  const parts=(suit,ship,r)=>suit&&ship?'Suit + shipping':suit?(r.shipState==='none'?'Suit':'Only suit'):'Only shipping';
+  const fill=r=>`data-ds-need="${esc(r.inv.id+'_'+r.idx)}" onclick="_dsFill('${_jsq(r.inv.id)}','${r.missCost?'cost':'ship'}',${r.idx})"`;
+  const row=(r,tick)=>{
+    const key=r.inv.id+'_'+r.idx,sp=r.dsPaid||r.dsUpfront,ship=r.shipOwed>0,pd=_dsPaidAmt(r),amt=tab==='unpaid'?r.owed||0:tab==='paid'?pd:(r.owed||0)+pd;
+    const add=_dsIsMiss(r)&&!(tab==='paid'&&pd>0.004&&!r.missCost),o={amt:amt>0.004?amt:undefined,attr:'data-ds-row="'+esc(key)+'"'};
+    if(add)Object.assign(o,{k:r.missCost&&r.missShip?'Add cost, shipping':r.missCost?'Add cost':'Add shipping',cls:'warn',kb:fill(r)});
+    else if(tab==='unpaid')Object.assign(o,{k:parts(!r.released&&!sp,ship&&!r.shipPaid,r),cls:'way'});
+    else if(tab==='paid')o.k=r.dsUpfront&&!r.released?'Paid upfront':parts(sp&&!r.released,ship&&r.shipPaid,r);
+    else if(_dsOwes(r))Object.assign(o,{k:r.released||sp?'Shipping to pay':ship&&r.shipPaid?'Suit to pay':'To pay',cls:'way'});
+    else o.k=r.dsUpfront&&!r.released?'Paid upfront':'Paid';
+    if(tick)o.tick=`<input type="checkbox" data-ds-tick="${esc(key)}" aria-label="Select ${esc(r.inv.invNo||r.inv.id)}" ${_dsSuitOpen(r)||_dsShipOpen(r)?'':'disabled'} ${_dsSelected.has(key)?'checked':''} onchange="toggleDSSelect('${_jsq(key)}',this.checked)"/>`;
+    return _dsRowHtml(r,o);
+  };
   const cap=(l,fn)=>l.slice(0,_dsMore?l.length:25).map(fn).join('')+(!_dsMore&&l.length>25?`<div class="gb-f"><button type="button" class="btn btn-o" onclick="_dsMore=true;renderDSReport()">Show all ${l.length}</button></div>`:'');
-  const paySups=[...new Set(pay.map(r=>r.dsSupId))].map(id=>{const l=pay.filter(r=>r.dsSupId===id),on=_dsSelectMode&&_dsPaySup===id;
-    return vcHead((l[0].dsSupName||id)+', to pay',vcAmt(l.reduce((t,r)=>t+r.owed,0)))+`<div class="gb" data-ds-paysup="${esc(id)}">${cap(l,r=>payRow(r,on))}<div class="gb-f">${on?_dsPayBar()+'<button type="button" class="btn btn-o" style="margin-top:10px;" onclick="toggleDSSelectMode()">Cancel</button>':l.some(r=>_dsSuitOpen(r)||_dsShipOpen(r))?`<button type="button" class="btn btn-p" data-ds-paygo="${esc(id)}" onclick="_dsPayStart(this.dataset.dsPaygo)">Mark as paid</button>`:'<div class="gb-n" style="padding:0;">Add the cost first, then mark as paid.</div>'}</div></div>`;}).join('');
-  const {from,to}=_dsRange(),supOn=_dsSupFilter!=='all',payOnly=_dsPayFilter==='paid';
-  const filt=[from&&to?fmtDate(from)+' to '+fmtDate(to):from?'from '+fmtDate(from):to?'up to '+fmtDate(to):'',supOn?supNames.get(_dsSupFilter)||'one supplier':'',_dsPayFilter==='all'?'':_dsPayFilter].filter(Boolean).join(', ');
-  const paidRows=()=>cap(paid,r=>_dsRowHtml(r,{amt:r.suitCost,k:r.dsUpfront?'Paid upfront':'Paid'+(r.dsPaidDate?' '+fmtDate(r.dsPaidDate):'')}));
-  const none=filtered.length||_dsPayFilter==='unpaid'?'Nothing to pay to suppliers.':payOnly?'No paid suits for this choice.':'No dropship suits'+(filt?' for this choice.':' yet.');
+  const payGroup=id=>{const l=list.filter(r=>r.dsSupId===id),on=_dsSelectMode&&_dsPaySup===id;
+    return`<div data-ds-paysup="${esc(id)}">${supNames.size>1?`<div class="dx-s"><span>${esc(l[0].dsSupName||id)}</span><b>${vcAmt(l.reduce((t,r)=>t+(r.owed||0),0))}</b></div>`:''}${cap(l,r=>row(r,on))}<div class="gb-f">${on?_dsPayBar()+'<button type="button" class="btn btn-o" style="margin-top:10px;" onclick="toggleDSSelectMode()">Cancel</button>':l.some(r=>_dsSuitOpen(r)||_dsShipOpen(r))?`<button type="button" class="btn btn-p" data-ds-paygo="${esc(id)}" onclick="_dsPayStart(this.dataset.dsPaygo)">Mark as paid</button>`:'<div class="gb-n" style="padding:0;">Add the missing amount first, then mark as paid.</div>'}</div></div>`;};
+  const none=!supNames.size?'No dropship suits yet.':!L.all.length?'No dropship suits for these dates.':tab==='unpaid'?'Nothing to pay to suppliers.':tab==='paid'?'Nothing paid yet for these dates.':'Nothing missing.';
+  const tabs=[['unpaid','To pay'],['paid','Paid'],['all','All']].map(([k,t])=>`<button type="button" id="ds-p-${k}" aria-pressed="${tab===k}" onclick="_dsPayShow('${k}')">${t} ${qty(L[k])}</button>`).join('');
+  const head=tab==='miss'?`<span>${w(qty(list))} with an amount missing</span>`:`<span>${w(qty(list))} ${tab==='unpaid'?'to pay':tab==='paid'?'paid':'in all'}</span><b id="ds-list-sum">${vcAmt(card.t[{unpaid:'o',paid:'p',all:'t'}[tab]])}</b>`;
+  const listHtml=`<div class="gb" id="ds-list-card"><div class="dx-t" role="group" aria-label="Which suits to show">${tabs}</div>${list.length?`<div class="dx-s">${head}</div><div id="ds-list">${tab==='unpaid'?[...new Set(list.map(r=>r.dsSupId))].map(payGroup).join(''):cap(list,r=>row(r))}</div>`:`<div class="gb-n" id="ds-clear">${none}</div>`}</div>`;
   const fold=(k,id,t,n,h)=>vcFold(id,t,n,h,_dsOpen.has(k),"_dsFold('"+k+"',this.open)");
 
-  _dsBar(el).innerHTML=`
-    ${filt?`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;color:#636366;padding:0 4px;" id="ds-showing"><span style="min-width:0;overflow-wrap:anywhere;">Showing ${esc(filt)} only</span><button type="button" class="ui-linkbtn" style="flex:none;" onclick="_dsShowAll()">Show all</button></div>`:''}
-    <div class="pp-boxes two" id="ds-top"><div><small>You owe suppliers</small><b>${vcAmt(tot.s+tot.c)}</b><small>suits ${vcAmt(tot.s)} · shipping ${vcAmt(tot.c)}</small></div><div><small>Profit before GST</small><b>${tot.ok?(pf<0?'-':'')+vcAmt(Math.abs(pf)):'—'}</b><small>${tot.n?w(tot.n,'suit')+' not counted':w(tot.ok,'suit')}</small></div></div>
-    ${_dsNoHtml()}
-    ${need.length?vcHead('Needs you',w(need.length,'suit'))+'<div class="gb" id="ds-need">'+cap(need,needRow)+'</div>':''}
-    ${paySups||(payOnly&&paid.length?vcHead('Paid suits',w(paid.length,'suit'))+'<div class="gb" id="ds-paid-list">'+paidRows()+'</div>':`<div class="gb" id="ds-clear"><div class="gb-n">${none}</div></div>`)}
+  document.getElementById('ds-sum').innerHTML=cardHtml+_dsNoHtml();
+  document.getElementById('ds-body').innerHTML=listHtml+`
     <div class="card pp-folds">
-    ${_dsPayFilter==='all'?fold('paid','ds-f-paid','Paid suits',paid.length,paid.length?'<div>'+paidRows()+'</div>':'<div class="gb-n">None yet.</div>'):''}
     ${fold('dues','dsd-f-dues','Shipping dues by courier','',_dsDuesHtml()+(courierHtml?`<div class="card" style="margin-bottom:12px;"><div class="card-title">🚚 Courier Breakdown</div>${courierHtml}</div>`:''))}
-    ${fold('all','ds-f-all','All suits, sale and profit',filtered.length,`
+    ${fold('all','ds-f-all','Sale and profit of each suit',filtered.length,`
       ${missing.length||_dsMissOnly?`<button type="button" id="ds-miss" aria-pressed="${_dsMissOnly}" onclick="_dsMissToggle()" class="btn ${_dsMissOnly?'btn-p':'btn-o'} btn-sm" style="width:100%;margin-bottom:12px;">Missing details (${missing.length})${_dsMissOnly?' · tap to show all':''}</button>`:''}
       ${summaryHtml}
       <div style="display:flex;gap:10px;margin:10px 0;flex-wrap:wrap;">
@@ -18807,11 +18849,7 @@ function renderDSReport(){
       <div style="color:#636366;font-size:13px;margin-bottom:6px;">Not counted as sale or profit.</div>
       ${voidRows}
       ${owedSum('ds-void-owed-total',voids)}</div>`):''}
-    ${fold('filt','ds-f-filt','Supplier and Excel',supOn?'On':'',`<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
-        <div class="fg" style="margin-bottom:0;flex:2;min-width:150px;"><label style="font-size:12px;">Supplier</label>
-          <select id="ds-sup" onchange="_dsSupFilter=this.value;_dsFilter()" style="${inp}">${supOpts}</select></div>
-        <button onclick="exportDSExcel()" class="btn btn-o btn-sm" style="white-space:nowrap;width:auto;">⬇️ Excel</button>
-      </div>`)}
+    ${list.length?'<button type="button" class="pp-line" id="ds-xls" onclick="exportDSExcel(true)">Excel of this list<span><i>›</i></span></button>':''}
     </div>
   `;
   const newScroll=keepX?el.querySelector('.ds-scroll'):null;if(newScroll)newScroll.scrollLeft=keepX;
@@ -18914,9 +18952,11 @@ function _dsCsvCell(v){
   if(/^[\s]*[=+\-@]/.test(v))v="'"+v;
   return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
 }
-function exportDSExcel(){
+// listOnly: the suits of the list on screen, with a total at the end that is the same as on the card
+function exportDSExcel(listOnly){
   const r2=v=>Math.round(v*100)/100;
-  const rows=_dsRows().filter(r=>!_dsMissOnly||r.missCost||r.missShip).sort((a,b)=>a.isVoid-b.isVoid).map(r=>{
+  const src=listOnly?_dsTab(_dsRows(),_dsPayFilter):_dsRows().filter(r=>!_dsMissOnly||r.missCost||r.missShip);
+  const rows=src.sort((a,b)=>a.isVoid-b.isVoid).map(r=>{
     const c=r.shipOwed;
     const short=c!==null&&!r.isVoid?Math.max(0,c-r.shipCollected):0;
     return{
@@ -18931,6 +18971,7 @@ function exportDSExcel(){
       'Ship Collected':r.isVoid?'':r.shipCollected,
       'Courier Cost':c!==null?c:'',
       'Shortfall':short?r2(short):'',
+      'Paid to Supplier':r2(_dsPaidAmt(r)),
       'Owed':r.owed!==null?r2(r.owed):'',
       'Refund Due':r.refund==='due'&&r.hasCost?r2(r.suitCost):'',
       'Profit':r.profit===null||r.isVoid&&!r.profit?'':r2(r.profit),
@@ -18945,9 +18986,13 @@ function exportDSExcel(){
   if(!rows.length){toast('No DS data for selected filters');return;}
   // Build CSV
   const headers=Object.keys(rows[0]);
+  if(listOnly){
+    const sum=k=>r2(rows.reduce((a,r)=>a+(parseFloat(r[k])||0),0));
+    rows.push({...Object.fromEntries(headers.map(h=>[h,''])),'Invoice':'Total','Paid to Supplier':sum('Paid to Supplier'),'Owed':sum('Owed')});
+  }
   const csv=[headers.join(','),...rows.map(r=>headers.map(h=>_dsCsvCell(r[h])).join(','))].join('\n');
   const blob=new Blob([csv],{type:'text/csv'});
-  vcSaveFile(blob,(_dsMissOnly?'DS-Missing-details-':'DS-Report-')+today()+'.csv'); // v14.54.1
+  vcSaveFile(blob,((listOnly?_dsPayFilter==='miss':_dsMissOnly)?'DS-Missing-details-':'DS-Report-')+today()+'.csv'); // v14.54.1
   toast('⬇️ DS Report exported');
 }
 
