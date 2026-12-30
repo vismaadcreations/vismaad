@@ -40,7 +40,7 @@ T('Unit: when-text shows today/yesterday with time, older as days ago',async()=>
 });
 // ── integration ──
 for(const [label,vp] of [['phone',{width:390,height:844}],['computer',{width:1280,height:800}]]){
-  T('After an import ('+label+'): card refreshes at once with the time, and a green Imported box with counts',async()=>{
+  T('After an import ('+label+'): card refreshes at once with the time, and one line says how many parcels changed',async()=>{
     const {page}=await start(null,vp);
     try{
       await page.evaluate(()=>{lsSet('vc_ip_export_at',Date.now()-60000);showSubPage('tracking');});await page.waitForTimeout(300);
@@ -48,31 +48,25 @@ for(const [label,vp] of [['phone',{width:390,height:844}],['computer',{width:128
       await importRows(page,[['EA111111111IN','','','','','Delivered',''],['EA666666666IN','','','','','In Transit','']],'bulk-articles.xlsx',true);
       await page.waitForTimeout(500);
       const t=await page.locator('#ipt-card').innerText();
-      assert.match(t,/Last updated today, \d{1,2}:\d{2} (am|pm)/,'time shown without reopening the page');
+      assert.match(t,/1 parcel changed\s+\d{1,2}:\d{2} (am|pm)/,'time shown without reopening the page'); // v15.74.0
       assert.match(t,/Update India Post tracking \(2\)/);
-      const box=page.locator('#ipt-done');assert.ok(await box.isVisible());
-      const bt=await box.innerText();
-      assert.match(bt,/Imported at \d{1,2}:\d{2} (am|pm) from bulk-articles\.xlsx/);assert.match(bt,/2 records/);assert.match(bt,/1 newly delivered/);
+      const box=page.locator('#ipt-chg');assert.ok(await box.isVisible());assert.equal(await page.locator('#ipt-done').count(),0);
       const bb=await box.boundingBox();assert.ok(bb.x>=0&&bb.x+bb.width<=vp.width);
       // Home line has the time too
       await page.evaluate(()=>{showPage('dash');renderDashboard();});await page.waitForTimeout(300);
       assert.match(await page.locator('#dash-ip-note').innerText(),/India Post updated today, \d{1,2}:\d{2} (am|pm) · 2 parcels not delivered/);
-      // next Update hides the box
-      await page.evaluate(()=>{window.open=()=>({});window.vcSaveXlsx=()=>{};showSubPage('tracking');});await page.waitForTimeout(300);
-      await page.click('#ipt-update-btn');await page.waitForTimeout(1500);
-      assert.equal(await page.locator('#ipt-done').isVisible().catch(()=>false),false,'box gone after next Update');
       assert.deepEqual(page.errors,[]);
     }finally{await page.close2();}
   });
 }
-T('File name in the green box is shown as plain text',async()=>{
+T('File name cannot run as code',async()=>{
   const {page}=await start(null,{width:1280,height:800});
   try{
     await page.evaluate(()=>showSubPage('tracking'));await page.waitForTimeout(300);
     await importRows(page,[['EA666666666IN','','','','','In Transit','']],'<img src=x onerror="window.__xss=1">.xlsx',false);
     await page.waitForTimeout(500);
     assert.equal(await page.evaluate(()=>window.__xss),undefined);
-    assert.match(await page.locator('#ipt-done').innerText(),/<img src=x/);
+    assert.equal(await page.locator('#ipt-card img[src=x]').count(),0);
   }finally{await page.close2();}
 });
 T('Moving bar shows while results are saving to the sheet, and goes when done',async()=>{

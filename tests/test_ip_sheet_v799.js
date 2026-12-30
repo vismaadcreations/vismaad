@@ -110,7 +110,7 @@ for(const [label,vp] of [['phone',{width:390,height:844}],['computer',{width:128
       assert.match(txt,/Left Ambala/);assert.match(txt,/02-12-2026, 6:30 am/);
       assert.match(txt,/Booked\s+Govt Printing Press SO/);assert.match(txt,/Ref 1600400000000408/);assert.match(txt,/Postage\s+₹105\.25/);assert.match(txt,/Going to\s+Dehradun/);
       assert.match(txt,/No tariff in sheet/);assert.match(txt,/No latest event/);
-      const box=await page.locator('#ipt-done').innerText();
+      await page.click('#ipt-chg .ic-h');const box=await page.locator('#ipt-chg').innerText();
       assert.match(box,/5 shipping costs updated from India Post/);assert.match(box,/2 with no tariff/);assert.match(box,/1 with no latest event/);
       const over=await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1);assert.equal(over,false,'no sideways scroll');
       assert.deepEqual(page.errors,[]);

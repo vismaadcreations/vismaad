@@ -3,10 +3,15 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.73.0
+APP: Vismaad Creations v15.74.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 30-Dec-2026 - v15.73.0: A CHANGE ON A BILL REACHES EVERY DEVICE AND IS NEVER WIPED BY ANOTHER ONE. Nothing to set up. Needs Code.gs v21 (deploys by itself). No amount and no paid mark is changed. The owner approved the diagnosis and the fix.
+LAST_CHANGE: 30-Dec-2026 - v15.74.0: TRACKING: WHICH PARCELS CHANGED IN THE LAST INDIA POST IMPORT. Nothing to set up. Code.gs unchanged (new column chg on Tracking, added by itself). The owner approved it from pictures.
+(IC1) One line (#ipt-chg) in place of "Last updated" and the green "Imported at" box: "3 parcels changed · 1 needs you", or "No parcel has moved". A tap shows each parcel with old and new words, at most 5; with more, four lines with counts (Needs you, Out for delivery, Delivered, Moved) that open one at a time. A parcel opens its bill. Shipping costs changed and missing tariffs are inside, at the bottom.
+(IC2) _vcIpApplyRows compares the old and new scan and keeps the old one on the parcel: chg = [time of the import, event, place, status]. It goes to the sheet with the parcel, so the phone shows the same line. A later import with nothing new keeps it for that day.
+(IC3) Not a change: a parcel still not scanned (booked 01-01-2001), no details, delivered before. Needs you = _vcIpProblem (absent, refused, returned, door locked ...). The message after an import gives the number changed, not the number of records.
+TESTS: test_import_changes_v874.js; test_ip_notice_v788.js and test_ip_sheet_v799.js follow the new line.
+PREV_CHANGE: 30-Dec-2026 - v15.73.0: A CHANGE ON A BILL REACHES EVERY DEVICE AND IS NEVER WIPED BY ANOTHER ONE. Nothing to set up. Needs Code.gs v21 (deploys by itself). No amount and no paid mark is changed. The owner approved the diagnosis and the fix.
 (MD1) BUG FIX: the last device to save put its whole copy of a bill over the other's, so a paid mark could go when another device, not synced yet, changed the phone number. A save now tells the sheet which copy it started from; a newer row is not written over but sent back, and _ivMerge puts the two together detail by detail (same in a sync). Suits, prices, discount and totals travel as one. Same detail changed on both: the newer stays and the owner is told (_invTold).
 (MD2) BUG FIX: two copies with the same change time but different contents were never noticed (the likely cause of the 24-Dec dropship dues). Each whole read (once a day, and the first sync of this version) compares them; bills that differ are listed (note on Home, window #diff-modal) and the owner picks a copy. Until then an edit sends only what was edited, and the one-time fills leave such bills alone.
 (MD3) BUG FIX: supplier, date and paid ticks in Edit bill changed the bill at once and stayed on that device after ✕. They now wait for Save (_edPend). The DS tick still saves at once. A detail another device changed while the window was open is not put back.
@@ -1782,7 +1787,20 @@ body.ui-bulk-on .toast{bottom:calc(62px + max(10px,env(safe-area-inset-bottom)) 
 #trk-chips button.late{color:#b3261e;}#trk-chips button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff;}
 #trk-q,#vc-cpn-q,#da-find{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:12px;border:1px solid #cfd3dc;background:#fff;font-size:16px;margin-bottom:10px;}
 #ipt-card .trk-top{display:flex;gap:8px;}#ipt-card .trk-top .btn-p{flex:1;}#trk-tools-btn{width:48px;flex:none;padding-left:0;padding-right:0;}
-.trk-when{font-size:13px;color:#636366;margin:7px 4px 12px;}#trk-tools{margin-bottom:14px;}#trk-tools[hidden]{display:none;}
+.trk-when{font-size:13px;color:#636366;margin:7px 4px 12px;}
+.ic{background:var(--surface);border-radius:14px;box-shadow:0 1px 3px rgba(20,40,80,.06);margin:10px 0 14px;overflow:hidden;}
+.ic-h,.ic-g,.ic-r{display:flex;align-items:center;width:100%;box-sizing:border-box;padding:0 14px;border:0;background:none;font:400 15px/1.3 var(--font);color:var(--label);text-align:left;}
+.ic button{cursor:pointer;}.ic button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:12px;}
+.ic-h{gap:7px;min-height:46px;white-space:nowrap;}.ic-h svg{flex:none;}.ic-h b{font-weight:600;}.ic-h em{font-style:normal;font-weight:600;color:#7A5200;font-size:14px;}.ic-h .t{margin-left:auto;color:#636366;font-size:13px;}
+.ic i{font-style:normal;color:#8e8e93;display:inline-block;margin-left:7px;font-size:16px;transition:transform .15s;}.ic [aria-expanded=true] i{transform:rotate(90deg);}
+.ic-g{justify-content:space-between;min-height:44px;border-top:.5px solid var(--sep);}.ic-g>:last-child{color:#636366;}.ic-g.need{color:#7A5200;font-weight:600;}.ic-g.out{color:#0B57A4;font-weight:600;}
+.ic-r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 10px;padding-top:9px;padding-bottom:10px;border-top:.5px solid var(--sep);}.ic-g~.ic-r{background:#FAFBFD;}
+.ic-n{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.ic-b{color:#636366;font-size:13px;white-space:nowrap;}
+.ic-c{grid-column:1/-1;font-size:13.5px;line-height:1.45;color:#636366;overflow-wrap:anywhere;}.ic-c b{font-weight:600;color:var(--label);}.need .ic-c b{color:#7A5200;}.out .ic-c b{color:#0B57A4;}.del .ic-c b{color:#1A6E37;}
+.ic>.vc-ln{padding-left:14px;padding-right:14px;}.ic-x{border-top:.5px solid var(--sep);padding:9px 14px 11px;font-size:13px;line-height:1.5;color:#636366;}
+@media(max-width:374px){.ic-h{gap:5px;padding:0 10px;font-size:14px;}.ic-h em{font-size:13px;}.ic-h .t{font-size:12px;}.ic-h i{margin-left:4px;}}
+@media(min-width:1000px){.ic-r{grid-template-columns:260px minmax(0,1fr) auto;align-items:center;min-height:42px;padding-top:4px;padding-bottom:4px;}.ic-c{grid-area:1/2;font-size:14px;}.ic-b{grid-area:1/3;}}
+#trk-tools{margin-bottom:14px;}#trk-tools[hidden]{display:none;}
 #sales-chips{display:flex;gap:6px;margin-bottom:8px;}
 #sales-chips button{min-height:36px;border-radius:18px;padding:0 13px;font:600 13px var(--font);background:#fff;color:#3a3a3c;border:1px solid #d9dde5;cursor:pointer;white-space:nowrap;}
 #sales-ds-btn{min-height:36px;min-width:44px;margin-left:auto;border-radius:18px;padding:0 13px;font:600 13px var(--font);background:#fff;color:#3a3a3c;border:1px solid #d9dde5;cursor:pointer;white-space:nowrap;}
@@ -6859,7 +6877,7 @@ async function syncAll(manual){
           lastEventDetail:r.lastEventDetail||'',lastEventTime:r.lastEventTime||'',
           lastEventLocation:r.lastEventLocation||'',scans:_vcScansClean(r.scans), // v15.2.0
           tariff:_vcIpTariff(r.tariff)||'',bookingRef:r.bookingRef?String(r.bookingRef):'', // v15.0.0
-          noTariff:_pBool(r.noTariff)?1:'',noEvent:_pBool(r.noEvent)?1:'',
+          noTariff:_pBool(r.noTariff)?1:'',noEvent:_pBool(r.noEvent)?1:'',chg:_vcChgClean(r.chg), // chg: v15.74.0
           deliveredOn:r.deliveredOn||null,
           source:r.source||'',
           // v14.39.1: a row with no timestamp used to be stamped NOW here, so it beat every real update
@@ -16665,7 +16683,6 @@ function _vcIpSaveNos(nos,suffix){
 }
 function _vcIpExported(){
   lsSet('vc_ip_export_at',Date.now());
-  const done=document.getElementById('ipt-done');if(done)done.remove(); // v14.88.0: a new round starts
   const st=document.getElementById('ipt-next-step');if(st){st.style.display='block';vcTrkTools(true);}
 }
 // v15.0.0: every India Post number on active bills, delivered ones too (fills tariff and details on
@@ -16960,6 +16977,69 @@ function _vcScansFrom(details){ // Track123: newest first; ties keep the courier
   return _vcScansText(_vcScansList((Array.isArray(details)?details:[]).filter(d=>d&&d.eventTime).reverse().map(d=>
     [d.eventTime,d.eventDetail||d.message||d.description||'',d.address||d.eventLocation||d.eventPlace||d.eventCity||d.location||''])));
 }
+// v15.74.0: what a parcel's scan was before the last import that changed it: [time of that import, event, place, status]; all three blank = not scanned yet
+function _vcChgOf(td){
+  let a=td&&td.chg;if(typeof a==='string'){try{a=JSON.parse(a||'null');}catch(e){a=null;}}
+  return Array.isArray(a)&&a.length>1&&!isNaN(Date.parse(a[0]))?{at:new Date(a[0]).toISOString(),e:_shTxt(a[1]).slice(0,60),p:_shTxt(a[2]).slice(0,60),st:_shTxt(a[3]).slice(0,40)}:null;
+}
+function _vcChgClean(v){const c=_vcChgOf({chg:v});return c?JSON.stringify([c.at,c.e,c.p,c.st]):'';}
+const _vcIpUnscanned=td=>!td||(isGhostTrackingRecord(td)&&!_isDeliveredStatus(td.status));
+// The chg text for a parcel in this import: a new one when something changed, else the one it had
+function _vcIpChg(old,now,at){
+  const keep=old&&_vcChgClean(old.chg)||'',n=v=>_shTxt(v).toLowerCase(),none=_vcIpUnscanned(old);
+  if(_vcIpUnscanned(now)||(old&&_isDeliveredStatus(old.status)))return keep;
+  const again=now.lastEventTime&&old&&Math.abs(Date.parse(old.lastEventTime)-Date.parse(now.lastEventTime))>60000; // the same place, a later try
+  const moved=none||_isDeliveredStatus(now.status)||(n(now.lastEvent)?n(now.lastEvent)!==n(old.lastEvent)||n(now.lastEventLocation)!==n(old.lastEventLocation)||again:n(now.status)!==n(old.status));
+  return moved?JSON.stringify(none?[at,'','','']:[at,_shTxt(old.lastEvent).slice(0,60),_shTxt(old.lastEventLocation).slice(0,60),_shTxt(old.status).slice(0,40)]):keep;
+}
+// A scan that says the parcel could not be handed over
+function _vcIpProblem(e){return /absent|return|refus|door ?lock|lock(?:ed)?\b|insufficient|incomplete|incorrect|wrong|cannot|can't|could not|undeliver|not (?:be )?(?:deliver|claim|locat|known|found|attend)|unclaim|unknown|left without|no such|no response|on hold|\bheld\b|detain|deposit|intimat|missent|damage|\blost\b/i.test(_shTxt(e));}
+// The newest set of changes: {at, list:[{t, inv, g: group, was, now}]}, needs you first
+function _vcIpChanges(){
+  let at='',l=[];
+  Object.entries(trackingData||{}).forEach(([t,td])=>{const c=_vcChgOf(td);if(!c||c.at<at)return;if(c.at>at){at=c.at;l=[];}l.push([t,td,c]);});
+  if(!l.length)return{at,list:l};
+  const act=new Map(),any=new Map(),ord={need:0,out:1,del:2,mov:3};
+  invoices.forEach(i=>_vcIpNosOf(i).forEach(t=>{(isVoidInvoice(i)?any:act).set(t,i);}));
+  return{at,list:l.map(([t,td,c])=>{
+    const inv=act.get(t)||any.get(t)||null,e=_shTxt(td.lastEvent),del=_isDeliveredStatus(td.status),none=!c.e&&!c.p&&!c.st;
+    const bad=!del&&(_vcIpProblem(e)||/return|refus/i.test(_shTxt(td.status)))&&!(inv&&vcShDone(inv));
+    const say=(e,p,st)=>_isDeliveredStatus(st)?vcSay('delivered',p):vcSay(e,p)||_shTxt(st),was=none?'Not scanned yet':say(c.e,c.p,c.st)||'On the way',now=say(e,td.lastEventLocation,td.status)||'On the way';
+    return{t,inv,g:del?'del':bad?'need':/out for delivery/i.test(e+' '+_shTxt(td.status))?'out':'mov',was,now:now===was?now+' again':now};
+  }).sort((a,b)=>ord[a.g]-ord[b.g]||(String((b.inv||{}).invNo||'')<String((a.inv||{}).invNo||'')?-1:1))};
+}
+let _ic={at:'',open:false,g:'',max:50};
+function vcIcTap(g){
+  if(g===undefined){_ic.open=!_ic.open;_ic.g='';}else if(g==='more')_ic.max+=50;else _ic.g=_ic.g===g?'':g;
+  if(g!=='more')_ic.max=50;
+  _vcIcDraw();const b=document.querySelector(g===undefined?'#ipt-chg .ic-h':'#ipt-chg .ic-g.'+(g==='more'?_ic.g:g));if(b)b.focus({preventScroll:true});
+}
+const _IC_TICK='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A6E37" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+function _vcIcHtml(){
+  const last=vcIpLastUpdate(),li=lsGet('vc_ip_last_import',null)||{},mine=Math.abs(Date.parse(li.at)-Date.parse(last))<60000,c=_vcIpChanges();
+  const day=v=>(_vcIpIst(v)||{}).date,L=c.at&&(day(c.at)===day(last)||c.at>=last)?c.list:[];
+  if(!L.length&&!mine)return'<div class="trk-when">Last updated '+_vcIpWhenText(last)+'</div>'; // nothing to compare with yet
+  if(c.at!==_ic.at)_ic={at:c.at,open:false,g:'',max:50};
+  const n=L.length,need=L.filter(x=>x.g==='need').length,extra=mine?_vcIpDoneExtra(li):'',can=n||extra,open=can&&_ic.open;
+  const when='<span class="t" title="'+esc('Last updated '+_vcIpWhenText(last))+'">'+(_vcIpDaysAgo(last)===0?_vcIpTime(last):_vcIpAgoText(last))+(can?'<i aria-hidden="true">›</i>':'')+'</span>';
+  const line=_IC_TICK+'<b>'+(n?n+' parcel'+(n===1?'':'s')+' changed':'No parcel has moved')+'</b>'+(need?'<em>· '+need+' need'+(need===1?'s':'')+' you</em>':'')+when;
+  const row=x=>{const tag=x.inv?'button':'div';return'<'+tag+(x.inv?' type="button" data-id="'+esc(String(x.inv.id))+'" onclick="openInvoiceFromDash(this.dataset.id)"':'')+' class="ic-r '+x.g+'"><span class="ic-n">'+esc(x.inv?x.inv.custName||'No name':x.t)+'</span><span class="ic-b">'+(x.inv?esc(vcBillShort(x.inv.invNo).replace(/^Bill /,''))+'<i aria-hidden="true">›</i>':'No bill')+'</span><span class="ic-c">'+esc(x.was)+' → <b>'+esc(x.now)+'</b></span></'+tag+'>';};
+  let h='';
+  if(open){
+    if(n<=5)h=L.map(row).join('');
+    else h=[['need','Needs you'],['out','Out for delivery'],['del','Delivered'],['mov','Moved']].map(([k,t])=>{
+      const g=L.filter(x=>x.g===k),o=_ic.g===k;if(!g.length)return'';
+      return'<button type="button" class="ic-g '+k+'" aria-expanded="'+o+'" onclick="vcIcTap(\''+k+'\')"><span>'+t+'</span><span>'+g.length+'<i aria-hidden="true">›</i></span></button>'
+        +(o?g.slice(0,_ic.max).map(row).join('')+(g.length>_ic.max?'<button type="button" class="vc-ln" onclick="vcIcTap(\'more\')"><span>Show more</span><span>'+(g.length-_ic.max)+' left ›</span></button>':''):'');
+    }).join('');
+    const since=n&&Date.parse(last)-Date.parse(c.at)>60000?'<div>Changed at '+_vcIpTime(c.at)+'. Nothing new since.</div>':'';
+    if(since||extra)h+='<div class="ic-x">'+since+extra+'</div>';
+  }
+  return'<div class="ic">'+(can?'<button type="button" class="ic-h" aria-expanded="'+!!open+'" onclick="vcIcTap()">'+line+'</button>':'<div class="ic-h">'+line+'</div>')+h+'</div>';
+}
+// Redrawn only when it reads differently, so a sync does not disturb it
+let _icHtml='';
+function _vcIcDraw(){const el=document.getElementById('ipt-chg');if(!el)return;const h=_vcIcHtml();if(h!==_icHtml||!el.firstChild){el.innerHTML=h;_icHtml=h;}}
 function _vcIpApplyRows(rows){
     let _ipNewDel=0; // v14.88.0
     const _pend=vcIpPending(),_got=new Set(),_noDet=new Set(); // v15.8.0
@@ -16971,6 +17051,7 @@ function _vcIpApplyRows(rows){
     const shipArts=new Set();let noTariff=0,noEvent=0; // v15.0.0
     let updated=0,skipped=0,keptDelivered=0,noData=0;
     const changedArts=[]; // v14.39.1: only rows that actually changed are uploaded
+    const _at=new Date().toISOString();let _nChg=0; // v15.74.0: one time for the whole import
     rows.forEach(function(row){
       const art=(row[C.article]||'').toString().trim().toUpperCase();
       if(!art){skipped++;return;}
@@ -17010,8 +17091,9 @@ function _vcIpApplyRows(rows){
         bookingRef:ref?'Ref '+ref:(existing&&existing.bookingRef)||'', // "Ref " keeps the sheet from turning a long number into 1.6E+15
         tariff,noTariff:C.tariff&&!tariff?1:'',noEvent:C.event&&!event?1:'',
         deliveredOn:deliveredOn||(existing&&existing.deliveredOn)||null,
-        updatedAt:new Date().toISOString()
+        updatedAt:_at
       };
+      const chg=_vcIpChg(existing,trackingData[art],_at);trackingData[art].chg=chg;if(chg.includes(_at))_nChg++; // v15.74.0
       changedArts.push(art);
       updated++;
     });
@@ -17059,12 +17141,12 @@ function _vcIpApplyRows(rows){
     if(noData)_notes.push(noData+' with no data from India Post ignored');
     if(skipped)_notes.push(skipped+' skipped');
     const missed=_missed();if(missed.length)_notes.push('⚠️ '+missed.length+' undelivered not updated');
-    toast('✅ '+updated+' tracking records imported'+(_notes.length?' ('+_notes.join(', ')+')':'')+(trackRecords.length?' — uploading…':''),6000);
+    toast('✅ Imported: '+(_nChg?_nChg+' parcel'+(_nChg===1?'':'s')+' changed':'no parcel has moved')+(_notes.length?' ('+_notes.join(', ')+')':'')+(trackRecords.length?' — uploading…':''),6000);
     if(trackRecords.length)_uploadTrackingRecords(trackRecords);
     return{updated,newDel:_ipNewDel,noTariff,noEvent,missed,ship:shipChanges.map(c=>[String(c.inv.invNo||''),c.old,c.now])};
 }
 
-// v15.0.0: rest of the green box: shipping costs changed (with old and new amounts), values the sheet did not have
+// v15.0.0: under the list of changes (v15.74.0; before, the green box): shipping costs changed (with old and new amounts), values the sheet did not have
 function _vcIpDoneExtra(li){
   const n=+li.shipN||0,a=+li.noTariff||0,b=+li.noEvent||0,f=v=>'₹'+(+v||0).toFixed(2),list=Array.isArray(li.ship)?li.ship:[];
   let h='';
@@ -17089,13 +17171,10 @@ function vcTrkTools(on){
   if(t)t.hidden=!_trkTools;if(b)b.setAttribute('aria-expanded',String(_trkTools));
 }
 function buildTrackingPage(){
-  const total=Object.keys(trackingData).length,ipPend=vcIpPending().length,ipLast=vcIpLastUpdate(),open=_trkToolsOpen();
+  const total=Object.keys(trackingData).length,ipPend=vcIpPending().length,open=_trkToolsOpen();
   return`<div id="ipt-card" ondragover="event.preventDefault();this.style.outline='2px dashed #0A84FF';" ondragleave="this.style.outline='';" ondrop="_vcIpDrop(event)">
     <div class="trk-top"><button class="btn btn-p" id="ipt-update-btn" onclick="vcIpUpdate()">🔄 Update India Post tracking${ipPend?' ('+ipPend+')':''}</button><button type="button" class="btn btn-o" id="trk-tools-btn" aria-label="Import, download and other tools" aria-expanded="${open}" onclick="vcTrkTools()">…</button></div>
-    <div class="trk-when">Last updated ${_vcIpWhenText(ipLast)}</div>
-    ${(()=>{const li=lsGet('vc_ip_last_import',null);const ex=+lsGet('vc_ip_export_at',0)||0;
-      if(!li||!li.at||new Date(li.at).getTime()<ex)return '';
-      return '<div id="ipt-done" style="background:#e8f5e9;border:1px solid #81c784;border-radius:8px;padding:9px 11px;font-size:12.5px;color:#1b5e20;line-height:1.55;margin-bottom:8px;">✅ Imported at <strong>'+esc(_vcIpTime(li.at))+'</strong>'+(_vcIpDaysAgo(li.at)?' ('+esc(_vcIpAgoText(li.at))+')':'')+' from <strong>'+esc(li.file||'file')+'</strong>: '+(+li.n||0)+' record'+((+li.n||0)===1?'':'s')+', '+(+li.newDel||0)+' newly delivered'+_vcIpDoneExtra(li)+'</div>';})()}
+    <div id="ipt-chg">${_icHtml=_vcIcHtml()}</div>
     ${_vcIpMissedBox()}
     <div class="trk-unsent" style="display:none;${_VC_IP_AMBER}"></div>
     <div id="ipt-next-step" style="display:none;background:#eaf3ff;border:1px solid #9cc7ff;border-radius:8px;padding:9px 11px;font-size:12.5px;color:#0b4a8b;line-height:1.55;margin-bottom:8px;">
@@ -17151,6 +17230,7 @@ function vcTrkFold(g){if(!_trkFold.delete(g))_trkFold.add(g);renderTrackingPage(
 function vcTrkMore(g){_trkMax[g]=(_trkMax[g]||TRK_STEP)+TRK_STEP;renderTrackingPage();}
 function renderTrackingPage(){
   const ra=document.getElementById('tracking-results-area');if(!ra)return;
+  _vcIcDraw(); // v15.74.0
   const all=invoices.map(inv=>({inv,c:vcTrkCat(inv)})).filter(x=>x.c),n={'':0,All:all.length};
   all.forEach(x=>{n[x.c]=(n[x.c]||0)+1;if(x.c!=='Delivered'&&x.c!=='Old')n['']++;});
   if(_trkF&&!n[_trkF])_trkF='';
