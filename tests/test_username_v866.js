@@ -57,16 +57,16 @@ P('Paste button takes a copied username; the automatic fill never does',async p=
   await p.fill('#vc-take-phone','');await clip(p,'hello how are you');await p.click('#vc-take-paste');await p.waitForTimeout(150);assert.equal(await p.inputValue('#vc-take-phone'),'');
 });
 // ── Send on WhatsApp ──
-P('Send on WhatsApp: chat list opens with the message typed, and says whom to pick',async p=>{
-  await take(p,'neha.fashion');await p.click('#vc-take-single >> text=Send on WhatsApp');const u=await p.evaluate(()=>__open[0]);
-  assert.match(u,/^https:\/\/wa\.me\/\?text=Please%20pay/);assert.match(await toastOf(p),/@neha\.fashion/);
+P('Send on WhatsApp: the username\'s own chat opens with the message typed',async p=>{
+  await take(p,'neha.fashion');await p.evaluate(()=>{window.__say=[];const t=toast;toast=(...a)=>{__say.push(String(a[0]));return t(...a);};window.ClipboardItem=function(){};Object.defineProperty(navigator,'clipboard',{configurable:true,value:{write:async()=>{}}});});await p.click('#vc-take-single >> text=Send on WhatsApp');const u=await p.evaluate(()=>__open[0]);
+  assert.match(u,/^https:\/\/wa\.me\/neha\.fashion\?text=Please%20pay/);assert.match((await p.evaluate(()=>__say)).join('|'),/QR copied\. If WhatsApp asks, tap Open link/);
 });
 P('Send with a number goes straight to the chat; empty box asks for one',async p=>{
   await take(p,'98765 11111');await p.click('#vc-take-single >> text=Send on WhatsApp');assert.match(await p.evaluate(()=>__open[0]),/wa\.me\/919876511111\?/);
   await p.fill('#vc-take-phone','');await p.click('#vc-take-single >> text=Send on WhatsApp');assert.equal(await p.evaluate(()=>__open.length),1);assert.match(await toastOf(p),/number or username/);
 });
 P('Split QR: Send works for a username too',async p=>{
-  await take(p,'neha.fashion','3000');await p.click('#vc-take-split');await p.waitForTimeout(400);await p.click('#vc-take-parts >> text=Send on WhatsApp');assert.match(await p.evaluate(()=>__open[0]),/wa\.me\/\?text=/);
+  await take(p,'neha.fashion','3000');await p.click('#vc-take-split');await p.waitForTimeout(400);await p.click('#vc-take-parts >> text=Send on WhatsApp');assert.match(await p.evaluate(()=>__open[0]),/wa\.me\/neha\.fashion\?text=/);
 });
 P('Number typed after the QR is made: both are kept',async p=>{
   await take(p,'neha.fashion');await p.fill('#vc-take-phone','98765 22222');await p.click('#vc-take-single >> text=Send on WhatsApp');const c=await newest(p);
@@ -159,6 +159,29 @@ P('Share all on a split QR saves it too',async p=>{
   await p.evaluate(()=>{Object.defineProperty(navigator,'share',{configurable:true,value:async()=>{}});});
   await take(p,'','3000');await p.click('#vc-take-split');await p.waitForTimeout(400);await p.fill('#vc-take-phone','@split.one');await p.click('#vc-take-parts >> text=Share all');assert.equal((await newest(p)).user,'@split.one');
 });
+// ── opening the chat (v15.76.0) ──
+P('Chat address: number first, then username, then the chat list; bad saved data never gets into it',async p=>{
+  const r=await p.evaluate(()=>[[{phone:'98765 00001',user:'@a.b_1'},'x y'],[{phone:'',user:'@A.b_1'},'x&y'],[{user:'@a.b_1'}],[{phone:'98765 00001'}],[{},'t'],[null,'t'],[{user:'evil.com/?a=<b>'},'t'],[{user:5,phone:'12'},'t']].map(a=>payWaChat(...a)));
+  assert.deepEqual(r,['https://wa.me/919876500001?text=x%20y','https://wa.me/a.b_1?text=x%26y','https://wa.me/a.b_1','https://wa.me/919876500001','https://wa.me/?text=t','https://wa.me/?text=t','https://wa.me/?text=t','https://wa.me/?text=t']);
+});
+P('Open chat for a username: waiting and received; nothing typed, not counted as a reminder',async p=>{
+  for(const [a,u,id] of [['2,249.94','simi_suits','C2'],['1,849.97','priya.k_22','C1']]){
+    assert.ok((await menu(p,a)).some(x=>/Open chat/.test(x)),a);await pick(p,'Open chat');assert.equal(await p.evaluate(()=>__open.pop()),'https://wa.me/'+u);assert.ok(!(await claim(p,id)).remindedMs);
+  }
+});
+P('Open chat for a number is as before; none when neither is saved',async p=>{
+  await menu(p,'1,549.97');await pick(p,'Open chat');assert.equal(await p.evaluate(()=>__open.pop()),'https://wa.me/919876500003');assert.ok(!(await menu(p,'999.96')).some(x=>/Open chat/.test(x)));
+});
+P('Remind: username chat with the reminder typed; number and neither as before',async p=>{
+  for(const [a,x] of [['2,249.94','simi_suits'],['1,549.97','919876500003'],['999.96','']]){await row(p,a).locator('button:has-text("Remind")').click();const u=await p.evaluate(()=>__open.pop());assert.ok(u.startsWith('https://wa.me/'+x+'?text=Hi%2C%20just'),u);}
+  assert.ok((await claim(p,'C2')).remindedMs);
+});
+P('Confirm: username chat with the payment message typed',async p=>{
+  await row(p,'1,849.97').locator('button:has-text("Confirm")').click();assert.match(await p.evaluate(()=>__open[0]),/wa\.me\/priya\.k_22\?text=Payment%20of/);assert.ok((await claim(p,'C1')).confirmedAt);
+});
+P('Payment received window: Send confirmation goes to the username\'s chat, no "choose chat"',async p=>{
+  await p.evaluate(()=>{_payPulledOnce=true;_payPromptBlocked=()=>false;__check();});assert.ok(!/choose chat|find the chat/.test(await p.innerText('#vc-pay-rcv-modal')));await p.click('#vc-pay-rcv-send');assert.match(await p.evaluate(()=>__open[0]),/wa\.me\/priya\.k_22\?text=/);
+},()=>{const d=data();d.alerts.pop();return d;});
 // ── safety and sizes ──
 P('Security: code planted as a username never shows or runs',async p=>{
   for(const q of ['','img']){await p.fill('#pp-q',q);await p.waitForTimeout(250);}await p.fill('#pp-q','');await p.waitForTimeout(250);
