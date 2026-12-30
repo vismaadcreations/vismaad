@@ -3,10 +3,15 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.68.0
+APP: Vismaad Creations v15.69.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 30-Dec-2026 - v15.68.0: BILL DATE AND NUMBERS FROM THE PAYMENT, LISTS ABOVE THE KEYBOARD. Nothing to set up. Code.gs unchanged. Bills already made are not changed. The owner approved it.
+LAST_CHANGE: 30-Dec-2026 - v15.69.0: REEL AND STORY DATES REACH EVERY DEVICE. Nothing to set up. Code.gs unchanged. No amount and no stock is changed. The owner approved it.
+(RD1) BUG FIX: a reel, Story 1 or Story 2 date saved on one device did not reach the others: they kept their own blank date, and their next save of that product (a sale) wiped the date in the sheet. Now a device takes the sheet's date and keeps its own only when the sheet has none (vcPostDates).
+(RD2) Devices that already synced: blank dates and a blank reel link are filled from the sheet when both copies have the same edit time; the edit time is not touched. The first sync after this update reads the whole sheet once (vc_postdates_v1).
+(RD3) Not changed: emptying a date box in the product window keeps the old date.
+TESTS: test_reel_dates_v869.js.
+PREV_CHANGE: 30-Dec-2026 - v15.68.0: BILL DATE AND NUMBERS FROM THE PAYMENT, LISTS ABOVE THE KEYBOARD. Nothing to set up. Code.gs unchanged. Bills already made are not changed. The owner approved it.
 (DN1) A linked payment gives the bill its date (vcBillDateAuto; the last part when paid in parts), Walk-in and Online. A date set by hand stays; removing the link gives today. If the GST pack of that month is marked sent, the bill keeps today's date and says so (vcPayBillDay).
 (DN2) A bill with a later date already made: a note above Generate with a button for that date (vcDateNote, vcLaterBill), and in the message when the payment is linked. Never blocks.
 (DN3) Lists under a box move up and end above the keyboard (vcListFit): name search on the bill, supplier in Import Supplier Bill and in Mark as Dropshipped (own list, was the phone's datalist).
@@ -6032,6 +6037,12 @@ function flattenProduct(p){
   }
   return flat;
 }
+// v15.69.0: reel and story dates when two copies of a product meet: the first copy's date, else the second's. Only a real date from 2020 on counts (stray text in a sheet cell can read as the year 2001).
+function vcPostDates(a,b){
+  const d=v=>{const s=String(toISODate(v)||'');return /^\d{4}-\d{2}-\d{2}$/.test(s)&&s>='2020-01-01'?s:'';},o={};
+  ['dateReel','dateStory1','dateStory2'].forEach(k=>{o[k]=d(a[k])||d(b[k]);});
+  return o;
+}
 function parseInventoryRow(r){
   let lp=r.linkedProducts;
   if(typeof lp==='string'){
@@ -6152,6 +6163,7 @@ async function syncAll(manual){
     // v15.13.0: quick sync. After the day's first whole read, only rows the sheet saved since the last read
     // (less 5 minutes overlap) are asked for. _qd = this sync got only changes: reconciles that compare the
     // whole sheet with this device are left for the next whole read.
+    if(lsGet('vc_postdates_v1',null)!=='1')_qsForceFull=true; // v15.69.0: one whole read, so dates left behind earlier are filled at once
     const _qsAsk=qsSince('main');_qsForceFull=false;
     const _qsRead=async()=>{const m=await _syncAbortable(gsReadAllQ(_qsAsk));_qsMeta=m;return m.sheets;};
     try{_bulk=await _qsRead();}catch(e){
@@ -6314,11 +6326,15 @@ async function syncAll(manual){
         const remTime=parsed.updatedAt?new Date(parsed.updatedAt).getTime():0;
         const locTime=local.updatedAt?new Date(local.updatedAt).getTime():0;
         if(remTime>locTime){
-          // Remote is newer — remote wins; preserve local-only posting dates and dateAdded if remote lacks them
-          const keep={dateReel:local.dateReel,dateStory1:local.dateStory1,dateStory2:local.dateStory2,
+          // Remote is newer — remote wins; this device's posting dates and dateAdded are kept only when the sheet has none
+          const keep={...vcPostDates(parsed,local),
             dateAdded:parsed.dateAdded||local.dateAdded,reelUrl:parsed.reelUrl||local.reelUrl||''}; // v14.77.0: reel link
           sm[key]={...parsed,...keep};
           invConflicts.push(parsed.prodNo);
+        } else if(remTime===locTime){
+          // v15.69.0: same edit on both sides, but before this version the dates were left behind: fill blanks only, edit time untouched
+          Object.assign(local,vcPostDates(local,parsed));
+          if(!local.reelUrl&&parsed.reelUrl)local.reelUrl=parsed.reelUrl;
         }
         // else local is newer or equal — keep local (already in sm)
       }
@@ -6654,6 +6670,7 @@ async function syncAll(manual){
     _stage='saving locally';
     save();saveStk();savePur();saveSup();saveBills();
     if(_bulk&&_qsMeta)_qsSet('main',_qsMeta.now,!_qd); // v15.13.0: the next sync asks only for what changed after this read
+    if(!_qd)lsSet('vc_postdates_v1','1'); // v15.69.0
 
     // v14.37.0 — CONFIRMED UPLOADS. Every push here used to be gsWrite (no-cors, fire-and-forget) and
     // vc_last_sync_time was advanced regardless, so any write that was dropped — network blip, Apps
