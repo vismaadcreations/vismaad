@@ -170,8 +170,8 @@ T('Excel: Shipping dues file has real numbers and matches the list; the full rep
 T('Edit bill window: Shipping paid tick is separate from Suit paid; removing DS clears it',async()=>{
   const {page}=await start();
   try{
-    const r=await page.evaluate(()=>{updateEditDSItem('A',0,'dsPaid',true);const a=expandItems(invoices.find(x=>x.id==='A').itemsArr)[0];
-      updateEditDSItem('A',0,'dsShipPaid',true);const b=expandItems(invoices.find(x=>x.id==='A').itemsArr)[0];
+    const r=await page.evaluate(()=>{updateEditDSItem('A',0,'dsPaid',true);const a=_edItems(invoices.find(x=>x.id==='A'))[0]; // v15.73.0: ticks wait for Save
+      updateEditDSItem('A',0,'dsShipPaid',true);const b=_edItems(invoices.find(x=>x.id==='A'))[0];
       toggleEditDSItem('A',0,false);toggleEditDSItem('A',0,true);const c=expandItems(invoices.find(x=>x.id==='A').itemsArr)[0];return[a,b,c];});
     assert.equal(r[0].dsShipPaid,false);assert.equal(r[1].dsShipPaid,true);assert.ok(r[1].dsShipPaidDate);assert.equal(r[2].dsShipPaid,false);assert.equal(r[2].dsShipPaidDate,'');
     await page.evaluate(()=>{showSubPage('sales');renderSales();editInvoiceByIdx(salesFiltered.findIndex(x=>x.id==='E'));});

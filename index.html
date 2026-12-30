@@ -3,10 +3,17 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.72.0
+APP: Vismaad Creations v15.73.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 30-Dec-2026 - v15.72.0: DROPSHIP REPORT: TOTAL, PAID AND OWED FOR THE DATES YOU CHOOSE. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner found v15.71.0 poorly designed and approved this one from pictures.
+LAST_CHANGE: 30-Dec-2026 - v15.73.0: A CHANGE ON A BILL REACHES EVERY DEVICE AND IS NEVER WIPED BY ANOTHER ONE. Nothing to set up. Needs Code.gs v21 (deploys by itself). No amount and no paid mark is changed. The owner approved the diagnosis and the fix.
+(MD1) BUG FIX: the last device to save put its whole copy of a bill over the other's, so a paid mark could go when another device, not synced yet, changed the phone number. A save now tells the sheet which copy it started from; a newer row is not written over but sent back, and _ivMerge puts the two together detail by detail (same in a sync). Suits, prices, discount and totals travel as one. Same detail changed on both: the newer stays and the owner is told (_invTold).
+(MD2) BUG FIX: two copies with the same change time but different contents were never noticed (the likely cause of the 24-Dec dropship dues). Each whole read (once a day, and the first sync of this version) compares them; bills that differ are listed (note on Home, window #diff-modal) and the owner picks a copy. Until then an edit sends only what was edited, and the one-time fills leave such bills alone.
+(MD3) BUG FIX: supplier, date and paid ticks in Edit bill changed the bill at once and stayed on that device after ✕. They now wait for Save (_edPend). The DS tick still saves at once. A detail another device changed while the window was open is not put back.
+(MD4) BUG FIX: shipping cost for many bills together and old bills filled from Excel had no new change time, so other devices never took them. Any bill sent without one now gets it.
+(MD5) BUG FIX: a second change within one second, not confirmed by the sheet, was not sent again. Changes wait in vc_inv_base until confirmed. A slow clock no longer makes a change look old.
+TESTS: test_bill_sync_v872.js (two devices, one made-up sheet, random work too), test_base_gs_v21.js.
+PREV_CHANGE: 30-Dec-2026 - v15.72.0: DROPSHIP REPORT: TOTAL, PAID AND OWED FOR THE DATES YOU CHOOSE. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner found v15.71.0 poorly designed and approved this one from pictures.
 (DT1) One card (_dsCard): Total, Paid and You owe for the dates, suits and shipping apart, and the number of suits. Paid = the suits of those dates that are paid for, whichever day they were paid, so paid + owed = total. A suit the supplier took back counts only its shipping. Below: missing amounts (Add), refund due, profit.
 (DT2) One list (_dsTab): To pay, Paid, All, each with its own total, the same as on the card. A part-paid suit is under To pay and under Paid, each with its own amount. It replaces Needs you, To pay per supplier and Paid suits. Mark as paid works as before.
 (DT3) Dates are one grey switch: This month, Last month, All, Choose. The supplier box shows only with two or more suppliers. "Excel of this list" has the same suits and a total line; both Excel files have a new column, Paid to Supplier. On a laptop the card is on the left, the list on the right.
@@ -2220,6 +2227,7 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
     <button id="money-toggle-btn" class="ui-iconbtn" onclick="toggleMoneyVisibility()" aria-label="Show amounts" title="Show amounts">👁 Show</button>
   </div>
   <div class="trk-upload-note" style="display:none;background:#fff8e1;border:1px solid #f5c26b;border-radius:10px;padding:10px 12px;font-size:13px;color:#7a5200;margin-bottom:14px;"></div>
+  <div id="vc-diff-note" role="status" style="display:none;align-items:center;gap:12px;background:#fff8e1;color:#7a5200;border:1px solid #f5c26b;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.5;margin-bottom:14px;"></div><!-- v15.73.0 -->
   <div id="vc-st-warn" role="status" style="display:none;border:1px solid #f5c26b;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.5;margin-bottom:14px;word-break:break-word;"></div><!-- v15.16.0 -->
   <div id="config-missing-banner" style="display:none;background:#fff8e1;border:1.5px solid #f9a825;border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:13px;color:#5c3d1e;">
     <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
@@ -3514,6 +3522,15 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
 </div>
 
 <!-- ════ CLEANUP MODAL ════ -->
+<!-- v15.73.0: bills that differ between this device and the Sheet -->
+<style>.df-c{border:1px solid #e5e5ea;border-radius:12px;padding:12px;margin-bottom:12px;}.df-h{font-size:14px;margin-bottom:8px;word-break:break-word;}.df-h span{float:right;color:#636366;font-size:12px;margin-left:8px;}
+.df-r{display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:8px;font-size:13px;line-height:1.4;padding:6px 0;border-top:1px solid #f0f0f3;}.df-r span{min-width:0;overflow-wrap:anywhere;}.df-r span:first-child{color:#636366;}.df-t{border-top:none;font-size:12px;font-weight:600;}.df-t span{color:#636366;}
+.df-b{display:flex;gap:8px;margin-top:10px;}.df-b .btn{flex:1;min-height:44px;padding:8px;font-size:13px;}.df-n{font-size:12.5px;color:#636366;line-height:1.5;margin:0 0 12px;}.df-w{font-size:13px;line-height:1.5;overflow-wrap:anywhere;}</style>
+<div class="modal-bg" id="diff-modal"><div class="modal">
+  <button class="modal-close" onclick="vcDiffClose()">✕</button>
+  <div class="modal-title">Bills on two devices</div>
+  <div id="diff-body" onclick="vcDiffTap(event)"></div>
+</div></div>
 <div class="modal-bg" id="cleanup-modal">
   <div class="modal">
     <button class="modal-close" onclick="document.getElementById('cleanup-modal').classList.remove('open')">✕</button>
@@ -5082,6 +5099,259 @@ function uid(){
 // ═══════════════════════════════════════════
 let S      = lsGet('vc_s',{});
 let invoices  = (function(){const v=lsGet('vc_inv',[]);return Array.isArray(v)?v.filter(x=>x&&typeof x==='object'):[];})(); // v14.49.0: a row that is not a record is dropped
+// ── v15.73.0 ONE BILL ON TWO DEVICES ─────────────────────────────────────────────────────────────────────────────
+// _invSeen: each bill as last agreed with the sheet (memory). _invBase: bills changed here and not confirmed yet:
+// {b: the bill before those changes, t: its change time in the sheet, m: change times made here}. A save tells the sheet
+// t; if the sheet has a newer copy it refuses and sends that copy, and _ivMerge puts the two together detail by detail.
+// _invDiff: bills whose copy here differs from the sheet with no change waiting: {row: the sheet's copy}. The owner chooses.
+// _invTold: details changed on two devices at once, where the newer one was kept.
+const _ivObj=k=>{const v=lsGet(k,{});return v&&typeof v==='object'&&!Array.isArray(v)?v:{};};
+let _invBase=_ivObj('vc_inv_base'),_invDiff=_ivObj('vc_inv_diff'),_invTold=(v=>Array.isArray(v)?v.filter(x=>x&&typeof x==='object'):[])(lsGet('vc_inv_told',[]));
+const _invSeen=new Map(),_invWrote=new Map(),_ivKept={};
+const _ivMs=v=>{const t=v?new Date(v).getTime():NaN;return isFinite(t)?t:0;};
+// the sheet can drop milliseconds, so a time that ends in .000 counts as the same within a second
+const _ivSame=(a,b)=>{a=_ivMs(a);b=_ivMs(b);return a===b||(Math.abs(a-b)<1000&&(a%1000===0||b%1000===0));};
+const _ivAfter=(a,b)=>_ivMs(a)>_ivMs(b)&&!_ivSame(a,b);
+const _ivFlat=inv=>JSON.parse(JSON.stringify(flattenForSheet(inv)));
+function _ivSee(inv){_invSeen.set(String(inv.id),{t:inv.invUpdatedAt||'',j:JSON.stringify(flattenForSheet(inv))});}
+function _ivStore(){[['vc_inv_base',_invBase],['vc_inv_diff',_invDiff],['vc_inv_told',_invTold]].forEach(([k,v])=>{const j=JSON.stringify(v);if(_ivKept[k]===j)return;if(_ivKept[k]===undefined&&(j==='{}'||j==='[]')&&localStorage.getItem(k)===null){_ivKept[k]=j;return;}_ivKept[k]=j;lsSet(k,v);});}
+// Notes which bills were changed here since they last agreed with the sheet. Runs at every save.
+function _ivCap(){
+  const have=new Set();
+  invoices.forEach(i=>{
+    if(!i||!i.id)return;const id=String(i.id),s=_invSeen.get(id),t=i.invUpdatedAt||'';have.add(id);
+    if(!s){_ivSee(i);return;}
+    if(s.t===t)return;
+    if(!_ivMs(s.t)||!_ivMs(t)){_ivSee(i);return;}
+    const e=_invBase[id]||(_invBase[id]={b:JSON.parse(s.j),t:s.t,m:[]});
+    const last=Math.max(_ivMs(e.t),_ivMs(s.t));
+    if(_ivMs(t)<=last)i.invUpdatedAt=new Date(last+1).toISOString(); // a device whose clock is slow: a change is always later than what it changed
+    e.m=[...(Array.isArray(e.m)?e.m:[]),i.invUpdatedAt].slice(-20);s.t=i.invUpdatedAt;
+  });
+  if(have.size)[_invBase,_invDiff].forEach(o=>Object.keys(o).forEach(id=>{if(!have.has(id))delete o[id];}));
+  _ivStore();
+}
+// What belongs together travels together: a price change brings its total, a paid mark its date.
+const _IV_UNIT={},_IV_LINE={};
+Object.entries({
+  money:'shipping discount grandTotal gstAmt taxableExcl suitsTotal qrAdj cpnId cpnCode cpnAmt payCash payUpi isGST isIntra custState itemsSummary itemCount',
+  cost:'costPrice',track:'tracking courierOverride courierName parcels trkPlan',ship:'isShipped status',deliv:'deliveredManual deliveredManualOn',void:'invoiceStatus stockKeptOnVoid'
+}).forEach(([u,k])=>k.split(' ').forEach(x=>{_IV_UNIT[x]=u;}));
+Object.entries({
+  money:'desc unitPrice qty prodNo hsn discType discVal disc splitKey ret',cost:'costPrice',
+  tag:'dsSupId dsSupName dsDate dsArt spill countKept variantId variantLabel',pay:'dsPaid dsPaidDate dsUpfront',spay:'dsShipPaid dsShipPaidDate',back:'dsBackDate dsRefundDate'
+}).forEach(([u,k])=>k.split(' ').forEach(x=>{_IV_LINE[x]=u;}));
+const _IV_SKIP=new Set(['id','srvUpdatedAt','invUpdatedAt','itemsArr','html','logoB64','bizAddress','bizPhone','bizEmail','gstin','fy','status','itemsSummary','itemCount']);
+const _IV_BOOL=new Set(['isShipped','isGST','isIntra','deliveredManual','stockKeptOnVoid']);
+const _IV_DATE=new Set(['invDate','dispatchDate','deliveredManualOn','exInvDate']);
+const _ivUnitOf=k=>_IV_UNIT[k]||(/^ex[A-Z]/.test(k)?'money':'f:'+k);
+// One value in a form that can be compared: the sheet keeps everything as text and may turn numbers and dates round
+function _ivN(k,v){
+  if(_IV_BOOL.has(k))return _pBool(v)?'1':'';
+  if(v===null||v===undefined)return'';
+  if(k==='courierOverride'){const o=expandCourierOverride(v);return Object.keys(o).sort().map(x=>x+'='+o[x]).join('|');}
+  if(typeof v==='object')return JSON.stringify(v);
+  const s=String(v).trim().replace(/\s+/g,' ');
+  if(_IV_DATE.has(k))return toISODate(s)||s;
+  if(/^cust(Phone|Whatsapp)$/.test(k)&&/^[\d+\s-]+$/.test(s))return s.replace(/\D/g,'').replace(/^0+/,'');
+  if(k==='invoiceStatus')return s||'Active';
+  if(/^-?\d+(\.\d+)?$/.test(s)){const d=s.replace(/^0+(?=\d)/,'');if(/^\d{16,}$/.test(d))return d.slice(0,14)+'~'+d.length;const n=Math.round(Number(s)*100)/100;return n?String(n):'';}
+  return s;
+}
+const _ivLines=f=>expandItems(f&&f.itemsArr);
+const _ivSig=l=>JSON.stringify(l.map(x=>[String(x.prodNo||''),String(x.desc||'').trim()]));
+function _ivUnits(f,lines,keyed){
+  const o={},put=(u,k,v)=>{(o[u]=o[u]||{})[k]=v;};
+  Object.keys(f).forEach(k=>{if(k&&!_IV_SKIP.has(k)){const v=_ivN(k,f[k]);if(v)put(_ivUnitOf(k),k,v);}});
+  if(!keyed)put('money','lines',lines);
+  else lines.forEach((l,i)=>Object.keys(_IV_LINE).forEach(k=>{const u=_IV_LINE[k],v=typeof l[k]==='boolean'?(l[k]?'1':''):Array.isArray(l[k])?(l[k].length?JSON.stringify(l[k]):''):_ivN(k,l[k]);if(v)put(u==='money'||u==='cost'?u:u+'#'+i,i+'.'+k,v);}));
+  const out={};Object.keys(o).forEach(u=>{out[u]=JSON.stringify(Object.keys(o[u]).sort().map(k=>[k,o[u][k]]));});
+  return out;
+}
+// B = the bill before the changes made here, L = the bill here, R = the sheet's copy now, D = the sheet's copy those changes
+// started from (when it already differed from B). localNewer: who wins when both changed the same detail.
+// Gives: local (the bill to keep here), out (to send), base (local without the changes made here), clash.
+function _ivMerge(B,L,R,D,localNewer){
+  const from=D||B;R={...R};Object.keys(from).forEach(k=>{if(R[k]===undefined)R[k]=from[k];}); // a column the sheet does not have = not changed
+  const ln={B:_ivLines(B),L:_ivLines(L),R:_ivLines(R),D:_ivLines(from)},sig=_ivSig(ln.L),keyed=[ln.B,ln.R,ln.D].every(x=>_ivSig(x)===sig);
+  const uB=_ivUnits(B,ln.B,keyed),uL=_ivUnits(L,ln.L,keyed),uR=_ivUnits(R,ln.R,keyed),uD=D?_ivUnits(D,ln.D,keyed):uB;
+  const how={},clash=[];let any=false;
+  new Set([uB,uL,uR,uD].flatMap(Object.keys)).forEach(u=>{
+    const lc=uL[u]!==uB[u],rc=uR[u]!==uD[u],same=uL[u]===uR[u],both=lc&&rc&&!same;
+    if(both)clash.push(u);
+    how[u]={keepL:!(rc&&(!lc||(both&&!localNewer))),sendL:lc&&(!rc||same||localNewer)};
+    if(how[u].sendL&&!same)any=true;
+  });
+  const of=u=>how[u]||{keepL:false,sendL:false};
+  const make=useL=>{
+    const o={...R};
+    Object.keys(L).forEach(k=>{if(k!=='id'&&k!=='itemsArr'&&k!=='invUpdatedAt'&&k!=='srvUpdatedAt'&&useL(of(_ivUnitOf(k))))o[k]=L[k]===undefined?'':L[k];});
+    Object.keys(R).forEach(k=>{if(L[k]===undefined&&!_IV_SKIP.has(k)&&useL(of(_ivUnitOf(k))))o[k]='';});
+    const mL=useL(of('money'));
+    o.itemsArr=JSON.stringify(!keyed?(mL?ln.L:ln.R):(mL?ln.L:ln.R).map((l,i)=>{const x={...l};Object.keys(_IV_LINE).forEach(k=>{const u=_IV_LINE[k],s=useL(of(u==='money'||u==='cost'?u:u+'#'+i))?ln.L[i]:ln.R[i];if(s[k]===undefined)delete x[k];else x[k]=s[k];});return x;}));
+    o.status=_pBool(o.isShipped)?'Shipped':'Pending';
+    return o;
+  };
+  const r={any,clash,local:make(h=>h.keepL),out:make(h=>h.sendL),base:make(h=>h.keepL&&!h.sendL)};
+  // two payments linked on two devices: both references stay
+  if(clash.includes('f:payRefs')){const p=[...new Set([L.payRefs,R.payRefs].join(',').split(',').map(x=>x.trim()).filter(Boolean))].join(',');r.local.payRefs=r.out.payRefs=p;r.any=true;r.clash=clash.filter(u=>u!=='f:payRefs');}
+  return r;
+}
+// Two copies in words: [{l: detail, h: here, s: sheet}]. Only what the owner can see and judge.
+const _IV_WORDS=[['invNo','Bill number'],['invDate','Bill date'],['custName','Customer'],['custPhone','Phone'],['custWhatsapp','WhatsApp'],['custAddress','Address'],['custPin','PIN'],['custState','State'],['grandTotal','Bill total',1],['shipping','Shipping charged',1],['discount','Discount',1],['payCash','Cash part',1],['costPrice','Supplier cost',1],['shippingCost','Shipping cost',1],['tracking','Tracking number'],['dispatchMethod','Sent by'],['channel','Channel'],['notes','Note'],['invoiceStatus','Status'],['isShipped','Marked shipped'],['deliveredManual','Marked delivered']];
+function _ivDiffList(L,R){
+  const out=[],a=_ivLines(L),b=_ivLines(R),keyed=_ivSig(a)===_ivSig(b);
+  const say=(k,v,money)=>_IV_BOOL.has(k)?(_pBool(v)?'Yes':'No'):money?'₹'+(Number(v)||0).toLocaleString('en-IN'):k==='invDate'?fmtDate(toISODate(v)||v):k==='invoiceStatus'?(v||'Active'):String(v===undefined||v===null||v===''?'Blank':v);
+  const suitCost=keyed&&a.some((x,i)=>_ivN('c',x.costPrice)!==_ivN('c',b[i].costPrice));
+  _IV_WORDS.forEach(([k,l,m])=>{if(R[k]===undefined||(k==='costPrice'&&suitCost))return;if(_ivN(k,L[k])!==_ivN(k,R[k]))out.push({l,h:say(k,L[k],m),s:say(k,R[k],m)});});
+  if(!keyed){const w=l=>l.map(x=>(x.prodNo?'#'+x.prodNo+' ':'')+x.desc+(x.qty>1?' × '+x.qty:'')).join(', ')||'None';out.push({l:'Suits',h:w(a),s:w(b),st:1});return out;}
+  a.forEach((x,i)=>{
+    const y=b[i],nm=a.length>1?(x.prodNo?'#'+x.prodNo+' ':'')+x.desc+': ':'',add=(l,h,s,st)=>{if(h!==s)out.push({l:nm?nm+l.toLowerCase():l,h,s,st});},yn=v=>v?'Yes':'No',rs=v=>'₹'+(Number(v)||0).toLocaleString('en-IN'),day=v=>v?fmtDate(toISODate(v)||v):'No';
+    add('Pieces',String(x.qty),String(y.qty),1);add('Price',rs(x.unitPrice),rs(y.unitPrice));if(suitCost)add('Supplier cost',rs(x.costPrice),rs(y.costPrice));
+    const ds=z=>z.dsSupId?(z.dsSupId==='__pending__'?'Yes':'Yes, '+(z.dsSupName||'supplier')):'No';
+    if(String(x.dsSupId||'')!==String(y.dsSupId||''))add('Dropship',ds(x),ds(y),(!x.dsSupId!==!y.dsSupId)&&x.prodNo?1:0);
+    if(!x.dsSupId&&!y.dsSupId)return;
+    const pd=z=>z.dsUpfront?'Upfront':z.dsPaid?'Yes'+(z.dsPaidDate?', '+day(z.dsPaidDate):''):'No',sp=z=>z.dsShipPaid?'Yes'+(z.dsShipPaidDate?', '+day(z.dsShipPaidDate):''):'No';
+    add('Suit paid',pd(x),pd(y));add('Shipping paid',sp(x),sp(y));
+    add('Supplier took it back',day(x.dsBackDate),day(y.dsBackDate));add('Refund received',day(x.dsRefundDate),day(y.dsRefundDate));
+  });
+  return out;
+}
+const _IV_NAMES={money:'Suits, total or discount',cost:'Supplier cost',track:'Tracking number',ship:'Shipped mark',deliv:'Delivered mark',void:'Cancelled / returned','tag':'Dropship mark or colour',pay:'Suit paid',spay:'Shipping paid',back:'Supplier took it back / refund'};
+function _ivTell(inv,m,L,R,localNewer){
+  if(!m.clash.length)return;
+  const d=_ivDiffList(L,R),w=new Map(_IV_WORDS.map(x=>[x[0],x[1]]));
+  const what=[...new Set(m.clash.map(u=>u.startsWith('f:')?(w.get(u.slice(2))||''):_IV_NAMES[u.split('#')[0]]).filter(Boolean))].map(l=>{const x=d.find(z=>z.l===l||z.l.endsWith(': '+l.toLowerCase()));return x?l+': kept '+(localNewer?x.h:x.s)+', not '+(localNewer?x.s:x.h):l;});
+  if(!what.length)return;
+  _invTold=[{no:String(inv.invNo||''),name:String(inv.custName||''),what,at:new Date().toISOString()},..._invTold].slice(0,30);
+  setTimeout(()=>toast('Bill '+(inv.invNo||'')+' was changed on two devices. The newer change was kept. '+what[0],7000),900);
+}
+// The sheet's copy r is newer than what the changes here started from: put the two together. true = still to be sent.
+function _ivTake(local,r){
+  const id=String(local.id),e=_invBase[id],D=_invDiff[id],L=_ivFlat(local),newer=_ivMs(local.invUpdatedAt)>=_ivMs(r.invUpdatedAt);
+  const m=_ivMerge(e.b,L,r,D&&D.row,newer);
+  _ivTell(local,m,L,r,newer);
+  _mergeNewerInvoice(local,m.local);delete local.html;
+  if(D)D.row={...r};
+  if(!m.any){local.invUpdatedAt=r.invUpdatedAt;delete _invBase[id];_ivSee(local);_ivCheck(local);return false;}
+  local.invUpdatedAt=new Date(Math.max(Date.now(),_ivMs(r.invUpdatedAt)+1)).toISOString();
+  _invBase[id]={b:m.base,t:r.invUpdatedAt,m:[local.invUpdatedAt]};_ivSee(local);
+  return true;
+}
+function _ivCheck(local){const id=String(local.id),D=_invDiff[id];if(D&&!_ivDiffList(_ivFlat(local),D.row).length)delete _invDiff[id];}
+// One bill of the sheet meets the one here during a sync. false = no times to go by, the old rules decide.
+function _ivSync(local,r,dirty,start){
+  const id=String(local.id),rt=_ivMs(r.invUpdatedAt),lt=_ivMs(local.invUpdatedAt),e=_invBase[id],D=_invDiff[id];
+  if(!rt||!lt)return false;
+  if(e){
+    if((e.m||[]).some(t=>_ivSame(t,r.invUpdatedAt))){ // the sheet already has a change made here
+      if(D)D.row={...r};
+      if(_ivSame(r.invUpdatedAt,local.invUpdatedAt)){delete _invBase[id];dirty.delete(id);_ivSee(local);_ivCheck(local);return true;}
+      if(!D)e.b={...r};e.t=r.invUpdatedAt;
+    }else if(_ivAfter(r.invUpdatedAt,e.t)&&!_ivTake(local,r)){dirty.delete(id);return true;}
+    dirty.add(id);return true;
+  }
+  if(_ivAfter(r.invUpdatedAt,local.invUpdatedAt)){
+    if(D){const m=_ivMerge(D.row,_ivFlat(local),r,null,false);_mergeNewerInvoice(local,m.local);local.invUpdatedAt=r.invUpdatedAt;delete local.html;D.row={...r};_ivCheck(local);}
+    else _mergeNewerInvoice(local,r); // v15.19.0: the whole newer bill, blanks and totals included
+    _ivSee(local);return true;
+  }
+  if(dirty.has(id)&&_ivAfter(local.invUpdatedAt,r.invUpdatedAt))return true; // waiting to go up
+  if((_invWrote.get(id)||0)>=start)return true; // saved while this sync was reading: the row in hand is older
+  if(_ivDiffList(_ivFlat(local),r).length)_invDiff[id]={row:{...r},at:(D&&D.at)||new Date().toISOString()};else delete _invDiff[id];
+  return true;
+}
+// ── sending ── what goes up for a bill, and the change time it started from
+function _ivPrep(data){
+  const id=String((data&&data.id)||''),live=id&&invoices.find(i=>String(i.id)===id);
+  if(!live)return{rec:data};
+  const s=_invSeen.get(id);
+  if(s&&!_invBase[id]&&s.t&&s.t===live.invUpdatedAt){ // changed without a new change time: other devices would never take it
+    const j=JSON.stringify(flattenForSheet(live));
+    if(j!==s.j){const x=JSON.parse(s.j),y=JSON.parse(j),k=_ivSig(_ivLines(x))===_ivSig(_ivLines(y)),a=_ivUnits(x,_ivLines(x),k),b=_ivUnits(y,_ivLines(y),k);
+      if([...new Set([...Object.keys(a),...Object.keys(b)])].some(u=>a[u]!==b[u])){live.invUpdatedAt=new Date().toISOString();clearTimeout(_ivPrep.t);_ivPrep.t=setTimeout(save,0);}}
+  }
+  _ivCap();
+  const e=_invBase[id],D=_invDiff[id],L=_ivFlat(live);
+  let rec=L;if(D){rec=_ivMerge(e?e.b:L,L,D.row,D.row,true).out;delete rec.srvUpdatedAt;rec.invUpdatedAt=live.invUpdatedAt;}
+  return{id,rec,local:L,base:String((e?e.t:live.invUpdatedAt)||'')};
+}
+function _ivDone(p){
+  if(!p||!p.id)return;const live=invoices.find(i=>String(i.id)===p.id);if(!live)return;
+  const e=_invBase[p.id],D=_invDiff[p.id];
+  _invWrote.set(p.id,Date.now());if(D)D.row={...p.rec};
+  if(live.invUpdatedAt===p.rec.invUpdatedAt){delete _invBase[p.id];_ivSee(live);}
+  else if(e&&_ivAfter(p.rec.invUpdatedAt,e.t)){e.b=p.local;e.t=p.rec.invUpdatedAt;}
+  _ivCheck(live);_ivStore();
+}
+// The sheet refused: it has a newer copy. true = nothing more to send.
+function _ivRefused(p,row){
+  const live=invoices.find(i=>String(i.id)===p.id);if(!live||!row||String(row.id)!==p.id)return !live;
+  const set=new Set([p.id]);
+  _ivSync(live,row,set,0);save();
+  try{vcDiffNote();}catch(e){}
+  return !set.has(p.id);
+}
+async function _ivSend(data,n){
+  const p=_ivPrep(data),o={base:p.base};
+  const ok=await _gsWriteOne(SHEETS.invoices,p.rec,o);
+  if(o.row)return _ivRefused(p,o.row)?true:(n||0)>=4?false:_ivSend(data,(n||0)+1);
+  if(ok)_ivDone(p);
+  return ok;
+}
+setTimeout(()=>{try{vcDiffNote();}catch(e){}},0);
+invoices.forEach(i=>{if(i.id)_ivSee(i);});
+// ── bills that differ: the note on Home and the window ──
+function vcDiffNote(){
+  const el=document.getElementById('vc-diff-note');if(!el)return;
+  const n=Object.keys(_invDiff).length,t=_invTold.length;
+  el.style.display=n||t?'flex':'none';
+  el.innerHTML=n||t?'<span style="flex:1;min-width:0;">'+(n?'<b>'+n+' bill'+(n===1?'':'s')+' differ'+(n===1?'s':'')+'</b> between this device and the Sheet.':'<b>Changed on two devices.</b> The newer change was kept.')+'</span><button type="button" class="btn btn-o" style="width:auto;min-height:44px;padding:8px 16px;flex:none;" onclick="vcDiffOpen()">See</button>':'';
+}
+function vcDiffOpen(){vcDiffDraw();document.getElementById('diff-modal').classList.add('open');}
+function vcDiffClose(){document.getElementById('diff-modal').classList.remove('open');}
+function vcDiffDraw(){
+  const el=document.getElementById('diff-body');if(!el)return;
+  const ids=Object.keys(_invDiff).filter(id=>invoices.some(i=>String(i.id)===id));
+  const card=id=>{
+    const inv=invoices.find(i=>String(i.id)===id),d=_ivDiffList(_ivFlat(inv),_invDiff[id].row);
+    return'<div class="df-c" data-id="'+esc(id)+'"><div class="df-h"><b>'+esc(inv.invNo||'Bill')+'</b> · '+esc(inv.custName||'No name')+'<span>'+esc(fmtDate(inv.invDate))+'</span></div>'
+      +'<div class="df-r df-t"><span></span><span>This device</span><span>Sheet</span></div>'
+      +d.map(x=>'<div class="df-r"><span>'+esc(x.l)+'</span><span>'+esc(x.h)+'</span><span>'+esc(x.s)+'</span></div>').join('')
+      +(d.some(x=>x.st)?'<div class="df-n">Your stock count is not changed by this choice. Please check it.</div>':'')
+      +'<div class="df-b"><button type="button" class="btn btn-o" data-k="here">Keep this device\'s</button><button type="button" class="btn btn-o" data-k="sheet">Keep the Sheet\'s</button></div></div>';};
+  el.innerHTML=(ids.length?'<p class="df-n">These bills are not the same here and in the Sheet. Nothing changes until you choose. Your choice reaches every device.</p>'+ids.map(card).join('')
+      +(ids.length>2?'<div class="df-b"><button type="button" class="btn btn-o" data-all="here">All '+ids.length+': this device\'s</button><button type="button" class="btn btn-o" data-all="sheet">All '+ids.length+': the Sheet\'s</button></div>':'')
+      :_invTold.length?'':'<p class="df-n">All bills are the same here and in the Sheet.</p>')
+    +(_invTold.length?'<h3 class="mh">Changed on two devices</h3><p class="df-n">The newer change was kept. Edit the bill if you want the other one.</p>'+_invTold.map(x=>'<div class="df-c"><div class="df-h"><b>'+esc(x.no||'Bill')+'</b> · '+esc(x.name||'')+'<span>'+esc(_fmtDT(x.at))+'</span></div>'+(Array.isArray(x.what)?x.what:[]).map(w=>'<div class="df-w">'+esc(w)+'</div>').join('')+'</div>').join('')
+      +'<div class="df-b"><button type="button" class="btn btn-o" data-seen="1">Clear this list</button></div>':'');
+}
+function vcDiffTap(ev){
+  const b=ev.target.closest&&ev.target.closest('button');if(!b)return;
+  if(b.dataset.seen){_invTold=[];_ivStore();vcDiffDraw();vcDiffNote();return;}
+  if(b.dataset.all){const k=b.dataset.all,ids=Object.keys(_invDiff);showConfirmModal('Keep '+(k==='here'?'this device\'s':'the Sheet\'s')+' copy','For all '+ids.length+' bills?',()=>_vcDiffKeep(ids,k));return;}
+  const c=b.closest('.df-c');if(c&&b.dataset.k)_vcDiffKeep([c.dataset.id],b.dataset.k);
+}
+function _vcDiffKeep(ids,k){
+  const send=[];
+  ids.forEach(id=>{
+    const inv=invoices.find(i=>String(i.id)===id),D=_invDiff[id];if(!inv||!D)return;
+    const e=_invBase[id];
+    if(k==='here'){
+      delete _invDiff[id];_invBase[id]={b:{...D.row},t:D.row.invUpdatedAt||'',m:(e&&e.m)||[]};
+      inv.invUpdatedAt=new Date().toISOString();send.push(inv);
+    }else{
+      const L=_ivFlat(inv),out=e?_ivMerge(e.b,L,D.row,D.row,true).out:D.row;
+      _mergeNewerInvoice(inv,out);delete inv.html;delete _invDiff[id];
+      if(e){e.b={...D.row};e.t=D.row.invUpdatedAt||'';inv.invUpdatedAt=new Date().toISOString();send.push(inv);}
+      else{inv.invUpdatedAt=D.row.invUpdatedAt;_ivSee(inv);}
+    }
+  });
+  save();vcDiffDraw();vcDiffNote();
+  try{renderSales();renderDashboard();const ds=document.getElementById('ds-report-content');if(ds&&ds.offsetParent)renderDSReport();}catch(e){console.warn(e);}
+  if(send.length)gsWriteBatch(SHEETS.invoices,send.map(flattenInvoice)).then(r=>toast(r.failed?'Saved here. The Sheet will get it on the next sync.':'✓ Saved to the Sheet'));
+  else toast('✓ The Sheet\'s copy is kept');
+}
 invoices.forEach(function(_iv){ if(_iv&&_iv.courierOverride&&typeof _iv.courierOverride==='string'){ try{const _o=JSON.parse(_iv.courierOverride);_iv.courierOverride=(_o&&typeof _o==='object')?_o:{};}catch(e){_iv.courierOverride={};} } });
 let inventory = lsGet('vc_stk',[]);
 // v14.74.1: variants are always a list of records, each with a photos list, whatever is saved
@@ -5183,7 +5453,7 @@ function flushPendingWrites(){
     const lastSync=lsGet('vc_last_sync_time',0);
     const dirty=u=>!!u&&new Date(u).getTime()>lastSync;
     inventory.filter(p=>dirty(p.updatedAt)).forEach(p=>gsWrite(SHEETS.inventory,flattenProduct(p)));
-    invoices.filter(i=>dirty(i.invUpdatedAt)).forEach(i=>gsWrite(SHEETS.invoices,flattenInvoice(i)));
+    invoices.filter(i=>dirty(i.invUpdatedAt)||_invBase[String(i.id)]).forEach(i=>gsWrite(SHEETS.invoices,flattenInvoice(i)));
     purchases.filter(p=>dirty(p.updatedAt)).forEach(p=>gsWrite(SHEETS.purchases,p));
     suppliers.filter(s=>dirty(s.updatedAt)).forEach(s=>gsWrite(SHEETS.suppliers,s));
     bills.filter(b=>dirty(b.updatedAt)).forEach(b=>gsWrite(SHEETS.bills,{...b,payments:JSON.stringify(b.payments||[])}));
@@ -5206,6 +5476,7 @@ window.addEventListener('online',function(){
 // ─────────────────────────────────────────────────────────────────
 
 function save(){
+  _ivCap(); // v15.73.0
   const slim=invoices.map(inv=>{const s={...inv};delete s.html;return s;});
   lsSet('vc_inv',slim);
   lsSet('vc_ctr',invCtr);
@@ -5781,39 +6052,45 @@ async function _vcxRead(kinds,group,whole){
 }
 // Fire-and-forget write — for single record updates (status changes, edits)
 function gsWrite(sheet,data){
+  let base='';if(sheet===SHEETS.invoices){const p=_ivPrep(data);data=p.rec;base=p.base||'';} // v15.73.0: refused by the sheet when it has a newer copy; the next sync puts them together
   const flat=flattenForSheet(data);
   const payload=makePayload(flat);
   if(encodeURIComponent(payload).length>GS_URL_DATA_MAX){ // v15.19.0: too long for a web address
-    fetch(SCRIPT_URL,{method:'POST',mode:'no-cors',keepalive:payload.length<20000,headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'write',sheet,data:flat,t:vcAuthToken()})}).catch(()=>{});
+    fetch(SCRIPT_URL,{method:'POST',mode:'no-cors',keepalive:payload.length<20000,headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'write',sheet,data:flat,t:vcAuthToken(),...(base?{base}:{})})}).catch(()=>{});
     return;
   }
-  const params=new URLSearchParams({action:'write',sheet,data:payload,t:vcAuthToken()});
+  const params=new URLSearchParams({action:'write',sheet,data:payload,t:vcAuthToken(),...(base?{base}:{})});
   fetch(SCRIPT_URL+'?'+params.toString(),{method:'GET',mode:'no-cors',keepalive:true}).catch(()=>{}); // v14.25.0 H3: keepalive survives tab background/close
 }
 
 // Confirmed write via JSONP — waits for acknowledgement, returns promise
 function gsWriteConfirmed(sheet,data,_retry){
+  if(sheet===SHEETS.invoices)return _ivSend(data); // v15.73.0
+  return _gsWriteOne(sheet,data,null,_retry);
+}
+// opt.base: change time the bill started from. The sheet's newer copy comes back in opt.row (nothing was written then).
+function _gsWriteOne(sheet,data,opt,_retry){
   // Tries once; on timeout retries once more before resolving false
   // v14.78.0: a record too long for a web address goes by POST first (no length limit); if POST
   // does not confirm, the old way is still tried, so nothing that worked before can stop working.
   if(!_retry&&encodeURIComponent(makePayload(flattenForSheet(data))).length>GS_URL_DATA_MAX){
-    return gsWritePost(sheet,data).then(ok=>ok?true:_gsWriteConfirmedGet(sheet,data,false));
+    return gsWritePost(sheet,data,opt).then(ok=>ok?true:opt&&opt.row?false:_gsWriteConfirmedGet(sheet,data,false,opt));
   }
-  return _gsWriteConfirmedGet(sheet,data,_retry);
+  return _gsWriteConfirmedGet(sheet,data,_retry,opt);
 }
-function _gsWriteConfirmedGet(sheet,data,_retry){
+function _gsWriteConfirmedGet(sheet,data,_retry,opt){
   return new Promise(function(resolve){
     const flat=flattenForSheet(data);
     const payload=makePayload(flat);
     const cb='_w'+Date.now()+Math.floor(Math.random()*9999);
-    const url=SCRIPT_URL+'?action=write&sheet='+encodeURIComponent(sheet)+'&data='+encodeURIComponent(payload)+'&callback='+cb+_gsT();
+    const url=SCRIPT_URL+'?action=write&sheet='+encodeURIComponent(sheet)+'&data='+encodeURIComponent(payload)+(opt&&opt.base?'&base='+encodeURIComponent(opt.base):'')+'&callback='+cb+_gsT();
     const s=document.createElement('script');
     const timer=setTimeout(function(){
       delete window[cb];try{document.head.removeChild(s);}catch{}
       if(!_retry){
         // First timeout — wait 2s then try once more
         setTimeout(function(){
-          _gsWriteConfirmedGet(sheet,data,true).then(resolve);
+          _gsWriteConfirmedGet(sheet,data,true,opt).then(resolve);
         },2000);
       }else{
         resolve(false); // second attempt also timed out
@@ -5823,12 +6100,13 @@ function _gsWriteConfirmedGet(sheet,data,_retry){
       clearTimeout(timer);delete window[cb];try{document.head.removeChild(s);}catch{}
       // v14.37.0: an {error} reply (e.g. Code.gs v4 lock busy) is NOT a confirmation — it was counted as one
       vcAuthCheck(res);
+      if(res&&res.conflict&&opt)opt.row=res.row||null; // v15.73.0
       resolve(!(res&&res.error));
     };
     s.onerror=function(){
       clearTimeout(timer);delete window[cb];
       if(!_retry){
-        setTimeout(function(){_gsWriteConfirmedGet(sheet,data,true).then(resolve);},2000);
+        setTimeout(function(){_gsWriteConfirmedGet(sheet,data,true,opt).then(resolve);},2000);
       }else{resolve(false);}
     };
     s.src=url;
@@ -5842,15 +6120,15 @@ const GS_URL_DATA_MAX=8000;
 // POST write: the record travels in the body, so its size does not matter. text/plain keeps it a
 // "simple" request (no CORS preflight, which Apps Script cannot answer). The sign-in token goes in
 // the body, never in the address. Resolves true only when the sheet confirms.
-function gsWritePost(sheet,data){
+function gsWritePost(sheet,data,opt){
   let body;
-  try{body=JSON.stringify({action:'write',sheet:sheet,data:JSON.parse(makePayload(flattenForSheet(data))),t:vcAuthToken()});}
+  try{body=JSON.stringify({action:'write',sheet:sheet,data:JSON.parse(makePayload(flattenForSheet(data))),t:vcAuthToken(),...(opt&&opt.base?{base:opt.base}:{})});}
   catch(e){return Promise.resolve(false);}
   const ctl=typeof AbortController!=='undefined'?new AbortController():null;
   const timer=setTimeout(()=>{try{ctl&&ctl.abort();}catch(_){}},30000);
   return fetch(SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:body,redirect:'follow',signal:ctl?ctl.signal:undefined})
     .then(r=>r.ok?r.json():null)
-    .then(res=>{clearTimeout(timer);if(!res||vcAuthCheck(res))return false;return !res.error&&res.ok!==false;})
+    .then(res=>{clearTimeout(timer);if(!res||vcAuthCheck(res))return false;if(res.conflict&&opt)opt.row=res.row||null;return !res.error&&res.ok!==false;})
     .catch(()=>{clearTimeout(timer);return false;});
 }
 // The running sync. aborted is set when it runs past the time limit or the app was in the background;
@@ -5956,7 +6234,7 @@ function _syncSheetHas(remRows,sheet,kf,key,localTs){
     remRows.__idx[sheet+'|'+kf]=idx;
   }
   const rt=idx.get(String(key).trim());
-  return rt!==undefined&&rt>=lt-1000;
+  return rt!==undefined&&(rt>=lt||(rt>=lt-1000&&rt%1000===0)); // v15.73.0: only a time that lost its milliseconds; two changes within a second are two changes
 }
 
 // Batch confirmed writes with progress callback
@@ -5964,7 +6242,7 @@ function _syncSheetHas(remRows,sheet,kf,key,localTs){
 // record with a 550ms pause. Falls back to one-by-one automatically on an older Code.gs.
 async function gsWriteBatch(sheet,records,onProgress){
   let done=0,failed=0;
-  const chunks=_packBatchChunks(records);
+  const chunks=_packBatchChunks(records,sheet);
   for(const ch of chunks){
     const res=await _gsWriteChunk(sheet,ch);
     res.forEach(ok=>{if(ok)done++;else failed++;});
@@ -5984,13 +6262,14 @@ let _batchUnsupported=false;
 // but a quote, bracket or Gurmukhi letter takes 3 to 9 characters in the address, so a batch "under
 // the limit" could be far too long and be refused. A record too big on its own travels alone and
 // gsWriteConfirmed sends it by POST.
-function _packBatchChunks(records){
+function _packBatchChunks(records,sheet){
   const chunks=[];let cur=[],len=6;
   records.forEach(rec=>{
+    const p=sheet===SHEETS.invoices?_ivPrep(rec):null;if(p)rec=p.rec; // v15.73.0
     const js=makePayload(flattenForSheet(rec));
-    const el=encodeURIComponent(js).length;
+    const el=encodeURIComponent(js).length+(p?40:0);
     if(cur.length&&(len+el+3>GS_URL_DATA_MAX||cur.length>=40)){chunks.push(cur);cur=[];len=6;}
-    cur.push({rec,js});len+=el+3;
+    cur.push({rec,js,p});len+=el+3;
     if(el+6>GS_URL_DATA_MAX){chunks.push(cur);cur=[];len=6;}
   });
   if(cur.length)chunks.push(cur);
@@ -6004,7 +6283,7 @@ function _gsWriteChunk(sheet,chunk){
   const send=function(attempt){
     return new Promise(function(resolve){
       const cb='_wb'+Date.now()+Math.floor(Math.random()*9999);
-      const url=SCRIPT_URL+'?action=writeBatch&sheet='+encodeURIComponent(sheet)+'&data='+encodeURIComponent('['+chunk.map(c=>c.js).join(',')+']')+'&callback='+cb+_gsT();
+      const url=SCRIPT_URL+'?action=writeBatch&sheet='+encodeURIComponent(sheet)+'&data='+encodeURIComponent('['+chunk.map(c=>c.js).join(',')+']')+(sheet===SHEETS.invoices?'&bases='+encodeURIComponent(JSON.stringify(chunk.map(c=>(c.p&&c.p.base)||''))):'')+'&callback='+cb+_gsT();
       const sc=document.createElement('script');
       const done=function(v){clearTimeout(timer);delete window[cb];try{document.head.removeChild(sc);}catch{};resolve(v);};
       const timer=setTimeout(function(){done(null);},60000);
@@ -6018,7 +6297,10 @@ function _gsWriteChunk(sheet,chunk){
         _batchUnsupported=true; // older Code.gs still deployed: one by one, as before
         return Promise.all(chunk.map(c=>gsWriteConfirmed(sheet,c.rec)));
       }
-      if(res&&res.ok&&Array.isArray(res.results))return chunk.map((c,i)=>!!(res.results[i]&&res.results[i].ok));
+      if(res&&res.ok&&Array.isArray(res.results))return Promise.all(chunk.map((c,i)=>{const x=res.results[i];
+        if(x&&x.ok&&c.p)_ivDone(c.p);
+        if(x&&x.conflict&&c.p&&c.p.id)return _ivRefused(c.p,x.row)?true:_ivSend(c.rec,1); // v15.73.0: put together, then sent again
+        return !!(x&&x.ok);}));
       if(attempt<2)return new Promise(r=>setTimeout(r,2500)).then(()=>send(attempt+1));
       // v14.78.0: the batch failed twice — send its records one at a time, so one bad record
       // cannot hold back the rest (unless the sync has been stopped)
@@ -6236,7 +6518,7 @@ async function syncAll(manual){
     // v15.13.0: quick sync. After the day's first whole read, only rows the sheet saved since the last read
     // (less 5 minutes overlap) are asked for. _qd = this sync got only changes: reconciles that compare the
     // whole sheet with this device are left for the next whole read.
-    if(lsGet('vc_postdates_v1',null)!=='1')_qsForceFull=true; // v15.69.0: one whole read, so dates left behind earlier are filled at once
+    if(lsGet('vc_postdates_v1',null)!=='1'||lsGet('vc_invdiff_v1',null)!=='1')_qsForceFull=true; // v15.69.0: one whole read, so dates left behind earlier are filled at once
     const _qsAsk=qsSince('main');_qsForceFull=false;
     const _qsRead=async()=>{const m=await _syncAbortable(gsReadAllQ(_qsAsk));_qsMeta=m;return m.sheets;};
     try{_bulk=await _qsRead();}catch(e){
@@ -6266,6 +6548,7 @@ async function syncAll(manual){
       trk:new Set(Object.entries(trackingData).filter(([,td])=>_isDirty(td.updatedAt)).map(([k])=>String(k))),
       set:_isDirty(S.updatedAt)
     };
+    _ivCap();Object.keys(_invBase).forEach(id=>_dirty.inv.add(id)); // v15.73.0: every change the sheet has not confirmed
     _syncPendingIntoDirty(_dirty); // v14.78.0: changes the sheet did not confirm last time are sent again
     let _pushFailed=0;
     const _remRows={}; // v14.78.1: what each sheet holds, to skip uploading what it already has
@@ -6312,7 +6595,9 @@ async function syncAll(manual){
       const localMap={};
       invoices.forEach(i=>{localMap[String(i.id).trim()]=i;});
 
-      remInv.forEach(r=>{
+      // v15.73.0: a few old bills have more than one row in the sheet: only the newest copy counts
+      const _newest=new Map();remInv.forEach(r=>{if(!r||!r.id)return;const k=String(r.id).trim(),o=_newest.get(k);if(!o||_ivMs(r.invUpdatedAt)>_ivMs(o.invUpdatedAt))_newest.set(k,r);});
+      _newest.forEach(r=>{
         if(!r.id)return;
         const rid=String(r.id).trim();
         // Skip if this ID was deliberately deleted on this device
@@ -6324,6 +6609,7 @@ async function syncAll(manual){
         if(!local){
           localMap[rid]=parseInvoiceRow(r); // v14.35.0 A7: was inserted raw, keeping sheet strings
         }else{
+          if(_ivSync(local,r,_dirty.inv,_syncStart))return; // v15.73.0
           // isShipped: newer-timestamp-wins (like inventory).
           // Fallback for invoices without invUpdatedAt: remote wins only if local is NOT shipped
           // (so a manually-shipped invoice is never un-shipped by a stale sync).
@@ -6743,7 +7029,7 @@ async function syncAll(manual){
     _stage='saving locally';
     save();saveStk();savePur();saveSup();saveBills();
     if(_bulk&&_qsMeta)_qsSet('main',_qsMeta.now,!_qd); // v15.13.0: the next sync asks only for what changed after this read
-    if(!_qd)lsSet('vc_postdates_v1','1'); // v15.69.0
+    if(!_qd){lsSet('vc_postdates_v1','1');lsSet('vc_invdiff_v1','1');} // v15.69.0, v15.73.0
 
     // v14.37.0 — CONFIRMED UPLOADS. Every push here used to be gsWrite (no-cors, fire-and-forget) and
     // vc_last_sync_time was advanced regardless, so any write that was dropped — network blip, Apps
@@ -6793,6 +7079,7 @@ async function syncAll(manual){
     setInvNumber();
     const banner=document.getElementById('dash-sync-banner');
     if(banner)banner.style.display='flex';
+    try{vcDiffNote();if(document.getElementById('diff-modal').classList.contains('open'))vcDiffDraw();}catch(e){} // v15.73.0
     // v14.37.0: the repaint is no longer inside the sync's failure path. A render crash on one device
     // (typically one malformed local record) used to be reported as "Sync failed" on THAT device only,
     // while the download and upload had in fact completed. It is now reported as a display error.
@@ -10073,8 +10360,18 @@ function _doDeleteInvoice(inv,opts){
 // ── EDIT INVOICE ──
 let editingInvId=null;
 function editInvoiceByIdx(idx){_openEditInv(salesFiltered[idx]);}
+// v15.73.0: supplier, date and paid ticks wait here until Save, so ✕ and Cancel really cancel. _edForm: the form as it
+// was opened, so a detail another device changed meanwhile, and not touched here, is not put back.
+let _edPend=null,_edForm=null;
+const _ED_BOX={'edit-name':'custName','edit-phone':'custPhone','edit-whatsapp':'custWhatsapp','edit-address':'custAddress','edit-pin':'custPin','edit-state':'custState','edit-ship-charged':'shipping','edit-discount':'discount','edit-ship-cost':'shippingCost','edit-cost':'costPrice','edit-dispatch':'dispatchMethod','edit-tracking':'tracking','edit-channel':'channel','edit-notes':'notes'};
+function _edItems(inv){const a=expandItems(inv.itemsArr);if(_edPend&&_edPend.id===String(inv.id))Object.keys(_edPend.ch).forEach(i=>{if(a[i])Object.assign(a[i],_edPend.ch[i]);});return a;}
+function _edKeep(inv){
+  if(!_edForm||_edForm.id!==String(inv.id))return;
+  Object.keys(_ED_BOX).forEach(b=>{const el=document.getElementById(b),f=_ED_BOX[b],w=_edForm.box[b];if(el&&w&&el.value===w.v&&_ivN(f,inv[f])!==_ivN(f,w.r))el.value=inv[f]===undefined||inv[f]===null?'':String(inv[f]);});
+}
 function _openEditInv(inv){ // v15.18.0: also opened from the Dropship Report
   if(!inv)return;
+  _edPend=null;
   editingInvId=String(inv.id);
   const gst=inv.isGST===true||inv.isGST==='true';
   document.getElementById('edit-modal-subtitle').textContent=
@@ -10120,6 +10417,7 @@ function _openEditInv(inv){ // v15.18.0: also opened from the Dropship Report
   // Render DS items section
   renderEditDSItems(inv);
   recalcEditTotal();
+  _edForm={id:String(inv.id),box:{}};Object.keys(_ED_BOX).forEach(b=>{const el=document.getElementById(b);if(el)_edForm.box[b]={v:el.value,r:inv[_ED_BOX[b]]};});
   document.getElementById('edit-modal').classList.add('open');
 }
 
@@ -10134,7 +10432,7 @@ function renderEditDSItems(inv){
   const sec=document.getElementById('edit-ds-section');
   const list=document.getElementById('edit-ds-items-list');
   if(!sec||!list)return;
-  const arr=expandItems(inv.itemsArr);
+  const arr=_edItems(inv);
   const rows=arr.map((it,idx)=>{
     const isDS=!!(it.dsSupId);
     const dsDate=it.dsDate||inv.invDate||today();
@@ -10235,7 +10533,7 @@ function _doEditItemVariant(invId,idx,newVid){
 }
 function toggleEditDSItem(invId,itemIdx,checked,_ans,_n){
   const inv=invoices.find(i=>String(i.id)===String(invId));if(!inv)return;
-  const arr=expandItems(inv.itemsArr);
+  const arr=_edItems(inv);
   if(!arr[itemIdx])return;
   let it=arr[itemIdx];
   const wasDS=isDS(it),q=_lineQty(it);
@@ -10272,7 +10570,7 @@ function toggleEditDSItem(invId,itemIdx,checked,_ans,_n){
     _joinPieces(arr,it);
   }
   const _typed=arr.map(l=>{const v=l._cv;delete l._cv;return v;});
-  inv.itemsArr=arr;
+  inv.itemsArr=arr;if(_edPend&&_edPend.id===String(inv.id))_edPend=null; // saved with this tick
   inv.invUpdatedAt=new Date().toISOString();
   save();
   gsWriteConfirmed(SHEETS.invoices,flattenInvoice(inv)).then(ok=>{if(!ok)toast('⚠️ Invoice saved locally but sheet sync failed — tap sync to retry');});
@@ -10289,24 +10587,22 @@ function toggleEditDSItem(invId,itemIdx,checked,_ans,_n){
 
 function updateEditDSItem(invId,itemIdx,field,val,optText){
   const inv=invoices.find(i=>String(i.id)===String(invId));if(!inv)return;
-  const arr=expandItems(inv.itemsArr);
-  if(!arr[itemIdx])return;
+  if(!_edItems(inv)[itemIdx])return;
+  if(!_edPend||_edPend.id!==String(inv.id))_edPend={id:String(inv.id),ch:{}};
+  const it=_edPend.ch[itemIdx]=_edPend.ch[itemIdx]||{};
   if(field==='dsSupId'){
-    arr[itemIdx].dsSupId=val||'__pending__';
+    it.dsSupId=val||'__pending__';
     const sup=suppliers.find(s=>String(s.id)===String(val));
-    arr[itemIdx].dsSupName=sup?sup.name:(optText&&optText!=='— Select Supplier —'?optText:'');
+    it.dsSupName=sup?sup.name:(optText&&optText!=='— Select Supplier —'?optText:'');
   }else if(field==='dsShipPaid'){ // v15.1.0
-    arr[itemIdx].dsShipPaid=!!val;arr[itemIdx].dsShipPaidDate=val?today():'';
-  }else if(field==='dsPaid'||field==='dsUpfront'){
-    arr[itemIdx][field]=val;
-    if(field==='dsPaid'&&val)arr[itemIdx].dsPaidDate=today();
+    it.dsShipPaid=!!val;it.dsShipPaidDate=val?today():'';
   }else{
-    arr[itemIdx][field]=val;
+    it[field]=val;
+    if(field==='dsPaid'&&val)it.dsPaidDate=today();
   }
-  inv.itemsArr=arr;
 }
 function closeEditModal(){
-  document.getElementById('edit-modal').classList.remove('open');editingInvId=null;
+  document.getElementById('edit-modal').classList.remove('open');editingInvId=null;_edPend=_edForm=null;
   const ds=document.getElementById('ds-report-content');if(ds&&ds.offsetParent)renderDSReport(); // v15.18.0: the report behind it shows the change
 }
 
@@ -11326,7 +11622,9 @@ function _vcTrackSaved(inv,newTracking,oldTracking){
 async function saveInvoiceEdit(){
   const inv=invoices.find(i=>String(i.id)===editingInvId);if(!inv)return;
   if(vcShipCostMinus('edit-ship-cost')||(!isBillLocked(inv)&&vcShipMinus('edit-ship-charged')))return; // before anything is changed
+  _edKeep(inv);
   const _locked=isBillLocked(inv),_before={...inv}; // v14.48.0
+  if(_edPend&&_edPend.id===String(inv.id)){inv.itemsArr=_edItems(inv);_edPend=null;}
   const sc=_locked?(parseFloat(inv.shipping)||0):(parseFloat(document.getElementById('edit-ship-charged').value)||0);
   const di=_locked?(parseFloat(inv.discount)||0):(parseFloat(document.getElementById('edit-discount').value)||0);
   const items2=expandItems(inv.itemsArr);
@@ -11352,7 +11650,7 @@ async function saveInvoiceEdit(){
   inv.shippingCost=parseFloat(document.getElementById('edit-ship-cost').value)||0;
   inv.discount=di;
   {const _cur=vcBillCostInfo(inv).lines,_m={};let _ch=false; // v14.75.0: suit costs
-   document.querySelectorAll('#edit-line-costs input').forEach(b=>{const ix=parseInt(b.dataset.ix,10),v=Math.max(0,parseFloat(b.value)||0);
+   document.querySelectorAll('#edit-line-costs input').forEach(b=>{if(b.value===b.defaultValue)return;const ix=parseInt(b.dataset.ix,10),v=Math.max(0,parseFloat(b.value)||0);
      const was=_cur.find(l=>l.ix===ix);if(was&&Math.abs((was.cost||0)-v)>0.001){_m[ix]=v;_ch=true;}});
    if(_ch)vcSetLineCosts(inv,_m);}
   inv.costPrice=parseFloat(document.getElementById('edit-cost').value)||0;
@@ -14240,7 +14538,7 @@ async function bulkSaveOnly(){
         if(r.custAddress&&!ex.custAddress){ex.custAddress=r.custAddress;changed=true;}
         const ct=r.itemsArr.reduce((s,i)=>s+(i.costPrice||0)*(parseInt(i.qty)||1),0);
         if(ct>0&&!ex.costPrice){ex.costPrice=ct;changed=true;}
-        if(changed){delete ex.html;toWrite.push(ex);updated++;}
+        if(changed){ex.invUpdatedAt=new Date().toISOString();delete ex.html;toWrite.push(ex);updated++;} // v15.73.0
         return;
       }
 
@@ -16078,7 +16376,7 @@ function applyBatchShipping(){
   const each=parseFloat((total/sel.length).toFixed(2));
   sel.forEach(inv=>{
     const stored=invoices.find(i=>String(i.id)===String(inv.id));
-    if(stored){stored.shippingCost=each;delete stored.html;}
+    if(stored){stored.shippingCost=each;stored.invUpdatedAt=new Date().toISOString();delete stored.html;} // v15.73.0: the change time was missing, so other devices never took it
   });
   save();
   const changedRecords=sel.map(inv=>{
@@ -18312,6 +18610,7 @@ function _dsFillNoSup(dirty){
   const x=_dsOnlySup();if(!x||lsGet('vc_ds_sup_fix',''))return 0;
   let n=0;const now=new Date().toISOString();
   invoices.forEach(inv=>{
+    if(_invDiff[String(inv.id)])return; // v15.73.0: the owner chooses first
     const arr=tryParse(inv.itemsArr);if(!Array.isArray(arr)||!arr.some(_dsNoSup))return;
     inv.itemsArr=arr.map(it=>_dsNoSup(it)?(n++,{...it,dsSupId:String(x.id),dsSupName:String(x.name)}):it);
     inv.invUpdatedAt=now;dirty.add(String(inv.id));
@@ -18328,6 +18627,7 @@ function _dsFillShip50(dirty){
   if(lsGet('vc_ds_ship50','')||today()>DS_SHIP50.runTill)return 0;
   const now=new Date().toISOString(),list=new Set(_dsRows(false).filter(r=>r.missShip).map(r=>r.inv));let n=0;
   list.forEach(inv=>{
+    if(_invDiff[String(inv.id)])return; // v15.73.0: a dropship mark only this device has must not go up unseen
     const day=toISODate(inv.invDate);if(!day||day>DS_SHIP50.upTo)return;
     const pcs=expandItems(inv.itemsArr).reduce((a,it)=>a+Math.max(1,parseInt(it.qty)||1),0),amt=pcs*DS_SHIP50.each;
     vcxStore('log',{id:uid(),invId:String(inv.id),invNo:inv.invNo||'',field:'shippingCost',oldV:String(inv.shippingCost==null?'':inv.shippingCost),newV:String(amt),at:now});
@@ -19434,7 +19734,7 @@ async function _pushConfirmedPool(jobs,limit,failedOut,showProgress){
   jobs.forEach(([sheet,data])=>{if(!bySheet.has(sheet))bySheet.set(sheet,[]);bySheet.get(sheet).push(data);});
   if(showProgress)_syncProgressSet(0,total);
   for(const [sheet,recs] of bySheet){
-    for(const ch of _packBatchChunks(recs)){
+    for(const ch of _packBatchChunks(recs,sheet)){
       let res;
       if(_syncRun&&_syncRun.aborted)res=ch.map(()=>false);
       else res=await _syncAbortable(_gsWriteChunk(sheet,ch)).catch(()=>ch.map(()=>false));

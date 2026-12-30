@@ -1,4 +1,9 @@
 // Vismaad Creations — Google Apps Script Backend (CORS-safe version)
+// v21 - A SAVE NEVER WIPES A NEWER BILL (for app v15.73.0). write and writeBatch take an optional base (writeBatch: bases, a
+//      list in the same order): the change time of the bill this device started from. When the Invoices row was changed after
+//      that, nothing is written for that bill; the answer is { error: 'conflict', conflict: true, row: <the row now> } and the
+//      app puts the two together and saves again. Checked inside the write lock. No base = as before (older app versions).
+//      SETUP: none. Merging to main deploys it.
 // v20.1 - track: a parcel India Post has not scanned yet comes as booked 01-Jan-2001 at "INDIA"; both are now left out, so
 //      the page shows the expected dates. A bill sent before trkPlan existed starts in Patiala when all its suits are own
 //      stock. SETUP: none. Merging to main deploys it.
@@ -1066,8 +1071,8 @@ function mainAction(action, sheet, params) {
   if (!sheet || typeof sheet !== 'string' || sheet.length > 100) return { error: 'No sheet given' };
   if (isPrivateTab(sheet)) return { error: 'This tab cannot be used here' };
   if (action === 'read')       return readSheet(sheet);
-  if (action === 'write')      return withLock(() => writeSheet(sheet, JSON.parse(params.data || '{}')));
-  if (action === 'writeBatch') return withLock(() => writeBatch(sheet, JSON.parse(params.data || '[]'))); // v5
+  if (action === 'write')      return withLock(() => writeSheet(sheet, JSON.parse(params.data || '{}'), params.base));
+  if (action === 'writeBatch') return withLock(() => writeBatch(sheet, JSON.parse(params.data || '[]'), JSON.parse(params.bases || '[]'))); // v5
   return withLock(() => deleteRow(sheet, params.id));
 }
 
@@ -1099,8 +1104,8 @@ function doPost(e) {
     if (!deviceAllowed(body.t))                result = AUTH_REQUIRED;
     else if (isPrivateTab(sheet))              result = { error: 'This tab cannot be used here' };
     else if (!sheet || typeof sheet !== 'string') result = { error: 'No sheet given' };
-    else if (action === 'write')               result = withLock(() => writeSheet(sheet, body.data));
-    else if (action === 'writeBatch')          result = withLock(() => writeBatch(sheet, body.data)); // v5
+    else if (action === 'write')               result = withLock(() => writeSheet(sheet, body.data, body.base));
+    else if (action === 'writeBatch')          result = withLock(() => writeBatch(sheet, body.data, body.bases)); // v5
     else if (action === 'delete')              result = withLock(() => deleteRow(sheet, body.id));
     else                                       result = { error: 'Unknown action' };
 
@@ -1264,23 +1269,26 @@ function readSheet(sheetName) {
 
 // ── Write / upsert a row (matched on 'id' or 'prodNo') ───────
 // v4: always called inside withLock(). v5: thin wrapper over upsertRecords (same result shape).
-function writeSheet(sheetName, dataObj) {
+function writeSheet(sheetName, dataObj, base) {
   if (!dataObj) return { error: 'No data provided' };
-  const res = upsertRecords(sheetName, [dataObj]);
+  const res = upsertRecords(sheetName, [dataObj], [base]);
   return res.results[0];
 }
 
 // ── v5: write many records to one sheet in one call ──────────
 // Returns { ok:true, results:[{ok:true, action:'updated'|'inserted'}, ...] } in the order sent.
-function writeBatch(sheetName, records) {
+function writeBatch(sheetName, records, bases) {
   if (!Array.isArray(records) || !records.length) return { error: 'No data provided' };
-  return upsertRecords(sheetName, records);
+  return upsertRecords(sheetName, records, bases);
 }
 
 // v5: reads only row 1 (headers) and the key column, never the whole sheet. Upsert rule is the same
 // as v4: the key is 'id' when the sheet has that column, otherwise 'prodNo'; the FIRST row whose key
 // matches is overwritten, otherwise a new row is added at the bottom.
-function upsertRecords(sheetName, records) {
+// v21: bases[i] = change time (ISO text) of the bill the device started from; '' or missing = no check. Invoices only.
+const BASE_COL = 'invUpdatedAt';
+function baseMs(v) { const t = v === undefined || v === null || v === '' ? NaN : new Date(typeof v === 'object' ? v : String(v)).getTime(); return isFinite(t) ? t : 0; }
+function upsertRecords(sheetName, records, bases) {
   // v16: the sheet's own save time on every row (a device cannot set it), for changes-only reads
   const _stamp = new Date().toISOString();
   records = (records || []).map(r => (r && typeof r === 'object' && !Array.isArray(r)) ? Object.assign({}, r, { srvUpdatedAt: _stamp }) : r);
@@ -1325,8 +1333,10 @@ function upsertRecords(sheetName, records) {
     }
   }
 
+  const timeCol = sheetName === 'Invoices' && Array.isArray(bases) ? headers.indexOf(BASE_COL) : -1;
+
   const results = [];
-  records.forEach(rec => {
+  records.forEach((rec, i) => {
     if (!rec) { results.push({ error: 'Empty record' }); return; }
     const rowValues = headers.map(h => {
       const v = rec[h];
@@ -1336,6 +1346,16 @@ function upsertRecords(sheetName, records) {
     });
     const keyVal = idCol >= 0 ? rec.id : rec.prodNo;
     const k = (keyCol >= 0 && keyVal !== undefined && keyVal !== null) ? String(keyVal) : null;
+    const base = timeCol >= 0 ? baseMs(bases[i]) : 0;
+    if (base && k !== null && keyRow[k]) { // v21
+      const now = sh.getRange(keyRow[k], 1, 1, headers.length).getValues()[0];
+      if (baseMs(now[timeCol]) > base) {
+        const row = {};
+        headers.forEach((h, j) => { if (['html', 'logoB64', 'bizAddress', 'bizPhone', 'bizEmail'].indexOf(h) < 0) row[h] = now[j] === null || now[j] === undefined ? '' : String(now[j]); });
+        results.push({ error: 'conflict', conflict: true, row: row });
+        return;
+      }
+    }
     if (k !== null && keyRow[k]) {
       sh.getRange(keyRow[k], 1, 1, rowValues.length).setValues([rowValues]);
       results.push({ ok: true, action: 'updated' });

@@ -19,24 +19,28 @@ function makeBackend(opts={}){
       const recs=p.action==='write'?[JSON.parse(p.data)]:JSON.parse(p.data);
       rec.ids=recs.map(r=>String(r.id??r.prodNo));
       if(be.opts.hangWrites){rec.hung=true;be.log.push(rec);return null;}
-      res=be.write(p.sheet,recs,p.action);
+      const bases=be.opts.oldGs?null:p.action==='write'?(p.base===undefined?null:[p.base]):(p.bases?JSON.parse(p.bases):null);rec.bases=bases;
+      res=be.write(p.sheet,recs,p.action,bases);
     } else res={ok:true};
     be.log.push(rec);
     return{status:200,body:cb+'('+JSON.stringify(res)+')'};
   };
-  be.write=(sheet,recs,action)=>{
-    const results=recs.map(r=>{
+  // bases: change time each bill started from (Code.gs v21); a newer row is not written over and comes back
+  be.write=(sheet,recs,action,bases)=>{
+    const ms=v=>{const t=v?new Date(v).getTime():0;return isFinite(t)?t:0;};
+    const results=recs.map((r,n)=>{
       const id=String(r.id??r.prodNo);
       if(be.opts.failIds&&be.opts.failIds.has(id))return{error:'rejected'};
       const arr=be.sheets[sheet]=be.sheets[sheet]||[];
       const k=r.id!==undefined?'id':'prodNo';
       const i=arr.findIndex(x=>String(x[k])===id);
+      if(i>=0&&sheet==='Invoices'&&bases&&ms(bases[n])&&ms(arr[i].invUpdatedAt)>ms(bases[n]))return{error:'conflict',conflict:true,row:{...arr[i]}};
       if(i>=0)arr[i]=r;else arr.push(r);
       return{ok:true};
     });
-    if(action==='write')return results[0].error?{error:results[0].error}:{ok:true};
+    if(action==='write')return results[0].error?results[0]:{ok:true};
     // whole-request failure if any id rejected (simulates a request-level failure)
-    if(results.some(x=>x.error))return{error:'rejected'};
+    if(results.some(x=>x.error&&!x.conflict))return{error:'rejected'};
     return{ok:true,results};
   };
   be.handlePost=(body)=>{
@@ -45,7 +49,7 @@ function makeBackend(opts={}){
     if(!be.opts.postOk){rec.status=500;be.log.push(rec);return{status:500,body:'no'};}
     if(be.opts.hangWrites){rec.hung=true;be.log.push(rec);return null;}
     be.log.push(rec);
-    return{status:200,body:JSON.stringify(be.write(b.sheet,recs,b.action))};
+    return{status:200,body:JSON.stringify(be.write(b.sheet,recs,b.action,be.opts.oldGs?null:b.action==='write'?(b.base===undefined?null:[b.base]):(b.bases||null)))};
   };
   return be;
 }
