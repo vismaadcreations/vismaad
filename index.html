@@ -3,10 +3,18 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.69.0
+APP: Vismaad Creations v15.70.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 30-Dec-2026 - v15.69.0: REEL AND STORY DATES REACH EVERY DEVICE. Nothing to set up. Code.gs unchanged. No amount and no stock is changed. The owner approved it.
+LAST_CHANGE: 30-Dec-2026 - v15.70.0: EXCHANGE BUTTON FOR A RETURNED SUIT. Nothing to set up. Code.gs unchanged (new columns are added on first save). Bills already made are not changed. The owner approved the plan and pictures.
+(EX1) Sales, "…", Exchange: tick what came back (all or some pieces, shipping only if ticked), then the new bill opens with the customer and the credit filled in. One Generate makes the credit note, marks the old bill Returned, puts the stock back and saves the new bill (vcExGate, vcExReturn). Before that nothing is saved.
+(EX2) Credit = what the suit really came to after discount and coupon, never more than the money received. If the app has no payment for the bill it asks; no money received = no credit.
+(EX3) The new bill keeps its full total and GST. Under the Total: old bill and credit note numbers, the credit, and the difference paid / to pay, the refund, or nothing to pay (vcExBillHtml). QR, COD label, payment link and warnings use only the difference.
+(EX4) Customer will choose later: the credit note is made now; the credit is offered when that number is typed on a bill. A cancelled new bill makes the credit free again. "…" marks a refund or a credit as paid.
+(EX5) Some suits back: the old bill stays Active; those pieces get ret, their stock and cost leave the bill. Dropship: own stock is not touched, the line shows as Returned in the Dropship Report.
+(EX6) Books: the credit note reverses the returned suit at 5% under its own HSN, and shipping at 18% only when given back (exLines, exShip). P&L no longer keeps shipping that was given back. One sale earns one coupon.
+TESTS: test_exchange_v870.js.
+PREV_CHANGE: 30-Dec-2026 - v15.69.0: REEL AND STORY DATES REACH EVERY DEVICE. Nothing to set up. Code.gs unchanged. No amount and no stock is changed. The owner approved it.
 (RD1) BUG FIX: a reel, Story 1 or Story 2 date saved on one device did not reach the others: they kept their own blank date, and their next save of that product (a sale) wiped the date in the sheet. Now a device takes the sheet's date and keeps its own only when the sheet has none (vcPostDates).
 (RD2) Devices that already synced: blank dates and a blank reel link are filled from the sheet when both copies have the same edit time; the edit time is not touched. The first sync after this update reads the whole sheet once (vc_postdates_v1).
 (RD3) Not changed: emptying a date box in the product window keeps the old date.
@@ -3614,7 +3622,8 @@ function sbInvoiceEntry(inv){
 function sbCreditEntry(cn,inv){
   const amt=vcMoney(cn.creditAmount),gst=vcMoney(cn.gstReversed),taxable=vcMoney(amt-gst);
   let tax18=0;
-  if(inv){const g=parseFloat(inv.grandTotal)||0;if(g>0)tax18=vcMoney(gstSplit(g,inv.shipping,inv.discount).shipTaxable*(amt/g));}
+  if(vcExCnLines(cn).length)tax18=vcMoney(vcExN(cn.exShip)/1.18); // v15.70.0: the note knows what it gives back
+  else if(inv){const g=parseFloat(inv.grandTotal)||0;if(g>0)tax18=vcMoney(gstSplit(g,inv.shipping,inv.discount).shipTaxable*(amt/g));}
   const intra=inv?_vcIntra(inv.custState,inv.isIntra):cn.custState==='Punjab',t=_vcTaxLine(-gst,intra),date=_vcIso(cn.cnDate);
   return{key:'CN:'+cn.id,type:'Credit Note',rank:1,date,fy:getFY(date),docNo:String(cn.cnNo||''),cust:_vcCut(cn.custName,SB_CUST_MAX),pos:_vcPos(cn.custState),items:'Credit note',qty:0,
     tax5:vcMoney(-(taxable-tax18)),tax18:vcMoney(-tax18),...t,total:-amt,remarks:_vcCut('Against '+(cn.refInvNo||'')+(cn.reason?' · '+cn.reason:''),SB_REMARK_MAX)};
@@ -3807,7 +3816,42 @@ function parcelSplit(inv,assign,n){
   return ps;
 }
 function _vcRs(n){return'₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});}
-function payLine(inv,value){return inv&&inv.payMode==='COD'?'COD: collect '+_vcRs(value):'Prepaid';}
+// ── v15.70.0 EXCHANGE, plain figures ── A bill made for an exchange keeps its full total and GST. The credit of the returned suit (exCredit, credit
+// note exCnId) is part of its payment. What is left is the difference to collect (vcExDue), or the refund when the credit is more (vcExRefund).
+var _vcEx=null,_vcExTake=null; // the exchange on the bill form; the exchange the Take payment window was opened for
+function vcExN(v){const n=parseFloat(v);return isFinite(n)&&n>0?vcMoney(n):0;}
+function vcExCredit(inv){return inv&&inv.exCnId?vcExN(inv.exCredit):0;}
+function vcExUsed(inv){return Math.min(vcExCredit(inv),vcExN(inv&&inv.grandTotal));}
+function vcExDue(inv){return vcMoney(vcExN(inv&&inv.grandTotal)-vcExUsed(inv));}
+function vcExRefund(inv){return vcMoney(vcExCredit(inv)-vcExUsed(inv));}
+function vcExLeft(inv){return inv&&inv.exCnId?Math.max(0,vcMoney(vcExDue(inv)-vcExN(inv.exPaid))):vcExN(inv&&inv.grandTotal);} // still to be paid
+function vcExSettled(inv){return !!(inv&&inv.exCnId)&&vcExLeft(inv)<=0.009;}
+function vcExCnLines(cn){return _vcItems(cn&&cn.exLines).filter(l=>l&&typeof l==='object'&&vcExN(l.v)>0).map(l=>({h:String(l.h==null?'':l.h).replace(/\D/g,'').slice(0,8),v:vcExN(l.v)}));}
+function vcExFormDue(grand){return _vcEx?Math.max(0,vcMoney(vcMoney(grand)-vcExN(_vcEx.credit))):grand;}
+// The rows under the Total: [text, amount]; the last ones are bold
+function vcExRows(inv){
+  const back=vcExRefund(inv),due=vcExDue(inv),paid=vcExN(inv.exPaid),cod=inv.payMode==='COD'?' on delivery':'';
+  if(back>0)return[['Refund to customer',back]];
+  if(!(due>0))return[['Nothing to pay',0]];
+  if(!paid)return[['Difference to pay'+cod,due]];
+  const cash=payCashAmt(inv.payCash),upi=payCashAmt(inv.payUpi),u=_payInvRefs(inv),ref=u.length?' (Ref '+u.join(', ')+')':'';
+  const how=cash&&(upi||u.length)?' by UPI'+(upi?' '+_payInr(upi):'')+ref+' + '+_payInr(cash)+' cash':cash?' in cash':u.length?' by UPI'+ref:'';
+  const left=vcExLeft(inv);
+  return left>0.009?[['Difference paid'+how,paid],['Still to pay'+cod,left]]:[['Difference paid'+how,due]];
+}
+function vcExBillHtml(inv){
+  if(!inv||!inv.exCnId)return'';
+  const row=(a,b,st)=>'<div style="display:flex;justify-content:space-between;gap:12px;padding:3px 8px;'+(st||'')+'"><span>'+esc(a)+'</span><span style="white-space:nowrap;">'+b+'</span></div>',cr=vcExCredit(inv);
+  return'<div data-ex style="font-size:12px;line-height:1.5;color:#1a1208;margin:-4px 0 12px;"><div style="font-size:10px;color:#777;padding:0 8px 2px;">Exchange against bill '+esc(inv.exInvNo||'')+(inv.exInvDate?' dated '+esc(fmtDate(inv.exInvDate)):'')+', credit note '+esc(inv.exCnNo||'')+'</div>'
+    +(cr>0?row('Less: credit for returned suit','−'+_vcRs(cr))+vcExRows(inv).map(x=>row(x[0],_vcRs(x[1]),'font-weight:700;border-top:1px solid #e2d4bc;')).join('')
+      :payPaidLine(inv)?'<div style="padding:3px 8px;font-weight:600;">'+esc(payPaidLine(inv))+'</div>':'')+'</div>';
+}
+// A parcel's COD amount is its share of what is still to be collected
+function payLine(inv,value){
+  if(!inv||inv.payMode!=='COD'||vcExSettled(inv))return'Prepaid';
+  const g=vcExN(inv.grandTotal);
+  return'COD: collect '+_vcRs(vcExCredit(inv)>0&&g>0?vcMoney(value*vcExLeft(inv)/g):value);
+}
 function slipTotals(items,ship,disc){
   const lines=(items||[]).filter(i=>(parseFloat(i.unitPrice)||0)>0).map(i=>{const q=parseInt(i.qty)||1,p=parseFloat(i.unitPrice)||0;return{desc:i.desc||'Unstitched Suit',prodNo:i.prodNo||'',qty:q,price:p,amount:vcMoney(q*p)};});
   if(!lines.length)return null;
@@ -4038,7 +4082,7 @@ function cpnAvgPostage(invs){
 function cpnBillFigures(inv,avgPost){
   const bad={ok:false,hasCost:false,rev:0,cost:0,post:0,profit:0,estPost:false};
   if(!_cpnObj(inv)||!_cpnB(inv.isGST)||_cpnVoid(inv))return bad;
-  const grand=_cpnN(inv.grandTotal),ship=Math.max(0,_cpnN(inv.shipping)),cost=_cpnN(inv.costPrice);
+  const grand=_cpnN(inv.grandTotal)-_cpnN(inv.exRetAmt),ship=Math.max(0,_cpnN(inv.shipping)-_cpnN(inv.exRetShip)),cost=_cpnN(inv.costPrice); // v15.70.0: less what came back
   if(!(grand>0)||grand>100000000)return bad;
   const suitBase=Math.max(0,grand-ship),rev=suitBase/1.05+ship/1.18,costEx=cost/1.05;
   const shipped=_cpnShipped(inv),paid=_cpnN(inv.shippingCost),estPost=shipped&&!(paid>0);
@@ -4061,7 +4105,7 @@ function cpnTier(extra){const x=typeof extra==='number'?extra:parseFloat(extra);
 function cpnEarned(inv,avg,avgPost){
   const none={amount:0,extra:null,profit:null,rev:null,estPost:false,reason:'none'};
   if(!_cpnObj(inv)||!_cpnB(inv.isGST)||_cpnVoid(inv))return none;
-  const grand=_cpnN(inv.grandTotal);if(!(grand>0))return none;
+  const grand=_cpnN(inv.grandTotal)-_cpnN(inv.exRetAmt);if(!(grand>0))return none;
   const f=cpnBillFigures(inv,avgPost),a=typeof avg==='number'&&isFinite(avg)?avg:null;
   const extra=f.ok&&a!==null?f.profit-a*f.rev:null;
   const tier=extra===null?0:cpnTier(extra),base=grand>=CPN_MIN_ORDER?CPN_BASE_AMT:0,amount=Math.max(tier,base);
@@ -4117,7 +4161,7 @@ function cpnMakeSpecialCode(amount,rnd,taken){
 function cpnBillProfit(inv,avgPost){
   const out={paid:0,profit:0,est:false,void:true,gst:false};
   if(!_cpnObj(inv))return out;
-  const grand=Math.max(0,_cpnN(inv.grandTotal)),ship=Math.max(0,_cpnN(inv.shipping)),gst=_cpnB(inv.isGST);
+  const grand=Math.max(0,_cpnN(inv.grandTotal)-_cpnN(inv.exRetAmt)),ship=Math.max(0,_cpnN(inv.shipping)-_cpnN(inv.exRetShip)),gst=_cpnB(inv.isGST);
   out.paid=grand;out.void=_cpnVoid(inv);out.gst=gst;
   let costIncl=Math.max(0,_cpnN(inv.costPrice)),est=false;
   try{if(typeof _plCostOfSold==='function'){const k=_plCostOfSold([inv]);costIncl=_cpnN(k.realIncl)+_cpnN(k.estIncl);est=_cpnN(k.estIncl)>0;}}catch(e){}
@@ -4256,6 +4300,10 @@ function cpnScan(invs,coupons,cfg,isDelivered,avg,avgPost){
       const id=String(inv.id);if(done.has(id))return;
       if(typeof isDelivered!=='function'||!isDelivered(inv))return;
       const e=cpnEarned(inv,avg,avgPost);
+      if(inv.exInvId){ // v15.70.0: one sale earns one coupon: an exchange earns none when the bill it came from (or one before that) already has it
+        let x=inv,had=false;for(let k=0;k<20&&x&&x.exInvId&&!had;k++){const o=String(x.exInvId);had=(Array.isArray(coupons)?coupons:[]).some(c=>_cpnObj(c)&&String(c.invId)===o&&_cpnN(c.amount)>0);x=invs.find(i=>_cpnObj(i)&&String(i.id)===o);}
+        if(had){e.amount=0;e.reason='none';}
+      }
       out.push({id:'C'+id,invId:id,invNo:String(inv.invNo||'').slice(0,40),invDate:d,name:String(inv.custName||'').replace(/[\r\n\t]+/g,' ').trim().slice(0,80),
         phones:cpnPhonesOf(inv).join(','),grand:Math.round(_cpnN(inv.grandTotal)*100)/100,amount:e.amount,extra:e.extra,profit:e.profit,
         estPost:e.estPost,reason:e.reason,avg:typeof avg==='number'&&isFinite(avg)?Math.round(avg*10000)/10000:null,status:e.amount>0?'offered':'none'});
@@ -4389,7 +4437,7 @@ function payView(alerts,recs,claims,nowMs,voidInv){
 // v14.77.0: everything received for a bill (payments linked to it, and to the sale it was made from)
 function payInvPaid(inv,view){
   if(!inv||!view)return 0;const id=String(inv.id);
-  return Math.round((view.done||[]).concat(view.toBill||[]).filter(r=>String(r.invId)===id).reduce((s,r)=>s+(parseFloat(r.paid)||0)*100,0))/100;
+  return Math.round((view.done||[]).concat(view.toBill||[]).filter(r=>String(r.invId)===id).reduce((s,r)=>s+(parseFloat(r.paid)||0)*100,0)+(vcExHolds(inv)?vcExUsed(inv)*100:0))/100; // v15.70.0: the credit of an exchange is money received
 }
 function payUnbilledOld(view,todayStr){
   const t=Date.parse(todayStr+'T00:00:00Z');
@@ -4590,6 +4638,10 @@ function payPaidLine(inv){
   return'Paid '+(upi?_payInr(upi)+' ':'')+'by UPI'+(u.length?' (Ref '+u.join(', ')+')':'')+' + '+_payInr(cash)+' cash';
 }
 function payBookRemark(inv){
+  if(inv&&inv.exCnId){ // v15.70.0
+    const o=Object.assign({},inv,{exCnId:''}),p=payBookRemark(o),b=vcExRefund(inv);
+    return'Exch. bill '+(inv.exInvNo||'')+', '+(inv.exCnNo||'')+(vcExCredit(inv)?' '+_payInr(vcExCredit(inv)).replace(/\.00$/,''):'')+(b>0?', refund '+_payInr(b).replace(/\.00$/,''):p?' + '+p:'');
+  }
   const cash=payCashAmt(inv&&inv.payCash),upi=payCashAmt(inv&&inv.payUpi),u=_payInvRefs(inv);
   if(!cash)return payRefLine(inv&&inv.payRefs).replace('Paid by UPI, Ref','UPI Ref');
   const up=(u.length||upi)?('UPI '+(upi?_payInr(upi)+' ':'')+(u.length?'Ref '+u.join(', '):'')).trim()+' + ':'';
@@ -5414,6 +5466,7 @@ function expandItems(arr){
     // v15.1.0: shipping has its own paid mark. A line saved before that has none: if its suit was Paid or Upfront, its shipping counts as paid too (owner's choice).
     ..._dsShipMark(i),
     ...(i.dsArt?{dsArt:String(i.dsArt)}:{}), // v15.44.0: picked from Dropship articles
+    ...(i.ret?{ret:String(i.ret)}:{}), // v15.70.0: this suit came back on this day (exchange); its stock and cost are settled
     ...(i.splitKey?{splitKey:String(i.splitKey)}:{}), // v15.22.0: pieces of one suit, part dropship and part from stock
     dsBackDate:String(i.dsBackDate||''),dsRefundDate:String(i.dsRefundDate||''), // v15.21.0: cancelled/returned suit: supplier took it back on, paid money returned on
     variantLabel:i.variantLabel?String(i.variantLabel):'', // v14.64.0: colour/design name kept on the bill line
@@ -5474,7 +5527,7 @@ function _splitPieces(arr,ix,n){
 // A piece that is no longer dropship goes back into the line it came from, when nothing about them differs.
 function _joinPieces(arr,b){
   if(!b.splitKey||isDS(b))return false;
-  const a=arr.find(o=>o!==b&&o.splitKey===b.splitKey&&!isDS(o)&&_sameSold(o,b)&&['variantId','costPrice','afterPrice','_cv'].every(k=>String(o[k]||'')===String(b[k]||''))&&!!o.countKept===!!b.countKept);
+  const a=arr.find(o=>o!==b&&o.splitKey===b.splitKey&&!isDS(o)&&_sameSold(o,b)&&['variantId','costPrice','afterPrice','_cv','ret'].every(k=>String(o[k]||'')===String(b[k]||''))&&!!o.countKept===!!b.countKept);
   if(!a)return false;
   _addPieces(a,b);a.spill=[...(Array.isArray(a.spill)?a.spill:[]),...(Array.isArray(b.spill)?b.spill:[])];
   arr.splice(arr.indexOf(b),1);
@@ -5495,7 +5548,7 @@ function vcBillCostInfo(inv){
   let raw=tryParse(inv&&inv.itemsArr);if(!Array.isArray(raw))raw=[];
   const lines=[];
   raw.forEach((r,ix)=>{
-    if(!r||typeof r!=='object')return;
+    if(!r||typeof r!=='object'||r.ret)return; // v15.70.0: a returned suit has no cost on this bill
     const e=expandItems([r])[0];
     if(!(e.unitPrice>0))return;
     lines.push({ix,prodNo:e.prodNo,desc:e.desc,variant:e.variantLabel,qty:e.qty,price:e.unitPrice,cost:Math.max(0,e.costPrice||0)});
@@ -6104,7 +6157,7 @@ function _mergeNewerInvoice(local,r){
       else if(local[k])local[k]='';
       return;
     }
-    if(k==='invDate'||k==='dispatchDate'||k==='deliveredManualOn'){local[k]=toISODate(r[k])||r[k];return;}
+    if(k==='invDate'||k==='dispatchDate'||k==='deliveredManualOn'||k==='exInvDate'){local[k]=toISODate(r[k])||r[k];return;}
     if(k==='payCash'||k==='payUpi'){local[k]=payCashAmt(r[k]);return;}
     let v=p[k];
     if(typeof v==='string'&&typeof local[k]==='boolean')v=_pBool(v);
@@ -6124,7 +6177,7 @@ function parseInvoiceRow(r){
   ['isShipped','isGST','isIntra','deliveredManual'].forEach(k=>{
     if(r[k]!==undefined&&r[k]!=='')out[k]=_pBool(r[k]);
   });
-  ['grandTotal','gstAmt','taxableExcl','suitsTotal','shipping','discount','costPrice','shippingCost','qrAdj','cpnAmt']
+  ['grandTotal','gstAmt','taxableExcl','suitsTotal','shipping','discount','costPrice','shippingCost','qrAdj','cpnAmt','exCredit','exPaid','exRetAmt','exRetShip']
     .forEach(k=>{ if(r[k]!==undefined&&r[k]!=='')out[k]=parseFloat(r[k])||0; });
   if(r.itemCount!==undefined&&r.itemCount!=='')out.itemCount=parseInt(r.itemCount)||0;
   out.itemsArr=expandItems(r.itemsArr);
@@ -6132,7 +6185,7 @@ function parseInvoiceRow(r){
   // v14.60.1: the sheet hands dispatchDate back as long text; keep it YYYY-MM-DD like every stored date
   if(r.dispatchDate)out.dispatchDate=toISODate(r.dispatchDate)||r.dispatchDate;
   if(r.invDate)out.invDate=toISODate(r.invDate)||r.invDate; // v15.30.0: was put right only at the next start, so P&L and Home left the bill out
-  vcIsoDates(out,'deliveredManualOn');
+  vcIsoDates(out,'deliveredManualOn','exInvDate');
   return out;
 }
 
@@ -7517,7 +7570,8 @@ function vcBillDateAuto(force){
   if(_vcDateHand)return;
   const el=document.getElementById('inv-date');if(!el)return;
   let d=today(),kept='',pay='';
-  if((force||!_vcTabBusy)&&_vcPayLink){
+  if(_vcEx){} // v15.70.0: an exchange is dated today, never before its credit note
+  else if((force||!_vcTabBusy)&&_vcPayLink){
     const row=_payRowByKey(_vcPayLink.key);
     if(!row){if(force)return;}
     else{pay=_payIstDay(_payMs(_payRowAt(row)));const x=vcPayBillDay(pay,d,isGSTEnabled()?_gpLastSent():'');d=x.date;kept=x.kept;}
@@ -8458,6 +8512,7 @@ async function generateInvoice(){
     return;
   }
   if(_vcPayLink)vcBillDateAuto(); // v15.68.0
+  const _exP=await vcExGate(); if(_exP===false)return; // v15.70.0: the exchange is checked against the other phone; nothing is saved yet
   const _pl=await vcPayGate(); if(_pl===false)return; // v14.50.0: UPI payment link, paise adjustment, warning when none
   if(!(await vcCpnGate()))return; // v14.67.0: the coupon is re-checked against the other phone first
 
@@ -8469,6 +8524,8 @@ async function generateInvoice(){
     const _nos=_tk.split(',').map(function(t){return t.trim();}).filter(Boolean);
     if(_nos.length)_courierOverride=await resolveUnknownCouriers(_nos,{});
   }
+
+  if(_exP&&(_vcEx!==_exP.ex||!vcExStill(_exP)))return; // v15.70.0: a second tap, or another customer's tab opened meanwhile, saves nothing
 
   // Derive correct next number (C2: GST mode uses FY-scoped INV/YY-YY/NNN format)
   let invNo;
@@ -8515,6 +8572,7 @@ async function generateInvoice(){
   // v14.27.0: deduct stock BEFORE building `saved` — deductStock now returns a spill
   // record (units pulled from LINKED products) that must be stored ON the invoice item.
   // It cannot be recomputed at delete/return time because stock levels move on.
+  const _exF=_exP?vcExReturn(_exP):null; // v15.70.0: credit note, old bill and its stock first, so that the same suit can be sold again
   const _invId=uid();
   const _poolTouched=new Set();
   const _spillNotes=[];let _shortNotes=[];
@@ -8550,6 +8608,7 @@ async function generateInvoice(){
     qrAdj:_pl?_pl.adj:0,payRefs:_pl?_pl.refs:'', // v14.50.0
     ...(_pl&&_pl.cashAll>0?{payCash:_pl.cashAll,payUpi:_pl.upi||0}:{}), // v14.83.0: split Cash + UPI
     cpnId:_cpnF?String(_cpnF.id):'',cpnCode:_cpnF?_cpnF.code:'',cpnAmt:_cpnF?_cpnF.amt:0, // v14.67.0
+    ...(_exF?{..._exF,exPaid:_pl?_pl.paidAll||0:0,exRefundMs:0}:{}), // v15.70.0
     grandTotal:grandIncl,gstAmt,taxableExcl,suitsTotal,
     itemCount:vcOneLine(validItems).length,
     itemsSummary:_invItemsSummary(vcOneLine(validItems)),
@@ -8604,13 +8663,13 @@ function printCurrentInvoice(){
   const _walk=currentInv.channel==='walkin'||currentInv.dispatchMethod==='walkin';
   if(_walk&&!S.upiId)toast('⚠️ No payment QR on this bill. Add your UPI ID in Settings to include one.',5000); // v14.49.0
   if(isBillLocked(currentInv)){vcBillCopyMenu([currentInv]);return;} // v14.49.1: every dispatch type, walk-in included
-  if(_walk&&S.upiId){openUpiQrModal(currentInv);return;}
+  if(_walk&&S.upiId&&!vcExSettled(currentInv)){openUpiQrModal(currentInv);return;}
   document.getElementById('print-area').innerHTML=`<div class="print-page">${getInvHtml(currentInv)}</div>`;
   vcPrint('Invoice-'+(currentInv.invNo||''),true);
 }
 function resetInvoiceForm(opts){
   const keepPreview=!!(opts&&opts.keepPreview); // v14.66.1: after Generate, the preview stays
-  _vcPayLink=null;_vcDateHand=false;_vcDateKept='';_vcDatePay='';{const e=document.getElementById('inv-date');if(e)e.value=today();} // v15.68.0
+  _vcPayLink=null;_vcEx=null;_vcDateHand=false;_vcDateKept='';_vcDatePay='';{const e=document.getElementById('inv-date');if(e)e.value=today();} // v15.68.0
   try{vcCpnFormReset();}catch(e){} // v14.67.0
   setInvNumber();
   ['c-name','c-phone','c-whatsapp','c-gstin','c-address','c-pin','tracking'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
@@ -8833,7 +8892,7 @@ function buildInvoiceHTML(data){
     ${_full?`<div style="background:#f5e6c8;border-radius:5px;padding:7px 10px;font-size:12px;color:#5c3d1e;font-weight:600;margin-bottom:12px;">
       Amount in Words: <strong>${vcBillWords(displayGrand,numberToWords)}</strong>
     </div>`:_totalBox}
-    ${payPaidLine(data)?'<div style="font-size:12px;color:#1a1208;margin:-6px 0 12px;font-weight:600;">'+esc(payPaidLine(data))+'</div>':''}
+    ${data.exCnId?vcExBillHtml(data):payPaidLine(data)?'<div style="font-size:12px;color:#1a1208;margin:-6px 0 12px;font-weight:600;">'+esc(payPaidLine(data))+'</div>':''}
     ${_simple?_taxLine:''}
     ${_full?`<div style="background:#f9f5ee;border:1px solid #e2d4bc;border-radius:5px;padding:9px 12px;margin-bottom:12px;">
       <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#777;margin-bottom:6px;">GST Summary</div>
@@ -9255,7 +9314,7 @@ function renderSales(){
   // v15.45.0: newest first shows what is not finished on top, then the finished bills month by month. Any other order is one plain list.
   const _byDate=!currentSort||currentSort==='invno-desc'||currentSort==='date-desc',_openN=new Map();
   if(_byDate&&!sf){
-    salesFiltered.forEach(x=>{let o=-1;try{o=vcSaleOpen(x);}catch(e){}_openN.set(x,o);});
+    salesFiltered.forEach(x=>{let o=-1;try{o=vcSaleOpen(x);if(o<0&&vcExRow(x).open)o=3;}catch(e){}_openN.set(x,o);}); // v15.70.0: a refund to pay or a credit waiting is not finished
     salesFiltered=[...salesFiltered.filter(x=>_openN.get(x)>=0).sort((a,b)=>_openN.get(a)-_openN.get(b)),...salesFiltered.filter(x=>_openN.get(x)<0)];
   }
   const _grp=x=>!_byDate?'':_openN.get(x)>=0?'Not finished':vcMonthName(x.invDate),_gN=Object.create(null);let _lastG='';
@@ -9285,7 +9344,7 @@ function renderSales(){
         ${vcDateTile(inv.invDate)}
         <div class="sc">
           <div class="l1"><div class="sc-id"><button type="button" class="sc-n" title="${esc(inv.custName||'')}">${esc(inv.custName)||'No name'}</button>${inv._dupWarning?'<span style="margin-left:5px;font-size:11.5px;font-weight:700;color:#fff;background:#B45309;padding:1px 6px;border-radius:6px;">⚠️ DUPLICATE NO.</span>':''}</div><div class="sc-amt"><div class="amt">${vcAmt(inv.grandTotal)}</div></div></div>
-          <div class="l2${_shNos(inv).length>1?' many':''}"><div class="sc-nm">${vcBillSub(inv,_its)}</div>${_once?'':badge}<div class="sc-sh">${_sh}</div></div>
+          <div class="l2${_shNos(inv).length>1?' many':''}"><div class="sc-nm">${vcBillSub(inv,_its)}</div>${_once?'':badge}<div class="sc-sh">${_sh}</div></div>${vcExRowHtml(inv)}
           <div class="sc-act">
           ${vcDnBlock(inv)}${(()=>{const invCNs=creditNotes.filter(cn=>String(cn.refInvId)===String(inv.id));if(!invCNs.length)return'';return'<div style="margin-top:8px;border-top:1px solid #e8dcc8;padding-top:8px;">'+invCNs.map(cn=>'<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;"><div><span style="font-size:11px;font-weight:700;color:#c0392b;">'+esc(cn.cnNo)+'</span> <span style="font-size:11px;color:#888;">'+fmtDate(cn.cnDate)+' · '+esc(cn.reason)+'</span></div><div style="display:flex;align-items:center;gap:6px;"><span style="font-size:12px;font-weight:700;color:#c0392b;">−₹'+parseFloat(cn.creditAmount||0).toLocaleString('en-IN')+'</span><button class="btn btn-o btn-sm" style="padding:4px 8px;font-size:10px;min-height:0;" onclick="printCreditNote('+JSON.stringify(cn).replace(/"/g,'&quot;')+')">🖨️</button></div></div>').join('')+'</div>'})()}
           </div>
@@ -9820,14 +9879,14 @@ function _bulkPrintRun(sel,which){
 }
 function bulkDelete(){
   const _all=getSelectedInvoices();if(!_all.length){toast('⚠️ Select invoices first');return;}
-  const sel=_all.filter(i=>!isBillLocked(i)); // v14.48.0: Tax Invoices are never deleted
+  const sel=_all.filter(i=>!isBillLocked(i)&&!vcExLocked(i)); // v14.48.0: Tax Invoices are never deleted
   if(!sel.length){toast('⚠️ Tax Invoices cannot be deleted. Use Status to cancel them.',5000);return;}
   showConfirmModal('🗑 Delete Records','Delete '+sel.length+' selected record(s)? This cannot be undone.'+(_all.length>sel.length?'<br/><br/>'+(_all.length-sel.length)+' Tax Invoice(s) will be skipped.':''),function(){
     _doBulkDelete();
   },null);return;}
 function _doBulkDelete(){
   const cbs=document.querySelectorAll('.sale-cb:checked');
-  const sel=Array.from(cbs).map(cb=>salesFiltered[parseInt(cb.dataset.idx)]).filter(Boolean).filter(i=>!isBillLocked(i)); // v14.48.0
+  const sel=Array.from(cbs).map(cb=>salesFiltered[parseInt(cb.dataset.idx)]).filter(Boolean).filter(i=>!isBillLocked(i)&&!vcExLocked(i)); // v14.48.0
   if(!sel.length)return;
   // v14.46.0 BUG FIX: bulk delete never put stock back or unlinked the invoices from their products
   // (single delete always did). Invoices dated on or before the stock count ask once for the batch.
@@ -9932,6 +9991,7 @@ function addDeletedId(id){
 function deleteInvoiceByIdx(idx){
   const inv=salesFiltered[idx];if(!inv)return;
   if(isBillLocked(inv)){toast('⚠️ A Tax Invoice cannot be deleted. Use Status to cancel it, so its number stays in the book.',5000);return;} // v14.48.0
+  if(vcExLocked(inv)){toast('⚠️ This bill was exchanged, so it cannot be deleted. Its credit note belongs to it.',5000);return;} // v15.70.0
   showConfirmModal('🗑 Delete Invoice','Delete '+esc(inv.invNo||'this record')+'?<br/><br/>This removes it from your device and Google Sheet. Issue a Credit Note for legal record of cancellation.',function(){
     // v14.46.0: an invoice dated on or before the stock count asks whether its pieces really came back
     if(_invNeedsStockAsk(inv)){setTimeout(()=>_askStockBack(inv.invNo||'This invoice',function(back){_doDeleteInvoice(inv,{noRestore:!back});}),50);return;}
@@ -10313,8 +10373,8 @@ function shareInvoicePDF(){
   const inv=sharingInv;if(!inv)return;
   closeShareModal();
   if((inv.channel==='walkin'||inv.dispatchMethod==='walkin')){
-    if(S.upiId){openUpiQrModal(inv);return;}
-    toast('⚠️ No payment QR on this bill. Add your UPI ID in Settings to include one.',5000); // v14.49.0
+    if(S.upiId&&!vcExSettled(inv)){openUpiQrModal(inv);return;}
+    if(!S.upiId)toast('⚠️ No payment QR on this bill. Add your UPI ID in Settings to include one.',5000); // v14.49.0
   }
   // Print the invoice — on iPhone Safari this gives Share → Save to Files / WhatsApp
   document.getElementById('print-area').innerHTML=
@@ -11478,6 +11538,7 @@ function _applyInvoiceStatus(inv,newStatus,_opts){
   // (the ↺ Reactivate button) never re-deducted, so stock was invented on every round trip.
   const _prevStatus=invStatusOf(inv);
   if(_prevStatus===newStatus){toast('Already marked as '+newStatus);return;}
+  if(vcExBlock(inv,newStatus))return; // v15.70.0
   const _wasVoid=_prevStatus==='Cancelled'||_prevStatus==='Returned';
   const _nowVoid=newStatus==='Cancelled'||newStatus==='Returned';
   // v14.46.0: voiding an invoice dated on or before the stock count asks whether the pieces came back
@@ -11488,7 +11549,7 @@ function _applyInvoiceStatus(inv,newStatus,_opts){
   const _keepStock=!!(_opts&&_opts.restore===false);
   inv.invoiceStatus=newStatus;
   if(_nowVoid&&!_wasVoid){ // v15.21.0: marks left from an earlier cancel or return do not carry over
-    const _di=expandItems(inv.itemsArr);if(_di.some(i=>i.dsBackDate||i.dsRefundDate)){_di.forEach(i=>{i.dsBackDate='';i.dsRefundDate='';});inv.itemsArr=_di;}
+    const _di=expandItems(inv.itemsArr);if(_di.some(i=>!i.ret&&(i.dsBackDate||i.dsRefundDate))){_di.forEach(i=>{if(!i.ret){i.dsBackDate='';i.dsRefundDate='';}});inv.itemsArr=_di;}
   }
   inv.invUpdatedAt=new Date().toISOString();
   save();
@@ -12505,7 +12566,7 @@ function setCourierSpendPeriod(p){
 function _csAllocate(inv){
   const out=[];
   const paid=parseFloat(inv.shippingCost)||0;
-  const charged=parseFloat(inv.shipping)||0;
+  const charged=Math.max(0,vcMoney((parseFloat(inv.shipping)||0)-vcExShipBack(inv))); // v15.70.0: less shipping given back
   const nos=String(inv.tracking||'').split(',').map(t=>t.trim()).filter(Boolean);
   const uniq=[];nos.forEach(t=>{if(uniq.indexOf(t)<0)uniq.push(t);});
   if(!uniq.length){
@@ -13085,7 +13146,7 @@ function _plCostOfSold(invs){
   let realIncl=0,estIncl=0,realItc=0,estItc=0,realBills=0;const estBills=[];
   (Array.isArray(invs)?invs:[]).forEach(inv=>{
     if(!inv)return;
-    const arr=Array.isArray(inv.itemsArr)?inv.itemsArr.filter(it=>it&&(parseFloat(it.unitPrice)||0)>0):[];
+    const arr=Array.isArray(inv.itemsArr)?inv.itemsArr.filter(it=>it&&!it.ret&&(parseFloat(it.unitPrice)||0)>0):[];
     const billCost=Math.max(0,parseFloat(inv.costPrice)||0);
     const itemCost=arr.reduce((s,it)=>s+Math.max(0,parseFloat(it.costPrice)||0)*(parseInt(it.qty)||1),0);
     let r=0,e=0;
@@ -13132,7 +13193,7 @@ function renderPLContent(filtInv,filtPur,plOpts){
   // been refunded, so it stays fully excluded exactly as before.
   const _voidShipped=_plAllInv.filter(vcVoidPosted); // v15.30.0: a planned dispatch date is not proof of posting
   const _shipInv=filtInv.concat(_voidShipped);
-  const _voidShipCharged=parseFloat(_voidShipped.reduce((s,i)=>s+(parseFloat(i.shipping)||0),0).toFixed(2));
+  const _voidShipCharged=parseFloat(_voidShipped.reduce((s,i)=>s+(parseFloat(i.shipping)||0)-vcExShipBack(i),0).toFixed(2));
   const _voidShipCost=parseFloat(_voidShipped.reduce((s,i)=>s+(parseFloat(i.shippingCost)||0),0).toFixed(2));
 
   // v14.47.0: era of a credit note = era of the bill it reverses (falls back to the note's own type)
@@ -13228,7 +13289,7 @@ function renderPLContent(filtInv,filtPur,plOpts){
   const shipActual    = parseFloat(_shipInv.reduce((s,i)=>s+(parseFloat(i.shippingCost)||0),0).toFixed(2));
   const shipChargedPL = parseFloat((shipCharged+_voidShipCharged).toFixed(2));
   const gstOnShipPL   = parseFloat(_shipInv.filter(i=>i.isGST===true||i.isGST==='true')
-                          .reduce((s,i)=>{const sh=parseFloat(i.shipping||0);return s+(sh-sh/1.18);},0).toFixed(2));
+                          .reduce((s,i)=>{const sh=parseFloat(i.shipping||0)-(isVoidInvoice(i)?vcExShipBack(i):0);return s+(sh-sh/1.18);},0).toFixed(2));
   const shipChargedExclPL = parseFloat((shipChargedPL-gstOnShipPL).toFixed(2));
   const ipCostIncl    = ipPurchases.reduce((s,p)=>s+(parseFloat(p.amount)||0),0);
   const itcOnIP       = ipPurchases.reduce((s,p)=>s+(parseFloat(p.gstAmt)||0),0);
@@ -18268,12 +18329,13 @@ function _dsRows(allFilters){
     const track=String(inv.tracking||'').trim();
     const byHand=['walkin','hand'].includes(String(inv.dispatchMethod||''))||inv.channel==='walkin';
     // v15.21.0: a bill cancelled before it was posted owes the supplier nothing. The dispatch date is only a plan, so it is not proof of posting.
-    const status=invStatusOf(inv),isVoid=isVoidInvoice(inv);
-    const unsent=status==='Cancelled'&&!vcWasPosted(inv);
-    const shipState=paid>0?'known':byHand||unsent?'none':track||isVoid?'waiting':'unposted';
+    const billStatus=invStatusOf(inv),billVoid=isVoidInvoice(inv);
+    const unsent=billStatus==='Cancelled'&&!vcWasPosted(inv);
+    const shipState=paid>0?'known':byHand||unsent?'none':track||billVoid?'waiting':'unposted';
     const mixed=arr.some(it=>!_dsLineOk(it)||it.dsSupId!==arr.find(_dsLineOk).dsSupId);
     arr.forEach((it,idx)=>{
       if(!_dsLineOk(it))return;
+      const isVoid=billVoid||!!it.ret,status=isVoid&&!billVoid?'Returned':billStatus; // v15.70.0: one suit of the bill came back
       const raw=it.dsDate||inv.invDate,dsDate=toISODate(raw)||raw,day=String(dsDate||'').slice(0,10); // v15.25.0: some dates are saved as long text
       if(allFilters!==false){
         if(_dsDateFrom&&day<_dsDateFrom)return;
@@ -20419,7 +20481,7 @@ function vcWtbData(invs,stock,o){
   });
   (Array.isArray(invs)?invs:[]).forEach(inv=>{
     if(!inv||typeof inv!=='object')return;try{if(isVoidInvoice(inv))return;}catch(e){return;}
-    const all=Array.isArray(inv.itemsArr)?inv.itemsArr.filter(it=>it&&typeof it==='object'&&_wtbN(it.unitPrice)>0&&(parseInt(it.qty)||0)>0):[],items=all.filter(it=>!it.dsSupId);
+    const all=Array.isArray(inv.itemsArr)?inv.itemsArr.filter(it=>it&&typeof it==='object'&&_wtbN(it.unitPrice)>0&&(parseInt(it.qty)||0)>0):[],items=all.filter(it=>!it.dsSupId&&!it.ret);
     if(!items.length)return;
     const gst=isTaxInv(inv),ms=_wtbDayMs(inv.invDate);
     const val=it=>{let d=0;try{d=_wtbN(itemDisc(it));}catch(e){}return Math.max(0,(parseInt(it.qty)||0)*_wtbN(it.unitPrice)-d);};
@@ -20484,7 +20546,7 @@ function vcWtbRender(){
 function vcCsRows(suits,stock,invs,now){
   now=now||Date.now();const out=[];const lastSale=new Map();
   (Array.isArray(invs)?invs:[]).forEach(inv=>{if(!inv||typeof inv!=='object')return;try{if(isVoidInvoice(inv))return;}catch(e){return;}const ms=_wtbDayMs(inv.invDate);if(!isFinite(ms))return;
-    (Array.isArray(inv.itemsArr)?inv.itemsArr:[]).forEach(it=>{const n=it&&!it.dsSupId&&parseInt(it.prodNo);if(n>0&&!(lastSale.get(n)>=ms))lastSale.set(n,ms);});});
+    (Array.isArray(inv.itemsArr)?inv.itemsArr:[]).forEach(it=>{const n=it&&!it.dsSupId&&!it.ret&&parseInt(it.prodNo);if(n>0&&!(lastSale.get(n)>=ms))lastSale.set(n,ms);});});
   const src=suits&&typeof suits==='object'&&!Array.isArray(suits)?suits:{};
   Object.keys(src).forEach(k=>{
     if(!/^\d{1,5}$/.test(k))return;const a=src[k];if(!Array.isArray(a))return;
@@ -20612,7 +20674,7 @@ function openUpiQrModal(inv,which){
   document.getElementById('upi-qr-id').value=S.upiId||'';
   document.getElementById('upi-qr-name').value=S.upiName||'';
   document.getElementById('upi-qr-phone').value=S.upiPhone||'';
-  document.getElementById('upi-qr-amount').value=parseFloat(inv.grandTotal||0).toFixed(2);
+  document.getElementById('upi-qr-amount').value=(inv.exCnId?vcExLeft(inv):parseFloat(inv.grandTotal||0)).toFixed(2); // v15.70.0: only the difference
   document.getElementById('upi-qr-tn').value=inv.invNo||'';
   document.getElementById('upi-qr-tr').value=inv.invNo||'';
   document.getElementById('upi-qr-preview').innerHTML='<div style="color:#aaa;font-size:12px;padding:20px;">Fill details above then tap Preview</div>';
@@ -23238,8 +23300,14 @@ function gpBuild(d,ym){
     const intra=ref?_vcIntra(ref.custState,ref.isIntra):c.custState==='Punjab',t=_vcTaxLine(g,intra),type=gstinOf(ref)?'B2B':'B2C';
     notes.push({kind:'Credit Note',no:String(c.cnNo||''),date:_vcIso(c.cnDate),ref:String(c.refInvNo||''),cust:String(c.custName||''),type,taxable:-tx,cgst:-t.cgst,sgst:-t.sgst,igst:-t.igst,value:-amt,reason:String(c.reason||'')});
     add(T,'taxable',-tx);add(T,'cgst',-t.cgst);add(T,'sgst',-t.sgst);add(T,'igst',-t.igst);add(T,'gst',-g);add(T,'value',-amt);
+    const xl=vcExCnLines(c); // v15.70.0: an exchange's note reverses the returned suits' HSN at 5%, and shipping only when it was given back
+    if(xl.length){
+      const sh=Math.min(vcExN(c.exShip),amt),sx=vcMoney(sh/1.18),sg=_vcTaxLine(vcMoney(sh-sx),intra),d=(a,b)=>vcMoney(a-b);
+      _gpSpread(xl.map(l=>({hsn:l.h,rate:5,taxable:l.v})),d(tx,sx),d(t.cgst,sg.cgst),d(t.sgst,sg.sgst),d(t.igst,sg.igst),-1)
+        .concat(sh>0?_gpSpread([{hsn:'9965',rate:18,taxable:1}],sx,sg.cgst,sg.sgst,sg.igst,-1):[]).forEach(l=>hsnRaw.push(Object.assign({type},l)));
+    }
     const base=ref?_gpInvLines(ref).lines:[{hsn:'',rate:5,taxable:1}];
-    _gpSpread(base,tx,t.cgst,t.sgst,t.igst,-1).forEach(l=>hsnRaw.push(Object.assign({type},l)));
+    if(!xl.length)_gpSpread(base,tx,t.cgst,t.sgst,t.igst,-1).forEach(l=>hsnRaw.push(Object.assign({type},l)));
     if(type==='B2C'&&!intra){const pos=_vcPos(ref?ref.custState:c.custState),s=inter[pos]=inter[pos]||{state:pos,taxable:0,igst:0};add(s,'taxable',-tx);add(s,'igst',-t.igst);}
   });
   dns.filter(x=>inMonth(x.dnDate)).forEach(x=>{
@@ -23415,7 +23483,7 @@ function vcBillPages(list,which){
 function vcPrintBills(list,which){
   if(list.length>1){_bulkPrintRun(list,which);return;}
   const _i0=list[0]; // v14.49.1: a walk-in Original carries the payment QR; Duplicate and Triplicate never do
-  if(_i0&&S.upiId&&(_i0.channel==='walkin'||_i0.dispatchMethod==='walkin')&&isBillLocked(_i0)&&(which==='original'||which==='all')){openUpiQrModal(_i0,which);return;}
+  if(_i0&&S.upiId&&!vcExSettled(_i0)&&(_i0.channel==='walkin'||_i0.dispatchMethod==='walkin')&&isBillLocked(_i0)&&(which==='original'||which==='all')){openUpiQrModal(_i0,which);return;}
   document.getElementById('print-area').innerHTML=vcBillPages(list,which);
   vcPrint(list.length===1?'Invoice-'+(list[0].invNo||''):'Invoices-'+today(),true);
 }
@@ -23797,6 +23865,7 @@ function vcSlipsRender(){
 }
 function vcMakeOrderSlip(){ // v14.96.0: no waiting before the print, so iPhone prints straight from the tap
   if(vcShipMinus('shipping'))return; // v15.56.0
+  if(_vcEx){toast('⚠️ This is an exchange. Make the bill, a slip would ask for the full price.',5000);return;} // v15.70.0
   const ship=parseFloat(document.getElementById('shipping')?.value)||0,_dp=formDiscParts(),disc=_dp.total; // v14.61.0
   const t=slipTotals(items,ship,disc);
   if(!t){toast('⚠️ Add at least one suit with price');return;}
@@ -24019,12 +24088,13 @@ function vcTrialFromLabelPage(){
       {label:shipped?'↩ Mark as Pending':'🚚 Mark as Shipped',fn:()=>toggleShippedByIdx(idx)},
       {label:mdel?'↩ Undo Delivered':'✅ Mark Delivered',fn:()=>toggleDeliveredByIdx(idx)},
       {label:'🏷 Print Label',fn:()=>vcOpenParcels(salesFiltered[idx])},
+      ...vcExMenu(inv), // v15.70.0
       s==='Active'?{label:'📋 Status (Cancel / Return)',fn:()=>openInvStatusModal(salesFiltered[idx])}:{label:'↺ Reactivate',fn:()=>_applyInvoiceStatus(salesFiltered[idx],'Active')}
-    ];
+    ].filter(x=>!(x.label==='↺ Reactivate'&&vcExLocked(inv)));
     if(lock&&s==='Active')items2.splice(6,0,{label:'📝 Issue Debit Note',fn:()=>vcOpenDN(salesFiltered[idx])});
     if(vcDeliveredMsgEntries(inv).length)items2.splice(5,0,{label:'💬 Send delivered message',fn:()=>vcSendDeliveredMsg(inv.id)}); // v14.81.0
     items2.push({label:'👤 Religion: '+rel+' (change)',fn:()=>showReligionOverride({dataset:{rphone:phoneKey(inv.custWhatsapp||inv.custPhone||''),rname:inv.custName||'',rcurrent:rel}})});
-    if(!lock)items2.push({label:'🗑 Delete',danger:true,fn:()=>deleteInvoiceByIdx(idx)});
+    if(!lock&&!vcExLocked(inv))items2.push({label:'🗑 Delete',danger:true,fn:()=>deleteInvoiceByIdx(idx)});
     uiSheet([inv.invNo||'Invoice',inv.custName,inv.custState,inv.channel].filter(Boolean).join(' · '),items2,btn);
   };
   window.uiBulkMore=function(btn){
@@ -24057,7 +24127,7 @@ const PAY_NS={own:'Own transfer',refund:'Refund',other:'Other',billvoid:'Bill ca
 let _vcPayLink=null,_vcTakeId=null,_vcPayCash=0; // v14.83.0: cash typed on the bill page
 function vcPayAcct(){return String(S.payAcct||'1045').replace(/\D/g,'').slice(-4);}
 function vcPayViewNow(){ // v14.84.0: cash on a cancelled or returned bill no longer counts (back when the bill is made active again)
-  const vd=new Set();try{(invoices||[]).forEach(i=>{if(i&&isVoidInvoice(i))vd.add(String(i.id));});}catch(e){}
+  const vd=new Set();try{(invoices||[]).forEach(i=>{if(i&&isVoidInvoice(i)&&!vcExHeld(i))vd.add(String(i.id));});}catch(e){}
   return payView(bankAlerts,payRecs,payClaims,Date.now(),vd);
 }
 function _payTimeTxt(v){const str=String(v||'');
@@ -24117,7 +24187,7 @@ function vcPayPull(force){
 // ── Take Payment ──
 function vcPayOpenTake(opts){
   opts=opts&&typeof opts==='object'?opts:{};
-  _vcTakeId=null;
+  _vcTakeId=null;_vcExTake=opts.exFor?String(opts.exFor):null; // v15.70.0
   const m=_vcEnsureModal('vc-take-modal','<div class="modal" style="max-width:440px;"><button class="modal-close" onclick="vcPayCloseTake()">✕</button>'
     +'<div class="modal-title">💳 Take payment</div>'
     +'<div class="fg"><label for="vc-take-phone">Customer WhatsApp number or username (optional)</label><div style="display:flex;gap:8px;align-items:stretch;"><input id="vc-take-phone" style="flex:1;min-width:0;" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="60" autocomplete="off" placeholder="98765 43210 or @username" oninput="vcPayClipNote(\'\');vcTakeAddrSoon();vcTakeCpnSoon()" onkeydown="if(event.key===\'Enter\'){event.preventDefault();var p=document.getElementById(\'vc-take-price\');if(p)p.focus();}"/><button type="button" class="btn btn-o" id="vc-take-paste" style="flex:none;white-space:nowrap;margin:0;" onclick="vcPayPasteNum()">📋 Paste</button></div><div id="vc-take-clipnote" role="status" style="display:none;font-size:12px;color:#1e7e34;margin-top:4px;"></div></div>'
@@ -24148,7 +24218,7 @@ function vcPayOpenTake(opts){
   vcTakeCpnReset();setTimeout(()=>{try{vcTakeCpnCheck();}catch(e){}},0); // v14.67.0
   const pre=payWaPhone(vcPhClean(opts.phone)); // v14.53.0: opened with a number
   _vcTakeAddrTyped=false;_vcTakeAddrAuto=''; // v14.66.0
-  if(pre){const ph=document.getElementById('vc-take-phone');if(ph)ph.value=vcFormatPhone(opts.phone,false);vcPayClipNote('Number filled from what you copied.');vcTakeAddrCheck();}
+  if(pre){const ph=document.getElementById('vc-take-phone');if(ph)ph.value=vcFormatPhone(opts.phone,false);vcPayClipNote(_vcExTake?'':'Number filled from what you copied.');vcTakeAddrCheck();}
   const auto=!pre&&!opts.noClip&&_payClipCan(),n=++_payClipN;
   const foc=()=>{if(n!==_payClipN||!m.classList.contains('open'))return;const a=document.activeElement;if(a&&a!==document.body&&m.contains(a)&&/INPUT|TEXTAREA/.test(a.tagName))return;const ph=document.getElementById('vc-take-phone'),i=document.getElementById(ph&&String(ph.value).trim()?'vc-take-price':'vc-take-phone');if(i)i.focus();};
   if(auto&&_payClipPlat()==='ios')vcPayClipAuto(n).then(foc); // v15.61.0: moving to a box at once would close iPhone's own Paste button
@@ -24228,6 +24298,7 @@ async function vcPayMakeQr(){
   const address=addrTidy(document.getElementById('vc-take-addr')?.value),pin=addrPin(document.getElementById('vc-take-pin')?.value)||(address?addrPinFrom(address,getStateFromPin):''); // v14.66.0
   const c={id:'C'+uid(),price:netPrice,amount,createdAt:new Date().toISOString(),by:_payWho(),status:'open',phone:phone?vcFormatPhone(rawPh,false):'',address,pin}; // v14.71.0: saved with + and country code
   if(who.user)c.user=who.user; // v15.66.0
+  if(_vcExTake)c.exFor=_vcExTake; // v15.70.0: the difference of an exchange
   if(_cpnT)Object.assign(c,{listPrice,cpnId:String(_cpnT.id),cpnCode:_cpnT.code,cpnAmt:_cpnT.amt}); // v14.67.0
   if(cash){c.cash=cash;if(!c.listPrice)c.listPrice=listPrice;} // v14.83.0: the QR is for the rest
   vcxStore('payc',c);
@@ -24613,7 +24684,7 @@ function vcPayLinkTo(utr,claimId){
 function _payOpenBills(v){ // bills from the last 60 days that have a payment linked but are not fully paid
   const from=new Date(Date.now()-60*86400000).toISOString().slice(0,10);
   return invoices.filter(i=>invStatusOf(i)==='Active'&&String(i.invDate||'')>=from).map(i=>({inv:i,paid:payInvPaid(i,v),grand:parseFloat(i.grandTotal)||0}))
-    .filter(b=>b.paid>0&&b.paid<b.grand-PAY_ADJ_MAX);
+    .filter(b=>b.paid>0&&b.paid<b.grand-PAY_ADJ_MAX&&!(b.inv.payMode==='COD'&&b.paid<=vcExUsed(b.inv))); // v15.70.0: cash on delivery is still to come
 }
 function _payPartBillsCard(v){ // v15.39.0: only when there is one; "Payment for a bill" is a line at the bottom of the page
   const l=_payOpenBills(v);if(!l.length)return'';
@@ -24654,6 +24725,7 @@ function vcPayAddPartSave(){
   vcxStore('payr',rec);vcxPush();
   if(rec.invId&&mode==='cash')_payInvCashAdd(rec.invId,rec.amount); // v14.83.0: the bill prints the cash too
   document.getElementById('vc-part-modal').classList.remove('open');
+  vcExPaidSync(rec.invId||(_payClaim(rec.claimId)||{}).invId); // v15.70.0
   vcPayRefresh();toast('✅ '+_payInr(rec.amount)+' added');
 }
 // v14.83.0: cash added to or removed from a bill already made changes the cash shown on it
@@ -24687,7 +24759,7 @@ async function _payEditCashAsk(inv,oldGrand){
 function vcPayRemovePart(key){
   const r=payRecs.find(x=>String(x.utr)===String(key));if(!r||!/^M\d/.test(String(key)))return;
   if(r.invId&&r.mode==='cash')_payInvCashAdd(r.invId,-(parseFloat(r.amount)||0)); // v14.83.0
-  vcxStore('payr',Object.assign({},r,{claimId:'',invId:'',invNo:'',notSale:true,nsReason:'removed'}));vcxPush();vcPayRefresh();toast('Removed');
+  vcxStore('payr',Object.assign({},r,{claimId:'',invId:'',invNo:'',notSale:true,nsReason:'removed'}));vcExPaidSync(r.invId);vcxPush();vcPayRefresh();toast('Removed');
 }
 function vcPayPartsDone(id){const c=_payClaim(id);if(!c)return;_paySetClaim(id,{partsDone:true});vcxPush();vcPayRefresh();}
 function vcPayBillNow(id){vcPayPartsDone(id);setTimeout(()=>{try{vcPayStartBill('C:'+_vcIdArg(id));}catch(e){}},50);}
@@ -24697,7 +24769,7 @@ function vcPayLinkBill(utr,invId){
   const refs=String(inv.payRefs||'').split(',').map(payCleanUtr).filter(Boolean);
   if(refs.indexOf(u)<0){refs.push(u);inv.payRefs=refs.join(',');inv.invUpdatedAt=new Date().toISOString();save();
     gsWriteConfirmed(SHEETS.invoices,flattenInvoice(inv)).then(ok=>{if(!ok)toast('⚠️ Bill saved here, sheet sync will retry');});}
-  vcxPush();vcPayRefresh();toast('✅ Linked to '+inv.invNo);
+  vcExPaidSync(inv.id);vcxPush();vcPayRefresh();toast('✅ Linked to '+inv.invNo);
 }
 function vcPayUnlink(utr){
   const u=payCleanUtr(utr),r=_payRec(u);if(!r||r.invId)return;
@@ -25445,7 +25517,7 @@ function vcPayStartBill(key){
 function vcPayLinkPick(btn){
   const v=vcPayViewNow();
   if(!v.toBill.length){toast('No received payment waiting for a bill');return;}
-  let due=0;try{due=calcTotals(items,parseFloat(document.getElementById('shipping')?.value)||0,formDiscParts().total).grandIncl-payCashAmt(_vcPayCash);}catch(e){}
+  let due=0;try{due=vcExFormDue(calcTotals(items,parseFloat(document.getElementById('shipping')?.value)||0,formDiscParts().total).grandIncl)-payCashAmt(_vcPayCash);}catch(e){}
   const list=payPickOrder(v.toBill,_vcAddrFormNums(),due),find=list.length>5;
   uiSheet('Which payment is this bill for?',[],btn);
   const bg=document.getElementById('ui-sheet-bg'),box=bg.querySelector('.ui-sheet'),out=document.createElement('div');
@@ -25517,26 +25589,29 @@ function _payAsk(title,body){
 // Called by generateInvoice before anything is saved. false = stop. null = no payment. {adj,refs,link} = linked payment.
 async function vcPayGate(){
   const ship=parseFloat(document.getElementById('shipping')?.value)||0,disc=formDiscParts().total; // v14.61.0
-  const grand=calcTotals(items,ship,disc).grandIncl;
+  const full=calcTotals(items,ship,disc).grandIncl,grand=vcExFormDue(full),_w=_vcEx?'the difference':'this bill',_W=_vcEx?'The difference':'This bill'; // v15.70.0: an exchange compares with the difference
   if(_vcPayLink){
     const r=vcPayViewNow().toBill.find(x=>x.key===_vcPayLink.key);
     if(!r){_vcPayLink=null;vcBillDateAuto();vcPayLinkCard();toast('⚠️ The linked payment was billed on another device. Link another one.',6000);return false;}
     const _cash=payCashAmt(_vcPayCash),_paid=Math.round((r.paid+_cash)*100)/100; // v14.83.0: plus cash typed on the bill
     const a=payBillAdj(grand,_paid,payOwnGap(r.claim)),refs=r.utrs.join(','); // v14.50.1 fix 8
-    if(a.kind==='adjust'&&a.ask&&!(await _payAsk('Payment is less than the bill','The customer paid '+esc(_payInr(_paid))+', which is '+esc(_payInr(a.adj))+' less than this bill. Show '+esc(_payInr(a.adj))+' as UPI payment adjustment, so the bill equals the money received?')))return false;
-    if(a.kind==='over'&&!(await _payAsk('Paid more than the bill','The customer paid '+esc(_payInr(_paid))+', which is '+esc(_payInr(a.diff))+' more than this bill. The bill will show '+esc(_payInr(grand))+'. Bill it anyway?')))return false;
-    if(a.kind==='short'&&!(await _payAsk('Bill is more than the payment','This bill is '+esc(_payInr(a.diff))+' more than the payment'+(_cash?'s':' linked')+' ('+esc(_payInr(_paid))+'). Bill it anyway?')))return false;
+    if(a.kind==='adjust'&&a.ask&&!(await _payAsk('Payment is less than the bill','The customer paid '+esc(_payInr(_paid))+', which is '+esc(_payInr(a.adj))+' less than '+_w+'. Show '+esc(_payInr(a.adj))+' as UPI payment adjustment, so the bill equals the money received?')))return false;
+    if(a.kind==='over'&&!(await _payAsk('Paid more than the bill','The customer paid '+esc(_payInr(_paid))+', which is '+esc(_payInr(a.diff))+' more than '+_w+'. The bill will show '+esc(_payInr(full))+'. Bill it anyway?')))return false;
+    if(a.kind==='short'&&!(await _payAsk('Bill is more than the payment',_W+' is '+esc(_payInr(a.diff))+' more than the payment'+(_cash?'s':' linked')+' ('+esc(_payInr(_paid))+'). Bill it anyway?')))return false;
     const _rc=payCashAmt(r.cash);
-    return{adj:a.adj||0,refs,link:Object.assign({},_vcPayLink,{utrs:r.utrs,claimId:r.claim?String(r.claim.id):''}),cash:_cash,cashAll:Math.round((_cash+_rc)*100)/100,upi:payCashAmt(r.upi)};
+    return{adj:a.adj||0,refs,link:Object.assign({},_vcPayLink,{utrs:r.utrs,claimId:r.claim?String(r.claim.id):''}),cash:_cash,cashAll:Math.round((_cash+_rc)*100)/100,upi:payCashAmt(r.upi),paidAll:_paid};
   }
   {const _cash=payCashAmt(_vcPayCash);if(_cash){ // v14.83.0: paid in cash, no UPI linked
     const g=_payCents(grand),cc=_payCents(_cash);
-    if(cc>g&&!(await _payAsk('Paid more than the bill','The cash typed ('+esc(_payInr(_cash))+') is '+esc(_payInr((cc-g)/100))+' more than this bill. The bill will show '+esc(_payInr(grand))+'. Bill it anyway?')))return false;
-    if(cc<g&&!(await _payAsk('Bill is more than the payment','This bill is '+esc(_payInr((g-cc)/100))+' more than the cash typed ('+esc(_payInr(_cash))+'). Bill it anyway?')))return false;
-    return{adj:0,refs:'',link:null,cash:_cash,cashAll:_cash,upi:0};
+    if(cc>g&&!(await _payAsk('Paid more than the bill','The cash typed ('+esc(_payInr(_cash))+') is '+esc(_payInr((cc-g)/100))+' more than '+_w+'. The bill will show '+esc(_payInr(full))+'. Bill it anyway?')))return false;
+    if(cc<g&&!(await _payAsk('Bill is more than the payment',_W+' is '+esc(_payInr((g-cc)/100))+' more than the cash typed ('+esc(_payInr(_cash))+'). Bill it anyway?')))return false;
+    return{adj:0,refs:'',link:null,cash:_cash,cashAll:_cash,upi:0,paidAll:_cash};
   }}
   const dm=document.getElementById('dispatch-method')?.value||'',pm=document.getElementById('pay-mode')?.value||'Prepaid';
-  if(pm!=='COD'&&dm!=='walkin'&&dm!=='hand'){
+  if(_vcEx&&!(grand>0))return null; // v15.70.0: nothing to collect
+  if(pm!=='COD'&&dm!=='walkin'&&dm!=='hand'&&_vcEx){
+    if(!(await _payAsk('The difference is not paid yet','The customer still has to pay '+esc(_payInr(grand))+'. No payment for it is linked. Make the bill anyway?')))return false;
+  }else if(pm!=='COD'&&dm!=='walkin'&&dm!=='hand'){
     if(!(await _payAsk('No payment linked','No received payment is linked to this bill. For an online order, link the UPI payment first. Bill it anyway?')))return false;
   }
   return null;
@@ -25559,7 +25634,7 @@ function vcPayRecalcNote(){
   if(!_vcPayLink){
     const ship0=parseFloat(document.getElementById('shipping')?.value)||0,disc0=formDiscParts().total;
     if(!items.some(i=>i.unitPrice>0))return;
-    const g0=_payCents(calcTotals(items,ship0,disc0).grandIncl),c0=_payCents(_cash);
+    const g0=_payCents(vcExFormDue(calcTotals(items,ship0,disc0).grandIncl)),c0=_payCents(_cash);
     sb.insertAdjacentHTML('beforeend',c0===g0?'<div class="list-row" style="color:#1A6E37;"><span>Cash '+esc(_payInr(_cash))+'</span><strong>✓</strong></div>'
       :'<div class="list-row" style="color:#C0392B;font-size:13px;"><span>Cash '+esc(_payInr(_cash))+'</span><strong>'+(c0>g0?'paid '+esc(_payInr((c0-g0)/100))+' more':'bill '+esc(_payInr((g0-c0)/100))+' more')+'</strong></div>');
     return;
@@ -25568,9 +25643,9 @@ function vcPayRecalcNote(){
   if(!items.some(i=>i.unitPrice>0))return;
   const lr=_payRowByKey(_vcPayLink.key);
   const _paid=Math.round((_vcPayLink.paid+_cash)*100)/100;
-  const g=calcTotals(items,ship,disc).grandIncl,a=payBillAdj(g,_paid,payOwnGap(lr&&lr.claim));
+  const g1=calcTotals(items,ship,disc).grandIncl,g=vcExFormDue(g1),a=payBillAdj(g,_paid,payOwnGap(lr&&lr.claim));
   let t=_cash?'<div class="list-row"><span>UPI '+esc(_payInr(_vcPayLink.paid))+' + Cash '+esc(_payInr(_cash))+'</span><strong>'+esc(_payInr(_paid))+'</strong></div>':'';
-  if(a.kind==='adjust')t+=(a.ask?'<div class="list-row" style="color:#8F5E00;font-size:13px;"><span>Paid less than the bill, you will be asked</span><span>⚠️</span></div>':'')+'<div class="list-row" style="color:#c0392b;"><span>UPI payment adjustment</span><strong>−'+esc(_payInr(a.adj))+'</strong></div><div class="list-row" data-uibar="Bill total" style="font-weight:700;"><span>Bill total = paid</span><strong>'+esc(_payInr(_paid))+'</strong></div>';
+  if(a.kind==='adjust')t+=(a.ask?'<div class="list-row" style="color:#8F5E00;font-size:13px;"><span>Paid less than the bill, you will be asked</span><span>⚠️</span></div>':'')+'<div class="list-row" style="color:#c0392b;"><span>UPI payment adjustment</span><strong>−'+esc(_payInr(a.adj))+'</strong></div><div class="list-row" data-uibar="Bill total" style="font-weight:700;"><span>'+(_vcEx?'Bill total':'Bill total = paid')+'</span><strong>'+esc(_payInr(vcMoney(g1-a.adj)))+'</strong></div>';
   else if(a.kind==='exact')t+='<div class="list-row" style="color:#1A6E37;"><span>Matches the '+(_cash?'payments':'UPI payment')+'</span><strong>✓</strong></div>';
   else t+='<div class="list-row" style="color:#C0392B;font-size:13px;"><span>Payment'+(_cash?'s':' linked')+': '+esc(_payInr(_paid))+'</span><strong>'+(a.kind==='over'?'paid '+esc(_payInr(a.diff))+' more':'bill '+esc(_payInr(a.diff))+' more')+'</strong></div>';
   sb.insertAdjacentHTML('beforeend',t);
@@ -26135,6 +26210,7 @@ function _vcTakePhone(){const v=document.getElementById('vc-take-phone')?.value|
 function vcTakeCpnCheck(){
   const b=document.getElementById('vc-take-cpn');if(!b)return;
   if(_vcTakeId){const q=_payClaim(_vcTakeId);if(q&&q.cpnCode){b.innerHTML='<div class="list-sub">🎟 Coupon '+esc(q.cpnCode)+' · '+esc(cpnInr(q.cpnAmt))+' off · order '+esc(cpnInr(q.listPrice))+'</div>';return;}}
+  if(_vcExTake){_vcTakeCpn=null;b.innerHTML='<div class="list-sub">🔁 Difference for an exchange</div>';return;} // v15.70.0: a coupon is for the whole bill, not for the difference
   if(!(_vcTakeCpn&&_vcTakeCpn.typed))_vcTakeCpn=_vcCpnPick(_vcTakePhone(),_vcTakePrice(),_vcTakeCpnOff);
   const has=vcCpnList().some(c=>c.code);
   b.innerHTML=has||_vcTakeCpn?_vcCpnBox('take',_vcTakePhone(),_vcTakePrice(),_vcTakeCpn,_vcTakeCpnOff):'';
@@ -26196,7 +26272,7 @@ function _vcTabCleanId(id){return String(id==null?'':id).replace(/[^\w-]/g,'').s
 function vcTabFreeNum(tabs){const u=new Set((tabs||[]).map(t=>parseInt(t&&t.n)||0));let n=1;while(u.has(n))n++;return n;}
 function vcTabHasContent(s){
   if(!s||typeof s!=='object')return false;
-  if(s.payLink||s.slip)return true; // a linked payment or Order Slip is a customer even before suits are typed
+  if(s.payLink||s.slip||s.ex)return true; // a linked payment or Order Slip is a customer even before suits are typed
   const f=s.f||{};
   if(String(f['c-name']||'').trim()||String(f['c-phone']||'').trim()||String(f['c-whatsapp']||'').trim())return true;
   return (Array.isArray(s.items)?s.items:[]).some(i=>i&&((parseFloat(i.unitPrice)||0)>0||String(i.prodNo||'').trim()));
@@ -26225,7 +26301,7 @@ function vcTabsLoadState(){
     id:_vcTabCleanId(t.id)||_vcTabId(),n:Math.max(1,parseInt(t.n)||1),
     snap:(t.snap&&typeof t.snap==='object')?{f:(t.snap.f&&typeof t.snap.f==='object')?t.snap.f:{},items:Array.isArray(t.snap.items)?t.snap.items:[],walk:t.snap.walk!==false,
       shipManual:!!t.snap.shipManual,cpn:t.snap.cpn&&typeof t.snap.cpn==='object'?t.snap.cpn:null,cpnOff:String(t.snap.cpnOff||''),dateHand:t.snap.dateHand===true,slip:t.snap.slip?String(t.snap.slip):'',
-      payLink:t.snap.payLink&&typeof t.snap.payLink==='object'?t.snap.payLink:null}:{f:{},items:[],walk:true}}));
+      ex:vcExClean(t.snap.ex),payLink:t.snap.payLink&&typeof t.snap.payLink==='object'?t.snap.payLink:null}:{f:{},items:[],walk:true}}));
   const active=raw&&tabs.some(t=>t.id===_vcTabCleanId(raw.active))?_vcTabCleanId(raw.active):'';
   return{tabs,active};
 }
@@ -26237,7 +26313,7 @@ function _vcTabName(t){
 }
 function vcTabSnap(){
   const f={};_VC_TAB_FIELDS.forEach(k=>{const e=document.getElementById(k);if(e)f[k]=e.value;});
-  return{f,dateHand:_vcDateHand,items:(Array.isArray(items)?items:[]).map(i=>{const c={...i};delete c._nsOpen;delete c._more;return c;}),walk:!!_vcWalk,shipManual:!!_shipManual,
+  return{f,ex:_vcEx?JSON.parse(JSON.stringify(_vcEx)):null,dateHand:_vcDateHand,items:(Array.isArray(items)?items:[]).map(i=>{const c={...i};delete c._nsOpen;delete c._more;return c;}),walk:!!_vcWalk,shipManual:!!_shipManual,
     cpn:(typeof _vcCpnForm!=='undefined'&&_vcCpnForm)?{..._vcCpnForm}:null,cpnOff:(typeof _vcCpnFormOff!=='undefined')?_vcCpnFormOff:'',
     slip:(typeof _vcActiveSlip!=='undefined'&&_vcActiveSlip)?String(_vcActiveSlip):'',payLink:(typeof _vcPayLink!=='undefined'&&_vcPayLink)?JSON.parse(JSON.stringify(_vcPayLink)):null,payCash:(typeof _vcPayCash!=='undefined')?payCashAmt(_vcPayCash):0};
 }
@@ -26268,9 +26344,9 @@ function vcTabApply(s){
     if(s.walk===false){try{onInvDateChange();}catch(e){}}
     _vcCpnForm=s.cpn?{...s.cpn}:null;_vcCpnFormOff=s.cpnOff||'';
     _vcActiveSlip=s.slip||null;
-    _vcPayLink=s.payLink||null;
+    _vcPayLink=s.payLink||null;_vcEx=s.ex||null; // v15.70.0
     _vcPayCash=payCashAmt(s.payCash); // v14.83.0
-    try{if(_vcPayLink)vcBillDateAuto(true);else vcDateNote();}catch(e){} // v15.68.0
+    try{if(_vcPayLink||_vcEx)vcBillDateAuto(true);else vcDateNote();}catch(e){} // v15.68.0
     try{vcPayLinkCard();}catch(e){}
     try{vcSlipBtn();}catch(e){}
     try{_vcAddrDismiss='';vcAddrCheck();}catch(e){}
@@ -26402,6 +26478,360 @@ function vcTabBilled(){
   if(document.getElementById('page-invoice')?.classList.contains('active'))vcTabsEnsure();
 })();
 
+</script>
+<script>
+// ═══════════════════════════════════════════════════════════════════════
+// v15.70.0: EXCHANGE. Old bill, "…", Exchange: tick what came back, then the new bill opens with the credit filled in.
+// One Generate makes the credit note, marks the old bill Returned, puts the stock back and saves the new bill (vcExGate, vcExReturn).
+// Credit note fields: exch, exCredit (what the customer can use), exShip (shipping given back), exLines (HSN and amount), exRefundMs (paid back in money).
+// New bill fields: exCnId, exCnNo, exInvId, exInvNo, exInvDate, exCredit, exPaid (money for the difference), exRefundMs (refund paid).
+// Only some suits back: the old bill stays Active; those lines get ret, and exRetAmt / exRetShip hold what was credited.
+// Whether a credit is used is worked out from the bills, never saved: a cancelled new bill makes it free again.
+// ═══════════════════════════════════════════════════════════════════════
+let _exM=null,_exBusy=false; // the open window; a save is running
+const _exR2=n=>Math.round((parseFloat(n)||0)*100)/100;
+const _exInr=n=>_payInr(n).replace(/\.00$/,'');
+const _exNo=no=>vcBillShort(no).replace(/^Bill /,'');
+const _exInv=id=>invoices.find(i=>i&&String(i.id)===String(id))||null;
+const _exCn=id=>creditNotes.find(c=>c&&String(c.id)===String(id))||null;
+const _exOn=cn=>!!cn&&_vcBool(cn.exch);
+const _exMs=v=>vcExN(v)>0;
+function _exCns(inv){return creditNotes.filter(c=>c&&inv&&String(c.refInvId)===String(inv.id));}
+function vcExLocked(inv){return _exCns(inv).some(_exOn);}
+function vcExHolds(inv){return !!(inv&&inv.exCnId)&&(!isVoidInvoice(inv)||vcExLocked(inv));} // exchanged again: the credit went on with it
+function vcExUser(cn){return invoices.find(i=>i&&i.exCnId&&String(i.exCnId)===String(cn.id)&&vcExHolds(i))||null;}
+// What is left of a credit: a cancelled new bill whose refund was already paid keeps that part
+function vcExCnLeft(cn){
+  if(!_exOn(cn))return 0;
+  const back=invoices.reduce((s,i)=>s+(i&&i.exCnId&&String(i.exCnId)===String(cn.id)&&!vcExHolds(i)&&_exMs(i.exRefundMs)?vcExRefund(i):0),0);
+  return Math.max(0,_exR2(vcExN(cn.exCredit)-back));
+}
+function vcExFree(cn){return _exOn(cn)&&!_exMs(cn.exRefundMs)&&vcExCnLeft(cn)>0&&!vcExUser(cn);}
+function vcExHeld(inv){return _exCns(inv).some(c=>_exOn(c)&&!_exMs(c.exRefundMs)&&vcExN(c.exCredit)>0);} // its money stays with the shop
+function vcExShipBack(inv){return _exR2(_exCns(inv).reduce((s,c)=>s+(vcExCnLines(c).length?vcExN(c.exShip):0),0));}
+// Every suit of a bill with its share of what the bill really came to (after discount, coupon and paise), without shipping
+function vcExLines(inv){
+  const goods=Math.max(0,_exR2(vcExN(inv&&inv.grandTotal)-vcExN(inv&&inv.shipping)));
+  const L=expandItems(inv&&inv.itemsArr).map((it,ix)=>({ix,it,qty:_lineQty(it),ret:!!it.ret,w:Math.max(0,_lineQty(it)*it.unitPrice-itemDisc(it))})).filter(l=>l.it.unitPrice>0);
+  const W=L.reduce((s,l)=>s+l.w,0);let left=goods;
+  L.forEach((l,k)=>{l.net=k===L.length-1?_exR2(left):W>0?_exR2(goods*l.w/W):0;left=_exR2(left-l.net);});
+  return L;
+}
+// A credit note made by hand for this returned bill, still unused
+function _exHandCn(inv){
+  if(!isVoidInvoice(inv))return null;
+  return _exCns(inv).filter(c=>!_exOn(c)&&['Return','Cancellation'].includes(String(c.reason))&&vcExN(c.creditAmount)>0&&!vcExUser(c)).pop()||null;
+}
+// sel: {lines:{position:pieces}, ship, recv (typed, or null), cnId (a note made by hand)}
+function vcExCalc(inv,sel){
+  const L=vcExLines(inv),open=L.filter(l=>!l.ret),isVoid=isVoidInvoice(inv),grand=vcExN(inv.grandTotal),shipAll=Math.min(grand,vcExN(inv.shipping));
+  const hand=sel.cnId?_exCn(sel.cnId):null,prior=_exCns(inv).filter(c=>c!==hand);
+  const pAmt=_exR2(prior.reduce((s,c)=>s+vcExN(c.creditAmount),0)),pShip=_exR2(prior.reduce((s,c)=>s+(vcExCnLines(c).length?vcExN(c.exShip):0),0));
+  const pUse=_exR2(prior.reduce((s,c)=>s+(_exOn(c)?vcExN(c.exCredit):vcExN(c.creditAmount)),0));
+  const pick=open.map(l=>({l,n:isVoid?l.qty:Math.min(l.qty,Math.max(0,parseInt((sel.lines||{})[l.ix])||0))})).filter(x=>x.n>0);
+  const all=open.length>0&&pick.length===open.length&&pick.every(x=>x.n===x.l.qty),room=Math.max(0,_exR2(grand-shipAll-(pAmt-pShip)));
+  let suits=all||(isVoid&&!L.length)?room:Math.min(room,_exR2(pick.reduce((s,x)=>s+_exR2(x.l.net*x.n/x.l.qty),0)));
+  const shipCan=Math.max(0,_exR2(shipAll-pShip));let ship=sel.ship?shipCan:0;
+  if(hand){suits=vcExN(hand.creditAmount);ship=0;}
+  const amt=_exR2(suits+ship),keep=Math.max(0,_exR2(grand-pAmt-amt)); // keep = the part of the bill the customer still pays for
+  const can=got=>Math.min(amt,Math.max(0,_exR2(got-pUse-keep)));
+  const known=payInvPaid(inv,payView(bankAlerts,payRecs,payClaims,Date.now(),null)),short=can(known)<amt-0.99; // under ₹1 is paise of a QR
+  const t=sel.recv===null||sel.recv===undefined||String(sel.recv).trim()===''?NaN:Number(sel.recv),typed=isFinite(t)&&t>=0;
+  const W=pick.reduce((s,x)=>s+x.l.net*x.n/x.l.qty,0);
+  return{pick,all:all||isVoid,suits,ship,shipCan,amt,ask:amt>0&&short,known,credit:!short?amt:typed?can(t):null,full:_exR2(keep+amt+pUse),
+    lines:pick.map(x=>({h:String(x.l.it.hsn||''),v:_exR2(W>0?suits*(x.l.net*x.n/x.l.qty)/W:suits/pick.length)})).filter(x=>x.v>0)};
+}
+
+// ── The window: what came back? ──
+function vcExOpen(inv){
+  if(!inv)return;
+  const own=_exCns(inv).filter(_exOn),free=own.find(vcExFree);
+  if(isVoidInvoice(inv)&&own.length){if(free)vcExUse(free.id);else toast('This bill is already exchanged. Its credit is used or paid back.',5000);return;}
+  if(!(vcExN(inv.grandTotal)>0)){toast('⚠️ This bill has no amount to exchange');return;}
+  const hand=_exHandCn(inv),lines={};vcExLines(inv).forEach(l=>{if(!l.ret)lines[l.ix]=l.qty;});
+  _exM={id:String(inv.id),lines,ship:false,recv:null,cnId:hand?String(hand.id):''};
+  if(!(vcExCalc(inv,_exM).amt>0)&&!(vcExCalc(inv,Object.assign({},_exM,{ship:true})).amt>0)){_exM=null;toast('⚠️ Credit notes for the whole of this bill are already made',5000);return;}
+  _vcEnsureModal('vc-ex-modal','<div class="modal"><button class="modal-close" aria-label="Close" onclick="vcExClose()">✕</button><div class="modal-title">Exchange</div>'
+    +'<div style="font-size:13px;color:#636366;margin-bottom:14px;overflow-wrap:anywhere;">Bill '+esc(_exNo(inv.invNo))+' · '+esc(inv.custName||'')+' · '+esc(fmtDate(inv.invDate))+'</div><div id="ex-body"></div>'
+    +'<button class="btn btn-p" id="ex-go" style="width:100%;margin-top:14px;" onclick="vcExGo()">Choose the new suit</button>'
+    +'<button class="btn btn-o" id="ex-later" style="width:100%;margin-top:10px;" onclick="vcExLater()">Customer will choose later</button>'
+    +'<div style="font-size:12px;color:#636366;margin-top:8px;line-height:1.5;">Choose the new suit: nothing is saved until you generate the new bill. Customer will choose later: the credit note is made now, and the credit waits for the next bill.</div></div>').classList.add('open');
+  vcExDraw();
+}
+function vcExClose(){_exM=null;document.getElementById('vc-ex-modal')?.classList.remove('open');}
+function vcExDraw(){
+  const b=document.getElementById('ex-body'),inv=_exM&&_exInv(_exM.id);if(!b||!inv)return;
+  const c=vcExCalc(inv,_exM),isVoid=isVoidInvoice(inv),hand=_exM.cnId?_exCn(_exM.cnId):null,row='display:flex;align-items:center;gap:10px;min-height:44px;border-bottom:1px solid #E5E5EA;';
+  let h='';
+  if(hand)h='<div style="'+row+'"><span style="flex:1;">Credit note '+esc(hand.cnNo||'')+', already made</span><strong>'+esc(_exInr(hand.creditAmount))+'</strong></div>';
+  else{
+    h='<div style="font-size:14px;font-weight:600;">What came back?</div>'+vcExLines(inv).filter(l=>!l.ret).map(l=>{
+      const n=isVoid?l.qty:_exM.lines[l.ix]||0,nm=[l.it.desc,l.it.variantLabel?'('+l.it.variantLabel+')':'',l.it.prodNo?'#'+l.it.prodNo:''].filter(Boolean).join(' ');
+      let o='';if(l.qty>1&&n&&!isVoid)for(let k=1;k<=Math.min(l.qty,200);k++)o+='<option value="'+k+'"'+(k===n?' selected':'')+'>'+k+' of '+l.qty+'</option>';
+      return'<div style="'+row+'"><label style="'+row+'flex:1;min-width:0;border:0;margin:0;font-size:15px;font-weight:400;text-transform:none;letter-spacing:0;color:inherit;"><input type="checkbox" data-ex-line="'+l.ix+'" style="width:22px;height:22px;flex-shrink:0;" '+(n?'checked ':'')+(isVoid?'disabled ':'')+'onchange="vcExTick('+l.ix+',this.checked?'+l.qty+':0)"/><span style="overflow-wrap:anywhere;">'+esc(nm)+'</span></label>'
+        +(o?'<select aria-label="How many came back" style="width:auto;" onchange="vcExTick('+l.ix+',this.value)">'+o+'</select>':'')+'<strong style="white-space:nowrap;'+(n?'':'color:#8E8E93;')+'">'+esc(_exInr(_exR2(l.net*(n||l.qty)/l.qty)))+'</strong></div>';}).join('')
+      +(c.shipCan>0?'<div style="'+row+'"><label style="'+row+'flex:1;border:0;margin:0;font-size:15px;font-weight:400;text-transform:none;letter-spacing:0;color:inherit;"><input type="checkbox" id="ex-ship" style="width:22px;height:22px;flex-shrink:0;" '+(_exM.ship?'checked ':'')+'onchange="vcExShip(this.checked)"/><span>Also give back shipping</span></label><span style="color:#636366;">'+esc(_exInr(c.shipCan))+'</span></div>':'');
+  }
+  if(c.ask)h+='<div class="fg" style="margin:12px 0 0;"><label for="ex-recv">How much did the customer pay for this bill? (₹)</label><div style="display:flex;gap:8px;"><input id="ex-recv" type="number" inputmode="decimal" min="0" step="0.01" style="flex:1;min-width:0;" placeholder="0 if nothing" value="'+esc(_exM.recv==null?'':String(_exM.recv))+'" oninput="vcExRecv(this.value)"/><button type="button" class="btn btn-o btn-sm" style="width:auto;" onclick="vcExRecv('+c.full+',true)">Full '+esc(_exInr(c.full))+'</button></div>'
+    +'<div class="list-sub" style="margin-top:4px;">'+(c.known>0?'Only '+esc(_exInr(c.known))+' is recorded in the app.':'No payment is recorded in the app for this bill.')+' No money received means no credit.</div></div>';
+  h+='<div style="'+row+'font-size:17px;"><strong style="flex:1;">Customer\'s credit</strong><strong id="ex-credit"></strong></div><div id="ex-note" style="font-size:13px;color:#636366;margin-top:8px;line-height:1.5;"></div>';
+  b.innerHTML=h;vcExFigures();
+}
+function vcExFigures(){
+  const inv=_exM&&_exInv(_exM.id),e=document.getElementById('ex-credit'),n=document.getElementById('ex-note');if(!inv||!e)return;
+  const c=vcExCalc(inv,_exM),ds=c.pick.some(x=>isDS(x.l.it)),own=c.pick.some(x=>!isDS(x.l.it));
+  e.textContent=c.credit===null?'Type what was paid':_exInr(c.credit);
+  if(n)n.textContent=[isVoidInvoice(inv)?'This bill is already marked '+invStatusOf(inv)+', so its stock is not changed.':own?'The suit goes back into stock.':'',
+    ds&&!isVoidInvoice(inv)?'Dropship suit: your own stock is not changed. Settle the supplier\'s side in the Dropship Report.':'',!c.all&&c.pick.length?'The other suits stay on the old bill.':''].filter(Boolean).join(' ');
+}
+function vcExTick(ix,n){if(!_exM)return;_exM.lines[parseInt(ix)]=Math.max(0,parseInt(n)||0);vcExDraw();}
+function vcExShip(on){if(!_exM)return;_exM.ship=!!on;vcExDraw();}
+function vcExRecv(v,fill){if(!_exM)return;_exM.recv=v;if(fill){const e=document.getElementById('ex-recv');if(e)e.value=v;}vcExFigures();}
+// The window's answers as the exchange the form carries, or null with a message
+function _exTake(){
+  const inv=_exM&&_exInv(_exM.id);if(!inv)return null;
+  const c=vcExCalc(inv,_exM);
+  if(!c.pick.length&&!_exM.cnId&&!isVoidInvoice(inv)){toast('⚠️ Tick the suit that came back');return null;}
+  if(!(c.amt>0)){toast('⚠️ Nothing is left to credit on this bill',5000);return null;}
+  if(c.credit===null){toast('⚠️ Type how much the customer paid for this bill, or 0',5000);document.getElementById('ex-recv')?.focus();return null;}
+  const hand=_exM.cnId?_exCn(_exM.cnId):null;
+  return{oldId:String(inv.id),invNo:String(inv.invNo||''),invDate:_vcIso(inv.invDate),lines:Object.assign({},_exM.lines),ship:!!_exM.ship,recv:_exM.recv,isVoid:isVoidInvoice(inv),cnId:hand?String(hand.id):'',cnNo:hand?String(hand.cnNo||''):'',credit:c.credit};
+}
+function vcExGo(){const ex=_exTake();if(!ex)return;vcExClose();vcExStart(ex);}
+async function vcExLater(){
+  if(_exBusy)return;const ex=_exTake();if(!ex)return;
+  _exBusy=true;const b=document.getElementById('ex-later');if(b)b.disabled=true;
+  try{
+    const p=await _exPrepare(ex);if(!p||!vcExStill(p))return;
+    vcExReturn(p);vcExClose();vcxPush();vcPayRefresh();renderSales();
+    toast(ex.credit>0?'✅ Credit of '+_exInr(ex.credit)+' saved. It will be offered on this customer\'s next bill.':'✅ Credit note made. No money was received, so there is no credit.',6000);
+  }finally{_exBusy=false;if(b)b.disabled=false;}
+}
+// A credit that is already waiting
+function vcExUse(cnId){
+  const cn=_exCn(cnId);if(!cn||!vcExFree(cn)){toast('This credit is already used or paid back',4000);return;}
+  vcExStart(_exFromCn(cn));
+}
+function _exFromCn(cn){const inv=_exInv(cn.refInvId);return{oldId:String(cn.refInvId||''),invNo:String(cn.refInvNo||(inv&&inv.invNo)||''),invDate:_vcIso(cn.refInvDate||(inv&&inv.invDate)),lines:{},ship:false,recv:null,isVoid:true,cnId:String(cn.id),cnNo:String(cn.cnNo||''),credit:vcExCnLeft(cn)};}
+function vcExClean(x){ // from the saved customer tabs
+  if(!x||typeof x!=='object'||!x.oldId)return null;const o={};['oldId','invNo','invDate','cnId','cnNo'].forEach(k=>{o[k]=String(x[k]==null?'':x[k]).slice(0,60);});
+  return Object.assign(o,{lines:x.lines&&typeof x.lines==='object'?x.lines:{},ship:x.ship===true,recv:x.recv==null?null:x.recv,isVoid:x.isVoid===true,credit:vcExN(x.credit)});
+}
+
+// ── The new bill's form ──
+const _exSame=(a,b)=>!!a&&!!b&&String(a.oldId)===String(b.oldId)&&String(a.cnId||'')===String(b.cnId||'');
+function vcExStart(ex){
+  try{closeSubPage();}catch(e){}
+  showPage('invoice',document.getElementById('bnav-invoice'));vcTabsEnsure();
+  const has=_exSame(_vcEx,ex)?_vcTabCur():_vcTabs.find(t=>t.id!==_vcTabActive&&t.snap&&_exSame(t.snap.ex,ex));
+  if(has){vcTabSwitch(has.id);_vcEx=ex;recalc();vcTabSaveNow();toast('This exchange was already open',3000);return;}
+  if(vcTabHasContent(vcTabSnap()))vcTabNew();
+  const o=_exInv(ex.oldId),set=(id,v)=>{const e=document.getElementById(id);if(e&&v)e.value=v;};
+  if(o){
+    const dm=String(o.dispatchMethod||''),walk=dm==='walkin'||(!dm&&o.channel==='Offline');
+    vcFormMode(walk?'walk':'online');
+    set('c-name',o.custName==='Walk-in customer'?'':o.custName);set('c-phone',o.custPhone);set('c-whatsapp',o.custWhatsapp);set('c-address',o.custAddress);set('c-pin',o.custPin);set('c-state',o.custState);set('c-gstin',o.custGstin);
+    if(walk&&!o.custPhone)set('c-phone',o.custWhatsapp);
+    if(!walk){
+      const d=document.getElementById('dispatch-method');if(d&&dm&&Array.from(d.options).some(x=>x.value===dm))d.value=dm;
+      const ch=Array.from(document.querySelectorAll('#sale-channel-chips .chip')).find(x=>x.textContent.trim()===o.channel);if(ch)setChannel(ch,o.channel);
+    }
+    const pm=document.getElementById('pay-mode');if(pm)pm.value='Prepaid';
+  }
+  _vcEx=ex;_vcDateHand=false;
+  updateDispatchFields();vcBillDateAuto();renderItems();vcPayLinkCard();recalc();vcTabSaveNow();
+  toast('🔁 Exchange for bill '+_exNo(ex.invNo)+'. Add the new suit.',4000);
+}
+function vcExRemove(){_vcEx=null;vcBillDateAuto();recalc();vcTabSaveNow();toast('Exchange removed. The old bill is as it was.',4000);}
+function _exFormGrand(){return items.some(i=>i.unitPrice>0)?calcTotals(items,parseFloat(document.getElementById('shipping')?.value)||0,formDiscParts().total).grandIncl:0;}
+// Free credits of the customer on the form
+function _exOffers(){
+  const ks=['c-phone','c-whatsapp'].map(i=>phoneKey(document.getElementById(i)?.value||'')).filter(k=>String(k).length>=7);if(!ks.length)return[];
+  return creditNotes.filter(vcExFree).filter(c=>{const o=_exInv(c.refInvId)||{};return[c.custPhone,o.custPhone,o.custWhatsapp].some(p=>p&&ks.includes(phoneKey(p)));}).slice(0,3);
+}
+function vcExCard(){
+  const pay=document.getElementById('vc-paylink-card')||document.getElementById('vc-slips-card');if(!pay)return;
+  let c=document.getElementById('vc-ex-card');
+  const of=_vcEx?[]:_exOffers();
+  if(!_vcEx&&!of.length){if(c)c.remove();return;}
+  if(!c){c=document.createElement('div');c.className='card';c.id='vc-ex-card';}
+  if(c.nextElementSibling!==pay)pay.parentNode.insertBefore(c,pay);
+  const row=(a,b,st)=>'<div class="list-row"'+(st?' style="'+st+'"':'')+'><span>'+a+'</span><strong style="white-space:nowrap;">'+esc(b)+'</strong></div>';
+  let h;
+  if(!_vcEx)h='<div class="card-title">🔁 Credit waiting</div>'+of.map(x=>'<div class="list-row" style="gap:8px;"><div style="min-width:0;"><div class="list-main">'+esc(_exInr(vcExCnLeft(x)))+'</div><div class="list-sub">from bill '+esc(_exNo(x.refInvNo))+', '+esc(x.cnNo||'')+'</div></div><button type="button" class="btn btn-o btn-sm" id="ex-use" style="width:auto;" onclick="vcExTakeOffer(\''+_vcIdArg(x.id)+'\')">Use it</button></div>').join('');
+  else{
+    const g=_exFormGrand(),cr=vcExN(_vcEx.credit),d=_exR2(g-cr),n=items.filter(i=>i.unitPrice>0).reduce((s,i)=>s+(i.qty||1),0);
+    h='<div class="card-title">🔁 Exchange for bill '+esc(_exNo(_vcEx.invNo))+'</div>'+row(n>1?'New suits':'New suit'+(vcExN(document.getElementById('shipping')?.value)?' and shipping':''),_exInr(g))+row('Customer\'s credit','−'+_exInr(cr))
+      +(g>0?row('<strong>'+(d>0?'To collect':d<0?'Refund to customer':'Nothing to pay')+'</strong>',_exInr(Math.abs(d)),'font-size:17px;'):'<div class="list-sub" style="margin-top:8px;">Add the new suit to see the difference.</div>')
+      +(d>1&&!_vcPayLink&&S.upiId?'<button type="button" class="btn btn-p" id="ex-qr" style="width:100%;margin-top:12px;" onclick="vcExQr()">Make QR for '+esc(_exInr(d))+'</button>':'')
+      +'<div class="btn-row" style="margin-top:10px;">'+(d>0&&!_vcPayLink?'<button type="button" class="btn btn-o btn-sm" onclick="vcPayLinkPick(this)">Link a received payment</button>':'')+'<button type="button" class="btn btn-o btn-sm" id="ex-remove" onclick="vcExRemove()">Remove exchange</button></div>';
+  }
+  if(c._h!==h){c._h=h;c.innerHTML=h;}
+}
+function vcExTakeOffer(id){
+  const cn=creditNotes.find(c=>_vcIdArg(c.id)===String(id));if(!cn||!vcExFree(cn)){toast('This credit is already used or paid back');recalc();return;}
+  _vcEx=_exFromCn(cn);vcBillDateAuto();recalc();vcTabSaveNow();toast('🔁 Credit of '+_exInr(_vcEx.credit)+' added to this bill');
+}
+function vcExQr(){
+  const d=_vcEx?_exR2(_exFormGrand()-vcExN(_vcEx.credit)):0;if(!(d>1))return;
+  vcTabSaveNow();
+  vcPayOpenTake({phone:document.getElementById('c-whatsapp')?.value||document.getElementById('c-phone')?.value||'',noClip:true,exFor:_vcEx.oldId});
+  const p=document.getElementById('vc-take-price');if(p)p.value=String(d);
+}
+
+// ── Saving ──
+// The credit notes on the sheet, so that a bill is not exchanged twice and two notes never take one number
+async function vcExFresh(){
+  toast('Checking the other phone…',8000);let rows=null;
+  if(vcAuthToken())try{rows=await Promise.race([gsRead('CreditNotes').catch(e=>{if(/not found|no such|does not exist/i.test(String(e&&e.message)))return[];throw e;}),new Promise((x,no)=>setTimeout(()=>no(new Error('late')),8000))]);}catch(e){rows=null;}
+  if(!Array.isArray(rows))return _payAsk('Could not check the other phone','The latest credit notes could not be read from the sheet (no internet, or the sheet is slow). If a credit note was just made on the other phone, <b>this one may take the same number</b>.<br/><br/>Go on anyway?');
+  const m={},t=r=>r.updatedAt?new Date(r.updatedAt).getTime()||0:0;creditNotes.forEach(c=>{m[String(c.id)]=c;});
+  rows.forEach(r=>{if(!r||!r.id)return;const k=String(r.id);if(!m[k]||t(r)>t(m[k]))m[k]=vcIsoDates(r,'cnDate','refInvDate');});
+  creditNotes=Object.values(m).sort((a,b)=>(a.cnDate||'')>(b.cnDate||'')?1:-1);lsSet('vc_cn',creditNotes);
+  document.getElementById('toast')?.classList.remove('show');
+  return true;
+}
+// Is the exchange still as it was shown? Gives {msg} when it is not.
+function _exCheck(ex){
+  const inv=_exInv(ex.oldId),cn=ex.cnId?_exCn(ex.cnId):null;
+  if(ex.cnId&&!cn)return{msg:'The credit note of this exchange was not found.'};
+  if(cn&&_exOn(cn))return vcExFree(cn)?{credit:vcExCnLeft(cn)}:{msg:'This credit was already used or paid back.'};
+  if(!inv)return{msg:'The old bill was not found.'};
+  if(isVoidInvoice(inv)!==!!ex.isVoid||(ex.isVoid&&vcExLocked(inv)))return{msg:'Bill '+_exNo(ex.invNo)+' was changed or exchanged on another device.'};
+  if(cn&&vcExUser(cn))return{msg:'This credit was already used.'};
+  const c=vcExCalc(inv,ex);
+  if(!(c.amt>0))return{msg:'Bill '+_exNo(ex.invNo)+' was already credited on another device.'};
+  return{credit:c.credit,c};
+}
+function vcExStill(p){
+  const r=_exCheck(p.ex);
+  if(!r.msg&&r.credit!==null&&Math.abs(r.credit-p.ex.credit)<0.005){p.c=r.c||null;return true;}
+  if(r.msg)toast('⚠️ '+r.msg+' Nothing was saved.',7000);
+  else{p.ex.credit=vcExN(r.credit);toast('⚠️ The credit changed to '+_exInr(r.credit)+'. Check it and try again.',7000);}
+  try{recalc();vcExDraw();}catch(e){}
+  return false;
+}
+async function _exPrepare(ex){
+  if(!(await vcExFresh()))return null;
+  const p={ex,restore:true};if(!vcExStill(p))return null;
+  const inv=_exInv(ex.oldId);
+  if(!ex.isVoid&&!ex.cnId&&_invPreCount(inv)&&p.c.pick.some(x=>_lineMovable(x.l.it)))p.restore=await new Promise(res=>_askStockBack(inv.invNo||'This bill',res));
+  return p;
+}
+// Called by generateInvoice before anything is saved. null = not an exchange, false = stop.
+async function vcExGate(){
+  if(!_vcEx)return null;
+  const p=await _exPrepare(_vcEx);if(!p)return false;
+  const cn=_vcEx&&_vcEx.cnId?_exCn(_vcEx.cnId):null,min=cn&&_vcIso(cn.cnDate)||today(),d=document.getElementById('inv-date')?.value||today();
+  if(d<min){toast('⚠️ The new bill cannot be dated before its credit note ('+fmtDate(min)+'). Change the invoice date.',6000);return false;}
+  return p;
+}
+function _exCnNo(gst,fy){
+  if(!gst)return'CN-'+String(getCNCounter(false)).padStart(3,'0');
+  const k='CN/'+fy+'/';let n=0;creditNotes.forEach(c=>{const s=String(c&&c.cnNo||'');if(s.startsWith(k))n=Math.max(n,parseInt(s.slice(k.length),10)||0);}); // from the numbers themselves
+  return k+String(n+1).padStart(3,'0');
+}
+function _exSaveCn(cn){cn.updatedAt=new Date().toISOString();saveCNs();gsWriteConfirmed('CreditNotes',cn).then(ok=>{if(!ok)toast('⚠️ Credit note saved here, sheet sync will retry',5000);});}
+// Makes the credit note and changes the old bill. No waiting inside, so it cannot stop half way. Returns the new bill's fields.
+function vcExReturn(p){
+  const ex=p.ex,inv=_exInv(ex.oldId);let cn=ex.cnId?_exCn(ex.cnId):null;
+  if(cn){if(!_exOn(cn)){cn.exch=true;cn.exCredit=ex.credit;_exSaveCn(cn);}}
+  else{
+    const c=p.c,day=today(),fy=getFY(day),gst=_vcBool(inv.isGST),s=gstSplit(c.amt,c.ship,0);
+    cn={id:uid(),cnNo:_exCnNo(gst,fy),cnDate:day,fy,refInvId:String(inv.id),refInvNo:inv.invNo,refInvDate:inv.invDate,custName:inv.custName,custPhone:inv.custPhone||inv.custWhatsapp||'',custState:inv.custState,
+      reason:invStatusOf(inv)==='Cancelled'?'Cancellation':'Return',creditAmount:c.amt,isGST:gst,gstReversed:gst?s.gst:0,taxableReversed:gst?_exR2(c.amt-s.gst):c.amt,notes:'Exchange',
+      exch:true,exCredit:ex.credit,exShip:c.ship,exLines:JSON.stringify(c.lines.length?c.lines:[{h:'',v:c.suits||c.amt}]),exRefundMs:0};
+    creditNotes.push(cn);_exSaveCn(cn);
+    if(!isVoidInvoice(inv)){if(c.all)_applyInvoiceStatus(inv,'Returned',{restore:p.restore});else _exPart(inv,c,p.restore);}
+  }
+  return{exCnId:String(cn.id),exCnNo:String(cn.cnNo||''),exInvId:ex.oldId,exInvNo:ex.invNo,exInvDate:ex.invDate,exCredit:ex.credit};
+}
+// Only some suits came back: those pieces go to stock and off the bill's cost; the bill itself stays Active
+function _exPart(inv,c,restore){
+  const info=vcBillCostInfo(inv),goods=vcExLines(inv).filter(l=>!l.ret).reduce((s,l)=>s+l.net,0),arr=expandItems(inv.itemsArr),touched=new Set();
+  c.pick.slice().sort((a,b)=>b.l.ix-a.l.ix).forEach(x=>{
+    let it=arr[x.l.ix];if(x.n<_lineQty(it))it=_splitPieces(arr,x.l.ix,x.n);
+    const p=restore!==false&&_lineMovable(it)?inventory.find(q=>parseInt(q.prodNo)===parseInt(it.prodNo)):null;
+    if(p){const sp=Array.isArray(it.spill)?it.spill:[],q=_lineQty(it),sib=sp.reduce((s,y)=>s+(parseInt(y.qty)||0),0);
+      restoreStock(p,it.variantId,q,sp).forEach(n=>touched.add(n));p.qtySold=Math.max(0,(parseInt(p.qtySold)||0)-Math.max(0,q-sib));p.updatedAt=new Date().toISOString();touched.add(parseInt(p.prodNo));}
+    it.ret=today();it.countKept=true;it.spill=[];
+  });
+  inv.itemsArr=arr;
+  inv.costPrice=info.handTotal?_exR2(info.total*(goods>0?Math.max(0,1-c.suits/goods):1)):vcBillCostInfo(Object.assign({},inv,{costPrice:0})).lineSum;
+  inv.exRetAmt=_exR2(vcExN(inv.exRetAmt)+c.amt);inv.exRetShip=_exR2(vcExN(inv.exRetShip)+c.ship);
+  inv.invUpdatedAt=new Date().toISOString();delete inv.html;save();
+  gsWriteConfirmed(SHEETS.invoices,flattenInvoice(inv)).then(ok=>{if(!ok)toast('⚠️ Old bill saved here, sheet sync will retry');});
+  if(touched.size){saveStk();inventory.filter(q=>touched.has(parseInt(q.prodNo))).forEach(q=>{gsWriteConfirmed(SHEETS.inventory,flattenProduct(q)).then(ok=>{if(!ok)toast('⚠️ Stock #'+q.prodNo+' saved here, sheet sync will retry');});});}
+}
+// A bill whose exchange has gone on cannot be made active again
+function vcExBlock(inv,to){
+  if(to!=='Active'||!isVoidInvoice(inv))return false;
+  if(vcExLocked(inv)){toast('⚠️ This bill was exchanged and has a credit note, so it cannot be made active again.',6000);return true;}
+  if(!inv.exCnId)return false;
+  const cn=_exCn(inv.exCnId);if(cn&&vcExFree(cn)&&!_exMs(inv.exRefundMs))return false;
+  toast('⚠️ The credit on this bill was used on another bill or paid back, so it cannot be made active again. Make a new bill.',6000);return true;
+}
+function _exSaveInv(inv){inv.invUpdatedAt=new Date().toISOString();save();gsWriteConfirmed(SHEETS.invoices,flattenInvoice(inv)).then(ok=>{if(!ok)toast('⚠️ Bill saved here, sheet sync will retry');});}
+function vcExPaidSync(id){ // a payment was added to, linked to or removed from the bill
+  const inv=id?_exInv(id):null;if(!inv||!inv.exCnId)return;
+  const v=Math.max(0,_exR2(payInvPaid(inv,vcPayViewNow())-(vcExHolds(inv)?vcExUsed(inv):0)));
+  if(Math.abs(v-vcExN(inv.exPaid))>0.004){inv.exPaid=v;_exSaveInv(inv);}
+}
+function vcExRefundMark(id){
+  const inv=_exInv(id);if(!inv||!(vcExRefund(inv)>0))return;
+  const on=!_exMs(inv.exRefundMs);inv.exRefundMs=on?Date.now():0;_exSaveInv(inv);renderSales();
+  toast(on?'✅ Refund of '+_exInr(vcExRefund(inv))+' marked as paid':'Refund marked as not paid yet');
+}
+function vcExPaidBack(cnId){
+  const cn=_exCn(cnId);if(!cn||!_exOn(cn)||vcExUser(cn))return;
+  const on=!_exMs(cn.exRefundMs);cn.exRefundMs=on?Date.now():0;_exSaveCn(cn);vcPayRefresh();renderSales();recalc();
+  toast(on?'✅ Credit of '+_exInr(vcExCnLeft(cn))+' marked as paid back':'The credit is waiting again');
+}
+
+// ── Sales page ──
+function vcExRow(inv){
+  const t=[];let open=false;
+  if(inv.exCnId){
+    const b=vcExRefund(inv),d=vcExDue(inv),l=vcExLeft(inv);let x='Exchange for bill '+_exNo(inv.exInvNo);
+    if(!isVoidInvoice(inv)&&vcExCredit(inv)>0){
+      if(b>0){const done=_exMs(inv.exRefundMs);if(!done)open=true;x+=done?' · '+_exInr(b)+' refunded':' · Refund '+_exInr(b)+' due';}
+      else if(d>0)x+=l>0.009?' · '+_exInr(l)+' to collect':' · '+_exInr(d)+' paid';
+    }
+    t.push(x);
+  }
+  _exCns(inv).filter(_exOn).forEach(c=>{
+    const u=vcExUser(c),part=!isVoidInvoice(inv);
+    if(u)t.push((part?'Part exchanged':'Exchanged')+', new bill '+_exNo(u.invNo));
+    else if(vcExFree(c)){open=true;t.push('Credit '+_exInr(vcExCnLeft(c))+' waiting');}
+    else t.push(_exMs(c.exRefundMs)?'Credit '+_exInr(vcExCnLeft(c))+' paid back':part?'Part returned, no credit':'Returned, no credit');
+  });
+  return{t,open};
+}
+function vcExRowHtml(inv){const r=vcExRow(inv);return r.t.map(x=>'<div class="sc-ex" style="font-size:13px;color:#636366;margin-top:3px;overflow-wrap:anywhere;">🔁 '+esc(x)+'</div>').join('');}
+function vcExMenu(inv){
+  const out=[],own=_exCns(inv).filter(_exOn),isVoid=isVoidInvoice(inv);
+  if(!isVoid||!own.length)out.push({label:'🔁 Exchange',fn:()=>vcExOpen(inv)});
+  own.forEach(c=>{
+    if(vcExFree(c))out.push({label:'🔁 Use credit '+_exInr(vcExCnLeft(c))+' on a new bill',fn:()=>vcExUse(c.id)},{label:'💰 Credit '+_exInr(vcExCnLeft(c))+' paid back to customer',fn:()=>vcExPaidBack(c.id)});
+    else if(_exMs(c.exRefundMs)&&!vcExUser(c))out.push({label:'↩ Credit not paid back yet',fn:()=>vcExPaidBack(c.id)});
+  });
+  if(!isVoid&&vcExRefund(inv)>0)out.push({label:_exMs(inv.exRefundMs)?'↩ Refund not paid yet':'💰 Refund '+_exInr(vcExRefund(inv))+' paid',fn:()=>vcExRefundMark(inv.id)});
+  return out;
+}
+(function vcExInit(){
+  const wrap=(name,before,after)=>{const f=window[name];if(typeof f!=='function')return;window[name]=function(){if(before&&before.apply(this,arguments)===false)return;const r=f.apply(this,arguments);try{if(after)after.apply(this,arguments);}catch(e){console.warn('exchange '+name,e);}return r;};};
+  wrap('recalc',null,vcExCard);wrap('vcPayLinkCard',null,vcExCard);wrap('resetInvoiceForm',null,vcExCard);
+  // The difference of an exchange is paid: it goes to the customer tab that holds that exchange
+  wrap('vcPayStartBill',key=>{
+    const r=_payRowByKey(key),x=r&&r.claim&&r.claim.exFor;if(!x)return true;
+    vcTabsEnsure();const cur=_vcEx&&String(_vcEx.oldId)===String(x),t=cur?_vcTabCur():_vcTabs.find(q=>q.snap&&q.snap.ex&&String(q.snap.ex.oldId)===String(x));
+    if(!t){const o=_exInv(x);setTimeout(()=>toast('🔁 This payment is the difference for an exchange of bill '+_exNo(o?o.invNo:'')+'. Open Exchange on that bill, then link this payment.',8000),50);return true;}
+    try{closeSubPage();}catch(e){}
+    showPage('invoice',document.getElementById('bnav-invoice'));if(!cur)vcTabSwitch(t.id);
+    vcPayLinkHere(key);return false;
+  });
+  const pg=document.getElementById('page-invoice');if(pg)pg.addEventListener('input',e=>{if(e.target&&/^c-(phone|whatsapp)$/.test(e.target.id))vcExCard();});
+})();
 </script>
 <script>
 // ═══════════════════════════════════════════════════════════════════════
