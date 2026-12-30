@@ -1,4 +1,5 @@
 // Test harness: loads index.html in headless Chromium with a fake Google Apps Script backend.
+process.env.TZ='Asia/Kolkata'; // the owner's devices are in India: with UTC the app and the tests had different dates from midnight to 5:30 am
 const {chromium}=require('/opt/node22/lib/node_modules/playwright');
 const http=require('http'),fs=require('fs'),path=require('path');
 const APP=process.env.APP||require('path').join(__dirname,'..','index.html');
@@ -56,8 +57,9 @@ function makeBackend(opts={}){
 async function openApp(be,seed={},hooks={}){
   const srv=await serve();
   const browser=await chromium.launch();
-  const ctx=await browser.newContext({viewport:{width:390,height:844}});
+  const ctx=await browser.newContext({viewport:{width:390,height:844},timezoneId:'Asia/Kolkata'});
   const page=await ctx.newPage();
+  page.synced=false;page.on('request',q=>{if(q.isNavigationRequest()&&q.frame()===page.mainFrame())page.synced=false;else if(/[?&]action=readAll/.test(q.url()))page.synced=true;}); // has the first sync begun since the page was opened?
   page.errors=[];page.on('pageerror',e=>page.errors.push(e.message));
   await page.addInitScript(h=>{Object.assign(window,h);},hooks);
   await page.addInitScript(([seed])=>{
@@ -83,7 +85,11 @@ async function openApp(be,seed={},hooks={}){
   page.close2=async()=>{await browser.close();srv.close();};
   return page;
 }
-async function waitIdle(page,ms=20000){await page.waitForFunction(()=>typeof syncing!=='undefined'&&!syncing,null,{timeout:ms});}
+// The app starts its first sync a second after it opens. On a busy computer that second is longer, and a test that only
+// asked "is no sync running?" went on before the first sync had even begun. So: first wait for it to begin, then to end.
+async function waitIdle(page,ms=20000){
+  if(page.synced===false){const end=Date.now()+4000;while(Date.now()<end&&!page.synced)await page.waitForTimeout(25);}
+  await page.waitForFunction(()=>typeof syncing!=='undefined'&&!syncing,null,{timeout:ms});}
 function writes(be){return be.log.filter(l=>/write/.test(l.action||'')&&l.sheet!=='PopupState');}
 function writtenIds(be){return writes(be).flatMap(l=>l.ids||[]);}
 module.exports={makeBackend,openApp,waitIdle,writes,writtenIds};

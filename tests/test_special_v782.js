@@ -2,7 +2,7 @@
 const {makeBackend,openApp,waitIdle,writes}=require('./harness');
 const assert=require('assert');
 const NOW=Date.now(),iso=ms=>new Date(ms).toISOString();
-const TODAY=(d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'))(new Date());
+const TODAY=new Date(NOW+330*6e4).toISOString().slice(0,10); // the day in India
 const T0=iso(NOW-3*86400e3);
 const base={isGST:true,shipping:0,dispatchMethod:'indiapost',invoiceStatus:'Active',updatedAt:T0,invUpdatedAt:T0};
 // Asha: 2 GST bills (one with WhatsApp only, other with phone +91) + 1 cancelled. Bina: a non-GST hand-delivered bill with no cost.
