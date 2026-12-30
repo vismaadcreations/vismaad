@@ -46,7 +46,7 @@ T('New tick with one supplier saves it at once (Edit bill and new bill); blank c
   assert.deepEqual(await line(p,'E'),A);assert.equal(sheet(be,'E').a[0].dsSupId,'S1');
   const r=await p.evaluate(()=>{closeEditModal();showPage('invoice');items[0].desc='X';items[0].unitPrice=5;toggleDSItem(items[0].id);const a=[items[0].dsSupId,items[0].dsSupName];updateItemDS(items[0].id,'dsSupId','','— Select Supplier —');return[a,items[0].dsSupId,items[0].dsSupName];});
   assert.deepEqual(r,[A,'__pending__','']);
-  await p.evaluate(()=>updateEditDSItem('E',0,'dsSupId','','— Select Supplier —'));assert.deepEqual(await line(p,'E'),['__pending__','']);
+  await p.evaluate(()=>{_openEditInv(invoices.find(x=>x.id==='E'));updateEditDSItem('E',0,'dsSupId','','— Select Supplier —');});assert.deepEqual(await line(p,'E'),A,'v15.73.0: waits for Save');await p.evaluate(()=>saveInvoiceEdit());assert.deepEqual(await line(p,'E'),['__pending__','']);
 },ONE);
 T('New tick with two suppliers asks for one',async p=>{await p.evaluate(()=>toggleEditDSItem('E',0,true));assert.deepEqual(await line(p,'E'),['__pending__','']);});
 T('Dates saved as long text pass the From and To filters and sort with the rest',async p=>{
