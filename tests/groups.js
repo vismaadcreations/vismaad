@@ -11,7 +11,7 @@ exports.pages={
   dropship:'ds_articles ds_button ds_disc ds_filters ds_missing ds_nosup ds_owed ds_payall ds_profit ds_sec ds_ship50 ds_shipping ds_split ds_void_stock ds_void same_style came_from_row',
   suppliers:'design_money supid_purdate sup_return came_from_row same_style design_small',
   purchases:'same_style design_small supid_purdate dates',
-  reports:'design_money design_small wtb_interest gst_pack v790 xlsx_sri',
+  reports:'pl_returns pl_laptop laptop_pages design_money design_small wtb_interest gst_pack v790 xlsx_sri',
   coupons:'cpn_sync cpn_min_qr special design_money links_app',
   outreach:'same_style design_small never_reset year find_phones username',
   messages:'dispatch_msg links_app name_links never_reset year username',
@@ -23,5 +23,5 @@ exports.pages={
   widget:'widget widget_gs',
   backup:'backup_app backup_gs storage speed',
   more:'going_back came_from_row back_iphone same_style storage backup_app',
-  look:'icons_calm letters_photos design_small calm_rows same_style back_iphone going_back small speed'
+  look:'laptop_pages icons_calm letters_photos design_small calm_rows same_style back_iphone going_back small speed'
 };

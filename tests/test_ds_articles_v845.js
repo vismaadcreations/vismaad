@@ -63,6 +63,7 @@ run('list: search by name, supplier and code',async p=>{
   assert.deepEqual(await f('cotton'),['a1','a3']);assert.deepEqual(await f('bela'),['a2']);assert.deepEqual(await f('DS-3'),['a3']);assert.deepEqual(await f('zzz'),[]);
 });
 run('list: another device sees it; a removed one stays removed; two devices with the same code get different ones',async p=>{
+  await p.waitForFunction(()=>daList().length>0,null,{timeout:20000}); // the extra tabs are read after the main sync has ended
   assert.deepEqual((await live(p)).map(x=>x[1]).sort(),['Cotton Block Print','Cotton Phulkari']);
   assert.equal(typeof (await live(p))[0][2],'number');
   const c=(await live(p)).map(x=>x[0]);assert.equal(new Set(c).size,2);assert.ok(c.includes(1));
