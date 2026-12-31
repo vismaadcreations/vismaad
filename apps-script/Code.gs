@@ -1,4 +1,9 @@
 // Vismaad Creations — Google Apps Script Backend (CORS-safe version)
+// v22 - SUPPLIER'S ACCOUNT PAGE (for app v15.81.0). Public GET action sup&k= : k is <supplier id>.<16 characters>, signed like the
+//      other links (kind s), refused before any sheet is opened when wrong. It answers only that supplier's dropship suits: day,
+//      customer's first name, suit, pieces, the supplier's own cost, shipping, days paid, tracking number. Never the selling price,
+//      profit, bill number, phone, address or another supplier. Same figures as the Dropship Report (_dsRows in the app).
+//      SETUP: none. Merging to main deploys it.
 // v21 - A SAVE NEVER WIPES A NEWER BILL (for app v15.73.0). write and writeBatch take an optional base (writeBatch: bases, a
 //      list in the same order): the change time of the bill this device started from. When the Invoices row was changed after
 //      that, nothing is written for that bill; the answer is { error: 'conflict', conflict: true, row: <the row now> } and the
@@ -941,7 +946,7 @@ function linkAnswer(kind, k) {
   const hit = cache.get(ck);
   if (hit) { try { return JSON.parse(hit); } catch (e) {} }
   const ss = SpreadsheetApp.openById(SHEET_ID);
-  const res = name ? linkByName(ss, name) : kind === 't' ? linkTrack(ss, id) : linkGift(ss, id);
+  const res = name ? linkByName(ss, name) : kind === 't' ? linkTrack(ss, id) : kind === 's' ? linkSup(ss, id) : linkGift(ss, id);
   try { cache.put(ck, JSON.stringify(res), LINK_CACHE_SECONDS); } catch (e) {}
   return res;
 }
@@ -1024,6 +1029,65 @@ function linkGift(ss, id) {
     days: _wTrue(c.special) && [30, 60, 90].indexOf(Number(c.days)) >= 0 ? Number(c.days) : 30 }; // v13.1
 }
 
+// v22: one supplier's dropship suits. Same rules as _dsRows + _supSee in the app (test_supplier_link compares the two).
+// Bills: newest row of each id, never a deleted one. Only one block of columns is read, in one call, so rows cannot shift between reads.
+const SUP_COLS = ['id', 'invDate', 'itemsArr', 'shippingCost', 'tracking', 'dispatchMethod', 'channel', 'invoiceStatus', 'custName', 'isShipped', 'status', 'deliveredManual', 'invUpdatedAt'];
+function supBills(ss) {
+  const sh = ss.getSheetByName('Invoices');
+  if (!sh || sh.getLastRow() < 2) return [];
+  const h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String), at = SUP_COLS.map(k => h.indexOf(k)), has = at.filter(i => i >= 0);
+  if (at[0] < 0 || at[2] < 0) return [];
+  const lo = Math.min.apply(null, has), wide = Math.max.apply(null, has) - lo + 1, gone = {}, by = {}, order = [];
+  const del = ss.getSheetByName('DeletedIds');
+  if (del && del.getLastRow() > 1) {
+    const c = del.getRange(1, 1, 1, del.getLastColumn()).getValues()[0].map(String).indexOf('id');
+    if (c >= 0) del.getRange(2, c + 1, del.getLastRow() - 1, 1).getValues().forEach(r => { gone['i' + r[0]] = 1; });
+  }
+  const ms = v => { const t = v ? new Date(v).getTime() : 0; return isFinite(t) ? t : 0; };
+  sh.getRange(2, lo + 1, sh.getLastRow() - 1, wide).getValues().forEach(r => {
+    const o = {}; SUP_COLS.forEach((k, i) => { const v = at[i] < 0 ? '' : r[at[i] - lo]; o[k] = v === null || v === undefined ? '' : v; });
+    const id = 'i' + o.id;
+    if (o.id === '' || gone[id]) return;
+    if (!by[id]) { by[id] = o; order.push(id); } else if (ms(o.invUpdatedAt) > ms(by[id].invUpdatedAt)) by[id] = o;
+  });
+  return order.map(id => by[id]);
+}
+// An amount over the lines of a bill by pieces, in paise (_dsSplit in the app)
+function supSplit(amount, qtys) {
+  const n = parseFloat(amount), paise = isFinite(n) && n > 0 ? Math.round(n * 100) : 0, total = qtys.reduce((a, b) => a + b, 0);
+  let used = 0, seen = 0;
+  return qtys.map(q => { seen += q; const upTo = total ? Math.round(paise * seen / total) : 0, part = upTo - used; used = upTo; return part / 100; });
+}
+function linkSup(ss, id) {
+  const l = [], r2 = v => Math.round(v * 100) / 100, yes = v => v === true || v === 'true';
+  let name = '';
+  supBills(ss).forEach(inv => {
+    let a = []; try { a = JSON.parse(String(inv.itemsArr || '[]')); } catch (e) {}
+    a = (Array.isArray(a) ? a : []).filter(x => x && typeof x === 'object');
+    if (!a.some(x => String(x.dsSupId) === id)) return;
+    const pick = (x, k, k2) => x[k] === undefined || x[k] === null ? x[k2] : x[k];
+    const qtys = a.map(x => Math.max(1, parseInt(pick(x, 'qty', 'q')) || 1)), paid = parseFloat(inv.shippingCost) || 0, cost = supSplit(paid, qtys);
+    const track = String(inv.tracking || '').trim(), nos = track.split(',').map(x => x.trim()).filter(String), st = String(inv.invoiceStatus || 'Active'), billVoid = st === 'Cancelled' || st === 'Returned';
+    const byHand = ['walkin', 'hand'].indexOf(String(inv.dispatchMethod || '')) >= 0 || inv.channel === 'walkin';
+    const posted = !!track || paid > 0 || _wTrue(inv.isShipped) || inv.status === 'Shipped' || _wTrue(inv.deliveredManual), unsent = st === 'Cancelled' && !posted;
+    const mixed = a.some(x => String(x.dsSupId) !== id), noShip = !(paid > 0) && !byHand && !unsent;
+    a.forEach((x, i) => {
+      if (String(x.dsSupId) !== id) return;
+      name = String(x.dsSupName || '') || name;
+      const back = billVoid || !!x.ret, sp = !!(x.dsPaid || x.dsUpfront), free = back && (unsent || !!x.dsBackDate), price = parseFloat(pick(x, 'costPrice', 'c')) || 0;
+      if (unsent && !sp) return;
+      const set = yes(x.dsShipPaid) || x.dsShipPaid === false || x.dsShipPaid === 'false', hp = set ? yes(x.dsShipPaid) : sp, hd = hp ? toYMD(set ? x.dsShipPaidDate : x.dsPaidDate) : '';
+      const e = { d: toYMD(x.dsDate || inv.invDate), n: linkFirstName(inv.custName), s: linkText(pick(x, 'desc', 'd')) || 'Unstitched Suit', q: qtys[i],
+        c: free ? 0 : price ? r2(price * qtys[i]) : null, h: noShip ? null : cost[i], cp: !sp || free ? '' : x.dsUpfront ? 'adv' : toYMD(x.dsPaidDate) || 'x', hp: hp ? hd || (x.dsUpfront ? 'adv' : 'x') : '', t: mixed && nos.length > 1 ? '' : nos.join(', ').slice(0, 200) };
+      if (free) { e.r = !sp ? 'none' : x.dsRefundDate ? 'got' : 'due'; e.o = r2(price * qtys[i]); }
+      l.push(e);
+    });
+  });
+  const sup = linkRows(ss, 'Suppliers', [id])[id];
+  if (!l.length && !sup) return LINK_NOT_FOUND;
+  return { ok: true, name: linkText(sup && sup.name) || linkText(name), at: new Date().toISOString(), l: l };
+}
+
 // ── Entry point ──────────────────────────────────────────────
 function doGet(e) {
   const params   = e.parameter || {};
@@ -1039,6 +1103,7 @@ function doGet(e) {
     else if (action === 'catHit')       result = catHit(params.k, params.p); // v12: public counter, numbers only · v17 suit number
     else if (action === 'track')        result = linkAnswer('t', params.k); // v13: signed link, one bill's parcels
     else if (action === 'gift')         result = linkAnswer('g', params.k); // v13: signed link, one coupon
+    else if (action === 'sup')          result = linkAnswer('s', params.k); // v22: signed link, one supplier's dropship suits
     else if (params.sheetId)            result = handleCatalogue(params, action); // v6: checked and limited inside
     else if (!Object.prototype.hasOwnProperty.call(params, 't')) {
       // An app version from before sign-in. No callback, so it times out and treats this as a failed sync.

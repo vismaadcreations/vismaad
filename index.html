@@ -3,10 +3,17 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.80.0
+APP: Vismaad Creations v15.81.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 31-Dec-2026 - v15.80.0: A SUIT RETURNED IN A LATER MONTH COMES OFF THE PROFIT ONCE. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner approved the diagnosis.
+LAST_CHANGE: 31-Dec-2026 - v15.81.0: SEND THE DROPSHIP REPORT TO THE SUPPLIER. Nothing to set up. Needs Code.gs v22 (deploys by itself). No amount and no saved data is changed. The owner approved it from samples.
+(SU1) Dropship Report, "Send to supplier" (dsSend): a WhatsApp message with total, paid and to be paid for all dates and a link, or a PDF for the dates chosen on the page. With two or more suppliers it asks which one.
+(SU2) The link opens s/ (s/index.html, s/app.js): To be paid and Paid (by the day paid), search, a tap shows cost, shipping and tracking number. Signed like the coupon links (_vcLink kind s, linkSup in Code.gs), always the newest synced account.
+(SU3) The supplier sees the day, customer's first name, suit, own cost, shipping, tracking number and day paid. Never the selling price, profit, bill number, phone, address or another supplier (_supSee). A bill with suits from elsewhere and several parcels shows no tracking number.
+(SU4) A missing amount says "To be added". A suit taken back or cancelled is in its own list with the refund due; it is not taken off what is to be paid.
+(SU5) The PDF has phone-sized pages with large letters (_supLayout), drawn page by page. supCalc and the lines next to it are the same text in index.html and s/app.js: change both.
+TESTS: test_supplier_link_v881.js (also compares the app, Code.gs and the page on random bills).
+PREV_CHANGE: 31-Dec-2026 - v15.80.0: A SUIT RETURNED IN A LATER MONTH COMES OFF THE PROFIT ONCE. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner approved the diagnosis.
 (RT1) BUG FIX, P&L: a cancelled or returned bill is left out of the month it was made, but its credit note, dated in a later month, was taken off that month as well. Now credit and debit notes of any cancelled or returned bill are skipped (_voidAny). All time was right before and is the same. Credit notes on bills that stay active still count in their own month. Exports, GST pack and Sales Book are not touched.
 TESTS: test_pl_returns_v880.js.
 PREV_CHANGE: 31-Dec-2026 - v15.79.0: ELEVEN MORE PAGES FOR THE COMPUTER. Nothing to set up. Code.gs unchanged. No saved data and no calculation is changed. The owner approved it with the P&L picture. Below 1000px (phone, tablet) every page is as before.
@@ -18922,6 +18929,114 @@ function _dsBar(el,sups){
   if(sel._h!==h){sel.innerHTML=h;sel._h=h;}
   sel.value=_dsSupFilter;sel.hidden=sups.size<2; // one supplier: nothing to choose
 }
+// ── v15.81.0: SEND THE DROPSHIP ACCOUNT TO THE SUPPLIER (WhatsApp message with a link, or a phone-sized PDF) ──
+// ── same as in s/app.js (tests/test_supplier_link checks it) ──
+function supCalc(l){
+  const p=v=>Math.round((v||0)*100),sum=(x,k)=>x.reduce((a,b)=>a+p(b[k]),0)/100,due=[],paid=[],by={};
+  l.forEach(e=>{
+    const co=e.c===null||e.c>0,ho=e.h===null||e.h>0,dc=co&&!e.cp,dh=ho&&!e.hp,pc=co&&!!e.cp,one=pc&&e.cp===e.hp,ph=!!e.hp&&(e.h>0||e.h===null&&one);
+    const part=(c,h)=>({e,c,h,a:(p(c)+p(h))/100,miss:c===null||h===null});
+    if(dc||dh)due.push(part(dc?e.c:undefined,dh?e.h:undefined));
+    const add=(k,x)=>{x.on=k;paid.push(x);(by[k]=by[k]||[]).push(x);};
+    if(one&&ph)add(e.cp,part(e.c,e.h));else{if(pc)add(e.cp,part(e.c));if(ph)add(e.hp,part(undefined,e.h));}
+  });
+  const rank=k=>k==='adv'?'1':k==='x'?'0':k,groups=Object.keys(by).sort((a,b)=>rank(a)<rank(b)?1:-1).map(k=>({on:k,l:by[k],sum:sum(by[k],'a')}));
+  const d=sum(due,'a'),pd=sum(paid,'a');
+  return{due,paid,groups,back:l.filter(e=>e.r),dueSum:d,paidSum:pd,total:Math.round((d+pd)*100)/100,suits:l.reduce((a,e)=>a+(e.r?0:e.q),0),miss:due.filter(x=>x.miss).length};
+}
+function supDay(d,now){
+  const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(d||'');if(!m)return'';
+  return+m[3]+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m[2]-1]+(m[1]===String(now).slice(0,4)?'':' '+m[1]);
+}
+const supInr=n=>'₹'+(n||0).toLocaleString('en-IN',{minimumFractionDigits:Number.isInteger(n||0)?0:2,maximumFractionDigits:2});
+const supOn=(k,now)=>k==='adv'?'Paid in advance':k==='x'?'Paid':'Paid on '+supDay(k,now);
+const supBack=e=>e.r==='due'?'Refund due to us':e.r==='got'?'Refund received':'Nothing due';
+// ── end of the same part ──
+// Same rule as linkFirstName in Code.gs
+function _supFirst(v){
+  const w=String(v||'').replace(/[^\p{L}\p{M}\s.'-]/gu,' ').trim().split(/\s+/).filter(x=>!/^(mr|mrs|ms|miss|dr|smt|shri|sri|s|sardar|sardarni|m\/s)\.?$/i.test(x));
+  return(w[0]||'').slice(0,30);
+}
+// What the supplier may see, from the rows of the report. Same as linkSup in Code.gs: never the selling price, profit, bill number, phone or address.
+function _supSee(rows){
+  const day=v=>String(toISODate(v)||'').slice(0,10),txt=v=>String(v==null?'':v).trim().slice(0,80),r2=v=>Math.round(v*100)/100;
+  return rows.filter(r=>!r.unsent||r.dsPaid||r.dsUpfront).map(r=>{
+    const sp=!!(r.dsPaid||r.dsUpfront),free=r.released,nos=String(r.inv.tracking||'').split(',').map(x=>x.trim()).filter(Boolean);
+    const e={d:day(r.dsDate),n:_supFirst(r.inv.custName),s:txt(r.desc)||'Unstitched Suit',q:r.qty,c:free?0:r.hasCost?r2(r.suitCost):null,h:r.missShip?null:r.shipOwed||0,
+      cp:!sp||free?'':r.dsUpfront?'adv':day(r.dsPaidDate)||'x',hp:r.shipPaid?day(r.shipPaidDate)||(r.dsUpfront?'adv':'x'):'',t:r.mixed&&nos.length>1?'':nos.join(', ').slice(0,200)};
+    if(free){e.r=!sp?'none':r.refundDate?'got':'due';e.o=r2(r.suitCost);}
+    return e;
+  });
+}
+const _supRows=(id,all)=>_dsRows(all?false:undefined).filter(r=>r.dsSupId===id);
+function _supName(id){const s=(Array.isArray(suppliers)?suppliers:[]).find(x=>x&&String(x.id)===id);return String((s&&s.name)||(_supRows(id,true)[0]||{}).dsSupName||'Supplier').trim();}
+function _supMsg(id,link){
+  const c=supCalc(_supSee(_supRows(id,true))),n=c.due.reduce((a,x)=>a+x.e.q,0);
+  return _supName(id)+'\nDropship account up to '+supDay(today(),'')+'\n\nTotal: '+supInr(c.total)+'\nPaid: '+supInr(c.paidSum)+'\n*To be paid: '+supInr(c.dueSum)+(n?' ('+n+(n===1?' suit':' suits')+')':'')+'*'
+    +(c.miss?'\n'+c.miss+(c.miss===1?' suit has':' suits have')+' an amount still to be added.':'')+'\n\nSee every suit here:\n'+link+'\n\nVismaad Creations';
+}
+function dsSend(btn){
+  const ids=[...new Set(_dsRows(false).map(r=>r.dsSupId))];
+  if(_dsSupFilter!=='all'){dsSendTo(_dsSupFilter,btn);return;}
+  if(ids.length===1){dsSendTo(ids[0],btn);return;}
+  uiSheet('Send to which supplier?',ids.map(id=>({label:_supName(id),fn:()=>dsSendTo(id,btn)})),btn);
+}
+function dsSendTo(id,btn){
+  uiSheet('Send to '+_supName(id)+'. Shows only their own cost, shipping and payments.',[{label:'WhatsApp message with link',fn:()=>dsSendWa(id)},{label:'PDF for WhatsApp ('+_dsDateTitle()+')',fn:()=>{dsSendPdf(id);}}],btn);
+}
+function dsSendWa(id){
+  const link=_vcLink('s',id);
+  if(!link){vcLinkKeyFetch();toast('⚠️ The link is not ready on this device yet. Sync once, then try again.',6000);return;}
+  const s=(Array.isArray(suppliers)?suppliers:[]).find(x=>x&&String(x.id)===id);
+  if(!window.open(payWaChat({phone:s&&s.phone},_supMsg(id,link)),'_blank'))toast('⚠️ Allow pop-ups for this app and try again.',5000);
+}
+// The PDF: pages of phone width with large letters, so nothing has to be zoomed. Each page is built and drawn on its own.
+const SUP_PAGE={w:103,h:185,mt:4,mr:4,mb:4,ml:4};
+const SUP_CSS='*{box-sizing:border-box}body{margin:0;background:#fff;color:#111;font:16px/1.35 -apple-system,system-ui,"Segoe UI",Roboto,Arial,sans-serif}.print-page{position:relative;overflow:hidden}'
+  +'.t{background:#0f4f5a;color:#fff;border-radius:14px;padding:16px;margin-bottom:14px}.t p{margin:0;font-size:15px}.t h1{font-size:20px;margin:2px 0 12px;overflow-wrap:anywhere}.t .b{font-size:38px;font-weight:700;line-height:1.15}.t .s{display:flex;flex-wrap:wrap;gap:8px 24px;margin:12px 0 0;font-size:15px}.t .s b{display:block;font-size:18px}.t .n{margin-top:10px}'
+  +'.h{display:flex;justify-content:space-between;gap:10px;background:#e6f0f0;color:#0f4f5a;padding:10px;font-size:17px;font-weight:700;margin-top:6px}.r{display:flex;gap:8px;padding:9px 6px;border-bottom:1px solid #ddd}.r .d{width:62px;flex:none;color:#444}.r .m{flex:1;min-width:0;overflow-wrap:anywhere}.r .m b,.r .m span{display:block}.r .m .x{color:#444;font-size:14.5px}.r .a,.h .a{white-space:nowrap;font-weight:700}.f{position:absolute;left:0;right:0;bottom:0;text-align:center;font-size:13px;color:#444}';
+function _supBlocks(id){
+  const now=today(),l=_supSee(_supRows(id)),c=supCalc(l),all=supCalc(_supSee(_supRows(id,true))),b=[],every=!_dsRange().from&&!_dsRange().to,A=v=>v===null?'to be added':supInr(v);
+  const sort=x=>x.slice().sort((p,q)=>(p.e||p).d.localeCompare((q.e||q).d)),q=e=>esc(e.s+(e.q>1?' × '+e.q:'')),n=x=>x.reduce((a,y)=>a+y.e.q,0),day=e=>esc(supDay(e.d,now).replace(/ (\d{4})$/,'\n$1')).replace('\n','<br>');
+  const row=(e,x,a)=>'<div class="r"><div class="d">'+day(e)+'</div><div class="m"><b>'+q(e)+'</b>'+(e.n?'<span>'+esc(e.n)+'</span>':'')+'<span class="x">'+esc(x)+'</span></div><div class="a">'+esc(a)+'</div></div>';
+  const what=x=>[x.c!==undefined?'Suit '+A(x.c):'',x.h!==undefined&&(x.h===null||x.h>0)?'shipping '+A(x.h):''].filter(Boolean).join(' + ').replace(/^s/,'S');
+  const sec=(t,a,rows)=>{if(rows.length)b.push({h:t,a,rows});},lines=x=>sort(x).map(y=>row(y.e,what(y),y.miss&&!y.a?'To be added':supInr(y.a)));
+  sec('To be paid: '+n(c.due)+(n(c.due)===1?' suit':' suits'),supInr(c.dueSum),lines(c.due));
+  c.groups.forEach(g=>sec(supOn(g.on,now),supInr(g.sum),lines(g.l)));
+  sec('Returned or cancelled','',sort(c.back).map(e=>row(e,supBack(e),e.r!=='none'&&e.o?supInr(e.o):'')));
+  const top='<div class="t"><p>Vismaad Creations · Dropship report</p><h1>'+esc(_supName(id))+'</h1><p>To be paid, '+esc(every?'up to '+supDay(now,''):_dsDateTitle())+'</p><div class="b">'+supInr(c.dueSum)+'</div><div class="s"><div>Total<b>'+supInr(c.total)+'</b></div><div>Paid<b>'+supInr(c.paidSum)+'</b></div><div>Suits<b>'+c.suits+'</b></div></div>'
+    +(every?'':'<p class="n">To be paid for all dates: '+supInr(all.dueSum)+'</p>')+(c.miss?'<p class="n">'+c.miss+(c.miss===1?' suit has':' suits have')+' an amount still to be added.</p>':'')+'</div>';
+  return{top,b,n:l.length};
+}
+function _supLayout(d,x){ // fills one page after another; a heading never stands alone at the bottom
+  const H=(SUP_PAGE.h-SUP_PAGE.mt-SUP_PAGE.mb)*96/25.4,room=H-24,pages=[];let pg;
+  const put=h=>{pg.insertAdjacentHTML('beforeend',h);return pg.lastElementChild;},next=()=>{pg=d.createElement('div');pg.className='print-page';d.body.appendChild(pg);pages.push(pg);},over=()=>pg.lastElementChild.getBoundingClientRect().bottom-pg.getBoundingClientRect().top>room;
+  next();put(x.top);
+  x.b.forEach(s=>{
+    const head=more=>put('<div class="h"><span>'+esc(s.h)+(more?', continued':'')+'</span><span class="a">'+esc(more?'':s.a)+'</span></div>');
+    let h=head(false),k=0;
+    s.rows.forEach(r=>{const e=put(r);
+      if(over()&&!(pg.children.length===2&&k===0)){e.remove();if(k===0)h.remove();next();h=head(k>0);put(r);k=0;}
+      k++;});
+  });
+  pages.forEach((p,i)=>{p.style.height=H+'px';p.insertAdjacentHTML('beforeend','<div class="f">Page '+(i+1)+' of '+pages.length+'</div>');});
+  return pages;
+}
+let _supBusy=false;
+async function dsSendPdf(id){
+  if(_supBusy)return;
+  const x=_supBlocks(id);if(!x.n){toast('No dropship suits for these dates.');return;}
+  _supBusy=true;toast('Making the PDF…',4000);
+  const f=document.createElement('iframe');f.setAttribute('aria-hidden','true');f.tabIndex=-1;f.style.cssText='position:fixed;left:-10000px;top:0;border:0;width:'+Math.round((SUP_PAGE.w-SUP_PAGE.ml-SUP_PAGE.mr)*96/25.4)+'px;height:800px;';
+  try{
+    document.body.appendChild(f);const w=f.contentWindow,d=w.document;
+    d.open();d.write('<!DOCTYPE html><html><head><meta charset="utf-8"><style>'+SUP_CSS+'</style></head><body></body></html>');d.close();
+    _supLayout(d,x);_vcLib('vc-lib-h2c',w);_vcLib('vc-lib-jspdf',w);
+    const blob=await _vcRenderBillPages(w,d.body,SUP_PAGE);
+    vcSaveFile(blob,_vcPdfName('Dropship-'+_supName(id)+'-'+today()),{share:true});
+  }catch(e){console.warn('supplier pdf',e);toast('⚠️ Could not make the PDF. Please try again.',5000);}
+  finally{f.remove();_supBusy=false;}
+}
 // Per supplier. Suits and shipping are counted apart: a line without a cost price still has its shipping counted.
 function _dsTotals(rows){
   const by=Object.create(null),waiting=Object.create(null),noAmt=Object.create(null);
@@ -19308,7 +19423,7 @@ function renderDSReport(){
   const listHtml=`<div class="gb" id="ds-list-card"><div class="dx-t" role="group" aria-label="Which suits to show">${tabs}</div>${list.length?`<div class="dx-s">${head}</div><div id="ds-list">${tab==='unpaid'?[...new Set(list.map(r=>r.dsSupId))].map(payGroup).join(''):cap(list,r=>row(r))}</div>`:`<div class="gb-n" id="ds-clear">${none}</div>`}</div>`;
   const fold=(k,id,t,n,h)=>vcFold(id,t,n,h,_dsOpen.has(k),"_dsFold('"+k+"',this.open)");
 
-  document.getElementById('ds-sum').innerHTML=cardHtml+_dsNoHtml();
+  document.getElementById('ds-sum').innerHTML=cardHtml+(supNames.size?'<button type="button" class="btn btn-p" id="ds-send" style="width:100%;margin:0 0 16px;" onclick="dsSend(this)">Send to supplier</button>':'')+_dsNoHtml(); // v15.81.0: + Send to supplier
   document.getElementById('ds-body').innerHTML=listHtml+`
     <div class="card pp-folds">
     ${fold('dues','dsd-f-dues','Shipping dues by courier','',_dsDuesHtml()+(courierHtml?`<div class="card" style="margin-bottom:12px;"><div class="card-title">🚚 Courier Breakdown</div>${courierHtml}</div>`:''))}
@@ -21995,7 +22110,7 @@ async function vcLinkKeyFetch(){
   try{const r=await _vcWgCall('linkKey');if(r&&r.ok&&LINK_KEY_RE.test(String(r.key)))lsSet('vc_link_key',String(r.key));}catch(e){}
   _vcLinkAsking=false;
 }
-// kind: 't' tracking page, 'g' scratch card. Same rule as linkSig in Code.gs.
+// kind: 't' tracking page, 'g' scratch card, 's' supplier's account. Same rule as linkSig in Code.gs.
 function _vcLink(kind,id){
   const k=_vcLinkKey(),i=String(id==null?'':id);
   if(!k||!/^[A-Za-z0-9_-]{1,40}$/.test(i))return'';
