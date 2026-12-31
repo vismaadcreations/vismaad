@@ -3,10 +3,13 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.81.0
+APP: Vismaad Creations v15.82.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 31-Dec-2026 - v15.81.0: SEND THE DROPSHIP REPORT TO THE SUPPLIER. Nothing to set up. Needs Code.gs v22 (deploys by itself). No amount and no saved data is changed. The owner approved it from samples.
+LAST_CHANGE: 31-Dec-2026 - v15.82.0: THE DUPLICATE NUMBER MESSAGE WAITS ITS TURN. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner approved it.
+(DW1) BUG FIX: "Duplicate Invoice Number" opens by itself after a sync. If another question was open it took its place, and OK renumbered a bill instead. Now it waits until that question is answered (checkDupInvNos, _dupWait), and is not opened twice.
+TESTS: test_dup_waits_v882.js.
+PREV_CHANGE: 31-Dec-2026 - v15.81.0: SEND THE DROPSHIP REPORT TO THE SUPPLIER. Nothing to set up. Needs Code.gs v22 (deploys by itself). No amount and no saved data is changed. The owner approved it from samples.
 (SU1) Dropship Report, "Send to supplier" (dsSend): a WhatsApp message with total, paid and to be paid for all dates and a link, or a PDF for the dates chosen on the page. With two or more suppliers it asks which one.
 (SU2) The link opens s/ (s/index.html, s/app.js): To be paid and Paid (by the day paid), search, a tap shows cost, shipping and tracking number. Signed like the coupon links (_vcLink kind s, linkSup in Code.gs), always the newest synced account.
 (SU3) The supplier sees the day, customer's first name, suit, own cost, shipping, tracking number and day paid. Never the selling price, profit, bill number, phone, address or another supplier (_supSee). A bill with suits from elsewhere and several parcels shows no tracking number.
@@ -10341,7 +10344,14 @@ function toggleDeliveredByIdx(idx){
 // v14.25.0 H4: detect duplicate invoice numbers created on two devices before syncing.
 // Ids differ (uid), so both survive the merge — but the printed number must be unique,
 // especially for the GST FY sequence. Handles one duplicate pair at a time.
+let _dupWait=0;
 function checkDupInvNos(){
+  // v15.82.0: there is one question window. If a question is open, wait: replacing it made its OK renumber a bill.
+  clearTimeout(_dupWait);_dupWait=0;
+  if(document.getElementById('confirm-modal').classList.contains('open')){
+    if(!/Duplicate Invoice Number/.test(document.getElementById('confirm-modal-title').textContent))_dupWait=setTimeout(checkDupInvNos,500);
+    return;
+  }
   const byNo={};
   invoices.forEach(i=>{
     const no=(i.invNo||'').trim();if(!no)return;
