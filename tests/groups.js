@@ -2,7 +2,7 @@
 // Names are the part between "test_" and ".js" without the version.
 exports.main='runner timing bill_simple bill_sync cancel split split_fix payments_page pay_pick paise_quiet exchange sup_return ds_split sync quick_sync reel_dates review gaps audit base_gs changes_gs'; // bills, payments, stock, sync: always run
 exports.pages={
-  bill:'bill_look bill_search bill_hsn online_simple pay_date going_back minus_ship no_voice small white_page pdf_pages exchange',
+  bill:'dup_waits bill_look bill_search bill_hsn online_simple pay_date going_back minus_ship no_voice small white_page pdf_pages exchange',
   sales:'design_rows calm_rows unfinished_first sales_ship find_phones came_from_row going_back icons_calm small ds_button ds_sec',
   home:'home_badges pending_ship design_rows calm_rows unfinished_first icons_calm small came_from_row ds_sec ip_missed',
   tracking:'step_words import_changes ip_missed ip_notice ip_sheet ip_shortcut journey_map unfinished_first calm_rows design_rows came_from_row find_phones',
