@@ -1,5 +1,5 @@
 // Vismaad Creations — Google Apps Script Backend (CORS-safe version)
-// v22 - SUPPLIER'S ACCOUNT PAGE (for app v15.78.0). Public GET action sup&k= : k is <supplier id>.<16 characters>, signed like the
+// v22 - SUPPLIER'S ACCOUNT PAGE (for app v15.81.0). Public GET action sup&k= : k is <supplier id>.<16 characters>, signed like the
 //      other links (kind s), refused before any sheet is opened when wrong. It answers only that supplier's dropship suits: day,
 //      customer's first name, suit, pieces, the supplier's own cost, shipping, days paid, tracking number. Never the selling price,
 //      profit, bill number, phone, address or another supplier. Same figures as the Dropship Report (_dsRows in the app).

@@ -1,4 +1,4 @@
-// v15.78.0: Send to supplier. Code.gs v22 (sup), the page s/ and the app (message, PDF). The three must agree. Made-up data only.
+// v15.81.0: Send to supplier. Code.gs v22 (sup), the page s/ and the app (message, PDF). The three must agree. Made-up data only.
 const fs=require('fs'),path=require('path'),vm=require('vm'),http=require('http'),assert=require('assert'),crypto=require('crypto');
 const {makeBackend,openApp,waitIdle}=require('./harness');const {chromium}=require('/opt/node22/lib/node_modules/playwright');
 const R=path.join(__dirname,'..'),src=fs.readFileSync(process.env.GS||path.join(R,'apps-script','Code.gs'),'utf8'),html=fs.readFileSync(process.env.APP||path.join(R,'index.html'),'utf8'),pjs=fs.readFileSync(path.join(R,'s','app.js'),'utf8'),SHOT=process.env.SHOT;

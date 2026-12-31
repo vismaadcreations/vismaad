@@ -3,16 +3,28 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.78.0
+APP: Vismaad Creations v15.81.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 31-Dec-2026 - v15.78.0: SEND THE DROPSHIP REPORT TO THE SUPPLIER. Nothing to set up. Needs Code.gs v22 (deploys by itself). No amount and no saved data is changed. The owner approved it from samples.
+LAST_CHANGE: 31-Dec-2026 - v15.81.0: SEND THE DROPSHIP REPORT TO THE SUPPLIER. Nothing to set up. Needs Code.gs v22 (deploys by itself). No amount and no saved data is changed. The owner approved it from samples.
 (SU1) Dropship Report, "Send to supplier" (dsSend): a WhatsApp message with total, paid and to be paid for all dates and a link, or a PDF for the dates chosen on the page. With two or more suppliers it asks which one.
 (SU2) The link opens s/ (s/index.html, s/app.js): To be paid and Paid (by the day paid), search, a tap shows cost, shipping and tracking number. Signed like the coupon links (_vcLink kind s, linkSup in Code.gs), always the newest synced account.
 (SU3) The supplier sees the day, customer's first name, suit, own cost, shipping, tracking number and day paid. Never the selling price, profit, bill number, phone, address or another supplier (_supSee). A bill with suits from elsewhere and several parcels shows no tracking number.
 (SU4) A missing amount says "To be added". A suit taken back or cancelled is in its own list with the refund due; it is not taken off what is to be paid.
 (SU5) The PDF has phone-sized pages with large letters (_supLayout), drawn page by page. supCalc and the lines next to it are the same text in index.html and s/app.js: change both.
-TESTS: test_supplier_link_v878.js (also compares the app, Code.gs and the page on random bills).
+TESTS: test_supplier_link_v881.js (also compares the app, Code.gs and the page on random bills).
+PREV_CHANGE: 31-Dec-2026 - v15.80.0: A SUIT RETURNED IN A LATER MONTH COMES OFF THE PROFIT ONCE. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner approved the diagnosis.
+(RT1) BUG FIX, P&L: a cancelled or returned bill is left out of the month it was made, but its credit note, dated in a later month, was taken off that month as well. Now credit and debit notes of any cancelled or returned bill are skipped (_voidAny). All time was right before and is the same. Credit notes on bills that stay active still count in their own month. Exports, GST pack and Sales Book are not touched.
+TESTS: test_pl_returns_v880.js.
+PREV_CHANGE: 31-Dec-2026 - v15.79.0: ELEVEN MORE PAGES FOR THE COMPUTER. Nothing to set up. Code.gs unchanged. No saved data and no calculation is changed. The owner approved it with the P&L picture. Below 1000px (phone, tablet) every page is as before.
+(LP1) Two columns side by side (.lp; .lp.n = narrow left) on Coupons, Courier Spend, Purchases, Export, Sales Book, Shipping Labels, What to buy, Outreach, More, Print, Stock Reconciliation. The parts keep their order, so the phone shows them one below the other.
+(LP2) Coupons: one line for each coupon, buttons beside the amount. Courier Spend: dates beside the period buttons. Print and Stock Reconciliation start at the same left edge as the other pages.
+TESTS: test_laptop_pages_v879.js.
+PREV_CHANGE: 31-Dec-2026 - v15.78.0: P&L FOR THE COMPUTER. Nothing to set up. Code.gs unchanged. No saved data and no calculation is changed. The owner approved the picture. The phone page is as before.
+(PC1) From 1000px wide: profit and how it adds up on the left, months and channels on the right, both rows of buttons on one line, no empty side (.pl-bar, .pl-2, .pl-a, .pl-b). Before, the page was held at 760px.
+(PC2) New, laptop only: Month by month (_plMonths, _plMonthsHTML). Each month is worked out by renderPLContent itself (calcOnly, now also gives sales). This month and Last month show the last 6 months; the others show the months of the period, older than 6 behind one line. If the months do not add up to the profit, a line says so.
+(PC3) Full statement with GST opens over the full width, statement left, GST right. The Pre-GST vs GST era table was there twice since v15.41.0; now once, on the phone too.
+TESTS: test_pl_laptop_v878.js, test_design_money_v842.js.
 PREV_CHANGE: 31-Dec-2026 - v15.77.0: PARCEL STEPS SAY WHICH OFFICE OF A TOWN. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner approved the words.
 (OF1) In the opened steps (Home, Tracking, Sales) and on the customer's page: SO, HO, BO, GPO = "post office"; PH, NSH, ICH = "sorting centre" (vcOffice, vcSay with full). TMO only passes closed bags on, RMS is not certain: town alone. "Left Bathinda City post office, Reached Bathinda sorting centre" was "Left Bathinda City, Reached Bathinda" and read as if the parcel had gone back. The short line of a bill is as before.
 (OF2) Plain words also for Taken out for delivery, Bag Received, Bag Dispatched, Received at Destination, Delivered (Addressee), and for places such as "MA AMBALA RMS SET 1" and "New Delhi RS TMO".
@@ -1906,6 +1918,26 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
 .pl-chips{display:flex;gap:6px;margin-bottom:12px;}.pl-chips button{min-height:36px;border-radius:18px;padding:0 14px;font:600 13px var(--font);background:#fff;color:#3a3a3c;border:1px solid #d9dde5;cursor:pointer;white-space:nowrap;}.pl-chips button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff;}
 .pl-big{font-variant-numeric:lining-nums;font-size:30px;font-weight:700;margin:2px 0;}
 .pl-l{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-top:.5px solid var(--sep);font-size:15px;}.card-title+.pl-l{border-top:0;}.pl-l b{white-space:nowrap;font-variant-numeric:tabular-nums;}
+/* v15.78.0: P&L on a laptop: two columns (as the Dropship Report). Below 1000px nothing changes. */
+.pl-b{display:none;}
+@media(min-width:1000px){
+  .pl-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin-bottom:14px;}.pl-bar .pl-chips,.pl-bar .channel-chips{margin:0!important;}
+  .pl-2{display:grid;grid-template-columns:430px minmax(0,1fr);grid-template-areas:"a b" "c b";grid-template-rows:auto 1fr;gap:0 18px;align-items:start;}
+  .pl-2:has(#pl-full[open]){grid-template-areas:"a b" "c c";}
+  .pl-2>.pl-a{grid-area:a;min-width:0;}.pl-2>.pl-b{grid-area:b;min-width:0;display:block;}.pl-2>.pp-folds{grid-area:c;min-width:0;margin-top:0;}
+  .pl-2 .pl-a>.card:first-child{margin-bottom:0;border-radius:16px 16px 0 0;padding-bottom:10px;box-shadow:none;}
+  #pl-sum{border-radius:0 0 16px 16px;padding-top:0;}#pl-sum .card-title{display:none;}#pl-sum .pl-l{padding:9px 0;border-top:.5px solid var(--sep);}
+  #pl-ch{display:none;}
+  #pl-full[open]>div{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:0 28px;align-items:start;}#pl-full .pl-st{grid-area:1/1/span 3/2;}
+}
+.pl-m{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums lining-nums;}
+.pl-m th,.pl-m td{padding:7px 0!important;text-align:right!important;background:none!important;border:0!important;border-top:.5px solid var(--sep)!important;white-space:nowrap;font-size:14px;}
+.pl-m th{font-weight:400!important;font-size:12.5px;color:#636366!important;border-top:0!important;padding-top:0!important;text-transform:none;letter-spacing:0;}
+.pl-m th:first-child,.pl-m td:first-child{text-align:left!important;}.pl-m td:last-child{font-weight:600;color:#1A6E37;}.pl-m td.neg{color:#B3261E;}.pl-m tr.on td:first-child{font-weight:600;}
+.pl-m .b{width:28%;padding-left:26px!important;}.pl-m i,.pl-c i{display:block;height:8px;border-radius:4px;background:#2E8B4F;}.pl-m i.neg{background:#D9776F;}
+.pl-c{display:grid;grid-template-columns:minmax(90px,150px) minmax(0,1fr) auto 40px;gap:12px;align-items:center;font-size:14px;padding:6px 0;font-variant-numeric:tabular-nums lining-nums;}
+.pl-c>:first-child{overflow-wrap:anywhere;min-width:0;}.pl-c i{background:var(--accent);}.pl-c small{font-size:13px;color:#636366;text-align:right;}
+#pl-mdiff{font-size:12.5px;color:#636366;padding-top:8px;border-top:.5px solid var(--sep);}#pl-earlier{min-height:40px;font-size:14px;}
 .pp-fold .card{box-shadow:none!important;padding:8px 0!important;margin:0!important;border-radius:0;}
 .cp-row{padding:12px 0;border-top:.5px solid var(--sep);}.card-title+.cp-row,.pp-fold>div>.cp-row:first-child{border-top:0;}
 .cp-row .t{display:flex;justify-content:space-between;gap:12px;font-size:16px;font-weight:600;overflow-wrap:anywhere;}.cp-row .t b{white-space:nowrap;}.cp-row .s{font-size:13px;color:#636366;margin-top:1px;overflow-wrap:anywhere;}.cp-row .s.o{color:#8F5E00;}.cp-row.nb{position:relative;}.cp-row.nb>.s{padding-right:58px;}.cp-row.nb>.pp-b{position:absolute;right:0;bottom:8px;margin:0;}
@@ -1919,7 +1951,7 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
 .dx-s{display:flex;justify-content:space-between;gap:10px;padding:11px 14px;font-size:14px;color:#636366;border-bottom:.5px solid var(--sep);background:#FAFBFD;}.dx-s span{min-width:0;overflow-wrap:anywhere;}.dx-s b{color:var(--label);font-size:15px;white-space:nowrap;}
 @media(max-width:375px){.dx-g .l{font-size:13px;}.dx-g .b{font-size:17px;}.dx-g.sm .b{font-size:14px;}.dx-g.sm .ln:not(.l){font-size:13px;}.dx-seg button{padding:0 2px;}}@media(max-width:345px){.dx{padding-left:12px;padding-right:12px;}.dx-seg button{font-size:12px;}.dx-g .b{font-size:15px;}.dx-g.sm .b,.dx-g.sm .ln:not(.l){font-size:12px;}.dx-g .l{font-size:13px;}.dx-t{gap:16px;}}
 @media(min-width:1000px){.dx-2{display:grid;grid-template-columns:430px minmax(0,1fr);gap:0 20px;align-items:start;}}
-@media(min-width:1000px){#sup-list{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;align-items:start;}#sup-list>.open{grid-column:1/-1;}#pl-content,.pl-chips,#pl-era-row{max-width:760px;}}
+@media(min-width:1000px){#sup-list{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;align-items:start;}#sup-list>.open{grid-column:1/-1;}}
 /* v15.39.0 Payments page */
 .pp-top{display:flex;gap:12px;align-items:center;margin-bottom:12px;}.pp-top>.btn{flex:1;max-width:320px;}
 .pp-ck{margin-left:auto;min-height:44px;background:none;border:0;padding:0;font-family:var(--font);font-size:12px;line-height:1.4;color:var(--label2);text-align:right;white-space:nowrap;cursor:pointer;}.pp-ck span,.pp-ck b{display:block;}.pp-ck b{color:var(--accent-text);font-weight:600;font-size:13px;}
@@ -2032,6 +2064,15 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
 .inv-ph{width:50px;height:62px;border-radius:9px;object-fit:cover;object-position:50% 22%;flex-shrink:0;align-self:flex-start;margin:1px 12px 0 0;background:#F2F2F7;box-shadow:0 0 0 .5px rgba(0,0,0,.12);}
 .inv-ph.none{display:flex;align-items:center;justify-content:center;color:#A5A5AC;}
 
+/* v15.79.0: two columns on a laptop. .lp = two halves, .lp.n = narrow left. Below 1000px the parts follow each other as before. */
+.lp-c{max-width:760px;margin:0 auto;}
+@media(min-width:1000px){
+  .lp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 18px;align-items:start;}.lp.n{grid-template-columns:minmax(0,430px) minmax(0,1fr);}
+  .lp>*{min-width:0;}.lp-c,.pw{max-width:none;}
+  .cp-row{display:grid;grid-template-columns:minmax(0,1fr) auto 64px;gap:0 14px;align-items:center;}.cp-row .t{display:contents;}.cp-row .t span{grid-column:1;}.cp-row .t b{grid-area:1/3/span 3;text-align:right;}.cp-row .s,.cp-row.nb>.s{grid-column:1;padding-right:0;}.cp-row>.pp-b,.cp-row.nb>.pp-b{grid-area:1/2/span 3;position:static;margin:0;}
+  .lp .ui-group-h:first-child{margin-top:0;}.lp .stat-grid{grid-template-columns:1fr 1fr;}#outreach-page-content .lp>div+div{padding-top:43px;}
+  .cs-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;}.cs-bar .pl-chips{margin:0;}.cs-bar .card{background:none;box-shadow:none;border:0;padding:0;margin:0;}.cs-bar .row2{gap:14px;}.cs-bar .fg{display:flex;align-items:center;gap:8px;}.cs-bar label{margin:0;}.cs-bar input{width:160px;}
+}
 /* ── Laptop: bulk toolbar sits in the content column as one row ── */
 @media(min-width:768px){
   .ui-bulkbar{display:flex;align-items:center;gap:10px;max-width:640px;padding:6px 8px 6px 16px;border-radius:999px;}
@@ -2715,21 +2756,22 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
   <div class="sec-title">More</div>
 
   <!-- Quick actions (v14.74.0: most used first) -->
-  <div class="ui-group-h">Daily</div>
+  <div class="lp">
+  <div><div class="ui-group-h">Daily</div>
   <div class="ui-group">
       <button type="button" class="ui-row" onclick="showSubPage('tracking')"><span class="ui-ico" style="background:#0A84FF;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-5.6-6-10.5a6 6 0 0 1 12 0C18 15.4 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg></span><span class="ui-lbl">Tracking Status</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="showSubPage('labels')"><span class="ui-ico" style="background:#FF9500;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12.5v-8h8l9 9-8 8z"/><circle cx="8" cy="9" r="1.4"/></svg></span><span class="ui-lbl">Shipping Labels</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="showSubPage('payments')"><span class="ui-ico" style="background:#34C759;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg></span><span class="ui-lbl">Payments</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="showSubPage('coupons')"><span class="ui-ico" style="background:#FF2D55;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5V6.5a1 1 0 0 1 1-1h15a1 1 0 0 1 1 1v2a2.5 2.5 0 0 0 0 5v2a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-2a2.5 2.5 0 0 0 0-5z"/><path d="M9.5 9.5l5 5M9.5 14.5h.01M14.5 9.5h.01"/></svg></span><span class="ui-lbl">Coupons</span><span class="ui-chev" aria-hidden="true">›</span></button>
-  </div>
-  <div class="ui-group-h">Stock &amp; Purchases</div>
+  </div></div>
+  <div><div class="ui-group-h">Stock &amp; Purchases</div>
   <div class="ui-group">
       <button type="button" class="ui-row" onclick="showSubPage('stockcount')"><span class="ui-ico" style="background:#34C759;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4.5h6M9 3h6v3H9z"/><path d="M7 4.5H5.5v16h13v-16H17"/><path d="M8.5 13l2.5 2.5 4.5-5"/></svg></span><span class="ui-lbl">Stock Reconciliation</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="showSubPage('suppliers')"><span class="ui-ico" style="background:#8E5A2B;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V9l5 3V9l5 3V5h6v15M2.5 20h19"/></svg></span><span class="ui-lbl">Suppliers &amp; Bills</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="showSubPage('purchases')"><span class="ui-ico" style="background:#5856D6;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h2.6l2 11h10.6l2-8H6.3"/><circle cx="9.5" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/></svg></span><span class="ui-lbl">Purchases Register</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="showSubPage('bulk')"><span class="ui-ico" style="background:#0A84FF;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 19.5h14"/></svg></span><span class="ui-lbl">Bulk Import</span><span class="ui-chev" aria-hidden="true">›</span></button>
-  </div>
-  <div class="ui-group-h">Reports</div>
+  </div></div>
+  <div><div class="ui-group-h">Reports</div>
   <div class="ui-group">
       <button type="button" class="ui-row" onclick="showSubPage('salesbook')"><span class="ui-ico" style="background:#A2845E;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.5h12a2 2 0 0 1 2 2v13H7a2 2 0 0 1-2-2zM5 17.5a2 2 0 0 1 2-2h12M9 8.5h6"/></svg></span><span class="ui-lbl">Sales Book</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="showSubPage('pl')"><span class="ui-ico" style="background:#34C759;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5h16M7 16v-5M12 16V7M17 16v-8"/></svg></span><span class="ui-lbl">P&amp;L Report</span><span class="ui-chev" aria-hidden="true">›</span></button>
@@ -2738,13 +2780,14 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
       <button type="button" id="vc-wtb-row" class="ui-row" onclick="showSubPage('whattobuy')"><span class="ui-ico" style="background:#34C759;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1 12.5H6z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg></span><span class="ui-lbl">What to buy</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" id="vc-cv-row" class="ui-row" onclick="showSubPage('catvisits')"><span class="ui-ico" style="background:#C9933A;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="ui-lbl">Catalogue visits</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="showSubPage('export')"><span class="ui-ico" style="background:#30B0C7;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg></span><span class="ui-lbl">Export to Excel</span><span class="ui-chev" aria-hidden="true">›</span></button>
-  </div>
-  <div class="ui-group-h">Tools</div>
+  </div></div>
+  <div><div class="ui-group-h">Tools</div>
   <div class="ui-group">
       <button type="button" class="ui-row" onclick="showSubPage('bulkedit')"><span class="ui-ico" style="background:#5856D6;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></span><span class="ui-lbl">Bulk Invoice Editor</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="showSubPage('printwait')"><span class="ui-ico" style="background:#0A84FF;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V3.5h10V9M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v6.5H7z"/></svg></span><span class="ui-lbl">Print</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" id="vc-wg-row" class="ui-row" onclick="showSubPage('widget')"><span class="ui-ico" style="background:#5856D6;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><rect x="9" y="6" width="6" height="5" rx="1"/><path d="M9 14.5h6M11 18.5h2"/></svg></span><span class="ui-lbl">iPhone widget</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="toggleSettings()"><span class="ui-ico" style="background:#8E8E93;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg></span><span class="ui-lbl">Settings</span><span class="ui-chev" aria-hidden="true">›</span></button>
+  </div></div>
   </div>
 
   <!-- Settings -->
@@ -2874,7 +2917,7 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
   </div>
 
   <!-- Sync info -->
-  <div class="card">
+  <div class="lp"><div class="card">
     <div class="card-title">☁️ Google Sheets Sync</div>
     <div id="sync-info-rows"></div>
     <button class="btn btn-plain" style="margin-top:8px;" onclick="syncAll(true)">🔄 Sync Now</button>
@@ -2885,7 +2928,7 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
     <div id="vc-bk"></div>
     <button type="button" id="vc-bk-now" class="btn btn-o" style="width:100%;min-height:44px;margin-top:10px;" onclick="vcBkNow()">🗄️ Back up now</button>
     <div id="vc-bk-msg" role="status" style="font-size:13px;margin-top:8px;line-height:1.5;word-break:break-word;"></div>
-  </div>
+  </div></div>
 </div>
 
 <!-- ════ EDIT INVOICE MODAL ════ -->
@@ -12915,14 +12958,14 @@ function handleSetupQR(e){const f=e.target.files[0];if(!f)return;const r=new Fil
 let _csFrom='',_csTo='';
 function buildCourierSpendPage(){
   const now=new Date(),y=now.getFullYear(),fyStart=now.getMonth()>=3?y:y-1,chip=(k,l,t)=>'<button type="button" data-p="'+k+'" title="'+t+'" aria-pressed="false" onclick="setCourierSpendPeriod(\''+k+'\')">'+l+'</button>';
-  return`<div class="ui-scrollrow pl-chips" role="group" aria-label="Period">${chip('thismonth','This month','')+chip('lastmonth','Last month','')+chip('thisquarter','Quarter','This FY quarter')+chip('thisfy','Year','FY '+fyStart+'–'+(fyStart+1))+chip('all','All time','')}</div>
-  <div class="card" style="margin-bottom:0;">
+  return`<div class="cs-bar"><div class="ui-scrollrow pl-chips" role="group" aria-label="Period">${chip('thismonth','This month','')+chip('lastmonth','Last month','')+chip('thisquarter','Quarter','This FY quarter')+chip('thisfy','Year','FY '+fyStart+'–'+(fyStart+1))+chip('all','All time','')}</div>
+  <div class="card" style="margin-bottom:0;" id="cs-dates">
     <div class="row2">
       <div class="fg" style="margin-bottom:0;"><label>From</label><input type="date" id="cs-from" onchange="renderCourierSpend()"/></div>
       <div class="fg" style="margin-bottom:0;"><label>To</label><input type="date" id="cs-to" onchange="renderCourierSpend()"/></div>
     </div>
   </div>
-  <div id="cs-content" style="margin-top:14px;"></div>`;
+  </div><div id="cs-content" style="margin-top:14px;"></div>`;
 }
 function setCourierSpendPeriod(p){
   const r=p==='all'?{from:'2026-03-02',to:today()}:getDateRange(p);
@@ -13019,11 +13062,11 @@ function renderCourierSpend(){
     el.innerHTML=`<div class="card"><div style="color:#aaa;text-align:center;padding:26px;">No dispatched orders between ${fmtDate(from)} and ${fmtDate(to)}.</div></div>`;
     return;
   }
-  el.innerHTML=`
+  el.innerHTML=`<div class="lp n"><div>
     <div class="stat-grid" style="margin-bottom:14px;">
       <div class="stat-card"><div class="stat-val">${f(tPaid)}</div><div class="stat-lbl">Paid to couriers</div></div>
       <div class="stat-card"><div class="stat-val" style="color:${diff>=0?'#27ae60':'#c0392b'};">${diff>=0?'+':'−'}${f(Math.abs(diff))}</div><div class="stat-lbl">Recovery vs charged</div></div>
-    </div>
+    </div></div><div>
     <div class="card" style="padding:0;overflow:hidden;">
       <div style="padding:14px 16px 10px;">
         <div class="card-title" style="margin-bottom:4px;border:none;padding:0;">🚚 ${fmtDate(from)} → ${fmtDate(to)}</div>
@@ -13039,7 +13082,7 @@ function renderCourierSpend(){
         ${regTotal>0?`<br/>📒 Purchases Register (18% GST rows) for the same dates: <strong>${f(regTotal)}</strong>. A large gap against ${f(tPaid)} means receipts and invoice shipping costs disagree. The register cannot separate couriers, which is why this page uses the per-AWB figures.`:''}
       </div>
     </div>
-    <button class="btn btn-o" style="width:100%;margin-top:12px;" onclick="exportCourierSpend()">⬇️ Download CSV</button>`;
+    <button class="btn btn-o" style="width:100%;margin-top:12px;" onclick="exportCourierSpend()">⬇️ Download CSV</button></div></div>`;
 }
 function exportCourierSpend(){
   const el=document.getElementById('cs-content');if(!el)return;
@@ -13361,7 +13404,7 @@ function vcPurList(){
 }
 function buildPurchasesPage(){
   const sum=(l,k)=>l.reduce((t,p)=>t+(parseFloat(p[k])||0),0),ym=today().slice(0,7),now=purchases.filter(p=>p&&String(toISODate(p.date)||'').slice(0,7)===ym),all=purchases.filter(Boolean);
-  return`<div class="pp-boxes two" id="pp-top"><div><small>Spent this month</small><b>${vcAmt(sum(now,'amount'))}</b><small>${vcAmt(sum(all,'amount'))} in all</small></div><div><small>GST you can claim</small><b>${vcAmt(sum(now,'gstAmt'))}</b><small>this month · ${vcAmt(sum(all,'gstAmt'))} in all</small></div></div>
+  return`<div class="lp n"><div><div class="pp-boxes two" id="pp-top"><div><small>Spent this month</small><b>${vcAmt(sum(now,'amount'))}</b><small>${vcAmt(sum(all,'amount'))} in all</small></div><div><small>GST you can claim</small><b>${vcAmt(sum(now,'gstAmt'))}</b><small>this month · ${vcAmt(sum(all,'gstAmt'))} in all</small></div></div>
   <details class="card pp-fold pp-folds" id="pp-add"><summary>➕ Add purchase or expense<span><i>›</i></span></summary><div>
     <div style="font-size:12px;color:#888;margin-bottom:12px;line-height:1.5;">Packaging &amp; consumables (courier bags, tape…) count as an expense in the P&amp;L, not in GST. Purchases with GST (suits 5%, India Post 18%) work as before.</div>
     <div class="fg"><label>Type</label>
@@ -13401,8 +13444,8 @@ function buildPurchasesPage(){
     </div>
     <button class="btn btn-p" onclick="savePurchaseEntry()">💾 Save Entry</button>
   </div></details>
-  <div id="pp-list">${vcPurList()}</div>
-  ${all.some(isPackagingPurchase)?`<div style="text-align:center;font-size:13px;color:#636366;padding:8px;">Packaging so far ${vcAmt(sum(all.filter(isPackagingPurchase),'amount'))}</div>`:''}`;
+  </div><div><div id="pp-list">${vcPurList()}</div>
+  ${all.some(isPackagingPurchase)?`<div style="text-align:center;font-size:13px;color:#636366;padding:8px;">Packaging so far ${vcAmt(sum(all.filter(isPackagingPurchase),'amount'))}</div>`:''}</div></div>`;
 }
 function calcPurGST(){
   const amt=parseFloat(document.getElementById('pp-amt')?.value)||0;
@@ -13468,8 +13511,8 @@ function buildPLPage(){
   const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const fyStart=m>=3?y:y-1;
   const chip=(k,l,t)=>'<button type="button" data-p="'+k+'" title="'+t+'" aria-pressed="false" onclick="setPLPeriod(\''+k+'\')">'+l+'</button>';
-  return'<div class="ui-scrollrow pl-chips" role="group" aria-label="Period">'+chip('thismonth','This month',MONTHS[m]+' '+y)+chip('lastmonth','Last month',m===0?MONTHS[11]+' '+(y-1):MONTHS[m-1]+' '+y)+chip('thisquarter','Quarter','This FY quarter')+chip('thisfy','Year','Financial year '+fyStart+'–'+(fyStart+1))+chip('all','All time','All bills')+'</div>'
-    +'<div id="pl-era-row">'+plEraRowHTML()+'</div><div id="pl-content"></div>';
+  return'<div class="pl-bar"><div class="ui-scrollrow pl-chips" role="group" aria-label="Period">'+chip('thismonth','This month',MONTHS[m]+' '+y)+chip('lastmonth','Last month',m===0?MONTHS[11]+' '+(y-1):MONTHS[m-1]+' '+y)+chip('thisquarter','Quarter','This FY quarter')+chip('thisfy','Year','Financial year '+fyStart+'–'+(fyStart+1))+chip('all','All time','All bills')+'</div>'
+    +'<div id="pl-era-row">'+plEraRowHTML()+'</div></div><div id="pl-content"></div>';
 }
 // v14.47.0: which sales the P&L covers. 'all' (default) = every bill in the period, with a
 // pre-GST / GST era split when the period spans the GST start date; 'pre' = bills before it;
@@ -13504,6 +13547,34 @@ function setPLPeriod(p){
   renderPLContent(d.inv,d.pur,d.opts);
 }
 function renderPLSubPage(){setPLPeriod('thismonth');}
+// v15.78.0: MONTH BY MONTH (laptop). Every month is worked out by renderPLContent itself, so it says the same as the page for that month.
+// One month chosen: the last six. Otherwise the months of the chosen period, from the first bill on.
+let _plAllMonths=false;
+function _plMonths(era){
+  const add=(m,n)=>{const [y,k]=m.split('-').map(Number),t=y*12+k-1+n;return Math.floor(t/12)+'-'+String(t%12+1).padStart(2,'0');};
+  const now=today().slice(0,7),one=_plPeriod==='thismonth'||_plPeriod==='lastmonth';
+  let from=add(now,-5),to=now;
+  if(!one){
+    const rg=_plPeriod==='all'?{from:'2026-03-02',to:today()}:getDateRange(_plPeriod);
+    const first=invoices.reduce((a,i)=>{const d=String(i.invDate||'').slice(0,10);return d>=rg.from&&(!a||d<a)?d:a;},'');
+    from=(first||rg.from).slice(0,7);if(from<rg.from.slice(0,7))from=rg.from.slice(0,7);if(rg.to.slice(0,7)<to)to=rg.to.slice(0,7);if(from>to)from=to;
+  }
+  const out=[],c=gstEraStart();
+  for(let m=to;m>=from&&out.length<120;m=add(m,-1)){
+    const a=m+'-01',z=m+'-31',i=invoices.filter(x=>x.invDate>=a&&x.invDate<=z&&(!c||era==='all'||(era==='gst')===isGstEraInv(x)));
+    const r=renderPLContent(i,purchases.filter(x=>x.date>=a&&x.date<=z),{era,cutoff:c,from:a,to:z,calcOnly:true});
+    out.push({m,n:r.bills,s:r.sales,p:r.netProfit});
+  }
+  return{one,list:out};
+}
+function _plMonthsHTML(era,net){
+  const {one,list}=_plMonths(era),w=n=>(n<0?'− ':'')+'₹'+Math.round(Math.abs(n)).toLocaleString('en-IN'),mx=Math.max(1,...list.map(x=>Math.abs(x.p)));
+  const chosen=one?getDateRange(_plPeriod).from.slice(0,7):'',more=list.length-6,sum=list.reduce((a,x)=>a+x.p,0);
+  return'<div class="card" id="pl-months"><div class="card-title">'+(one?'Last 6 months':'Month by month')+'</div><table class="pl-m"><tr><th>Month</th><th>Bills</th><th>Sales</th><th class="b"></th><th>Profit</th></tr>'
+    +list.map((x,i)=>'<tr data-m="'+x.m+'" data-n="'+x.n+'" data-s="'+x.s+'" data-p="'+x.p+'"'+(x.m===chosen?' class="on"':'')+(i>5&&!_plAllMonths?' hidden':'')+'><td>'+vcMonthName(x.m)+'</td><td>'+x.n+'</td><td>'+w(x.s)+'</td><td class="b"><i'+(x.p<0?' class="neg"':'')+' style="width:'+(Math.abs(x.p)/mx*100).toFixed(1)+'%"></i></td><td'+(x.p<0?' class="neg"':'')+'>'+w(x.p)+'</td></tr>').join('')+'</table>'
+    +(more>0?'<button type="button" class="vc-ln" id="pl-earlier" onclick="_plAllMonths=!_plAllMonths;setPLPeriod(_plPeriod)"><span>'+(_plAllMonths?'Show only the last 6 months':more+' earlier month'+(more===1?'':'s'))+'</span><span>'+(_plAllMonths?'':'›')+'</span></button>':'')
+    +(!one&&Math.abs(sum-net)>=1?'<div id="pl-mdiff">The months add up to '+w(sum)+'. The rest is courier bills or returns that belong to more than one month.</div>':'')+'</div>';
+}
 // v14.68.0: COST OF SUITS SOLD comes from each bill, so only pieces actually sold count.
 // (Before, suit purchases in the period were the cost, so unsold stock showed as a loss.)
 // A bill line with no cost price gets an ESTIMATED cost: pre-discount suit price / 1.20
@@ -13547,6 +13618,7 @@ function renderPLContent(filtInv,filtPur,plOpts){
   // Their credit notes must be dropped too, or the reversal would double-count.
   const _plAllInv=filtInv;
   const _voidIds=new Set(_plAllInv.filter(isVoidInvoice).map(i=>String(i.id)));
+  const _voidAny=new Set(invoices.filter(isVoidInvoice).map(i=>String(i.id))); // v15.80.0: of any month. A returned bill is already out of its own month, so its credit note must not come off a later month as well
   const _voidCount=_voidIds.size;
   const _voidAmt=parseFloat(_plAllInv.filter(isVoidInvoice).reduce((s,i)=>s+(parseFloat(i.grandTotal)||0),0).toFixed(2));
   filtInv=_plAllInv.filter(i=>!isVoidInvoice(i));
@@ -13581,7 +13653,7 @@ function renderPLContent(filtInv,filtPur,plOpts){
     if(!cn.cnDate)return false;
     // v14.31.0: the invoice this CN reverses was already removed above — deducting the CN
     // as well would subtract the same sale twice.
-    if(_voidIds.has(String(cn.refInvId)))return false;
+    if(_voidAny.has(String(cn.refInvId)))return false;
     // v14.47.0: in a Pre-GST or GST era view, a credit note follows the bill it reverses
     if(plOpts.era!=='all'&&_cnEra(cn)!==plOpts.era)return false;
     const d=toISODate(cn.cnDate)||'';
@@ -13593,7 +13665,7 @@ function renderPLContent(filtInv,filtPur,plOpts){
 
  // v14.48.0: debit notes follow the same rules as credit notes
   const filtDNs=debitNotes.filter(dn=>{
-    if(_voidIds.has(String(dn.refInvId)))return false;
+    if(_voidAny.has(String(dn.refInvId)))return false;
     if(plOpts.era!=='all'&&_cnEra(dn)!==plOpts.era)return false;
     const d=String(toISODate(dn.dnDate)||'');
     return _cnFrom?d>=_cnFrom&&d<=_cnTo:true;
@@ -13738,12 +13810,12 @@ function renderPLContent(filtInv,filtPur,plOpts){
             ${tr('Net revenue (excl. GST)','excl',true)}
           </tbody>
         </table></div>
-        <div style="font-size:11px;color:#888;margin-top:8px;">Cancelled/Returned bills excluded, as in the statement below. Costs and purchases are not split: they follow the period.</div>
+        <div style="font-size:11px;color:#888;margin-top:8px;">Cancelled/Returned bills excluded, as in the P&L statement. Costs and purchases are not split: they follow the period.</div>
       </div>`;
     }
   }
 
-  if(plOpts.calcOnly)return{netProfit,estBills:_cos.estBills.length,estIncl:_cos.estIncl,bills:filtInv.length}; // v14.68.0: Dashboard box
+  if(plOpts.calcOnly)return{netProfit,sales:parseFloat((grossRev+_voidShipCharged).toFixed(2)),estBills:_cos.estBills.length,estIncl:_cos.estIncl,bills:filtInv.length}; // v14.68.0: Dashboard box
   // v14.68.0: bills whose cost had to be estimated
   const _estShow=_cos.estBills.slice().sort((a,b)=>String(b.invDate).localeCompare(String(a.invDate)));
   const estFlagHTML=_estShow.length?`<div style="background:#fff8ee;border:1px solid #f0c27a;border-radius:8px;padding:10px 12px;margin:8px 0;font-size:12px;color:#7a5a20;line-height:1.5;">
@@ -13757,14 +13829,14 @@ function renderPLContent(filtInv,filtPur,plOpts){
   const _sal=_r(grossRev+_voidShipCharged),_gst=_r((anyGST||totalCreditGST||totalDebitGST?gstOnSuits:0)+gstOnShipPL),_n=_cos.estBills.length,_keep=_sal>0?Math.round(Math.abs(netProfit)/_sal*100):0;
   const _ln=(l,v,b)=>'<div class="pl-l"><span>'+l+'</span><b data-v="'+v+'"'+(b?' style="color:'+(v>=0?'#1A6E37':'#B3261E')+';"':'')+'>'+_w(v)+'</b></div>';
   const _per=_plPeriod==='all'?'all time':(getDateRange(_plPeriod).label||'this period'),_had=['pl-full','pl-ch'].filter(i=>document.getElementById(i)?.open);
-  el.innerHTML=`
+  el.innerHTML=`<div class="pl-2"><div class="pl-a">
     <div class="card"><div class="list-sub" style="font-size:13px;">${netProfit>=0?'Profit':'Loss'}, ${esc(_per)}${plOpts.era!=='all'?' · '+_eraLbl:''}</div><div class="pl-big" style="color:${netProfit>=0?'#1A6E37':'#B3261E'};">${_w(Math.abs(netProfit))}</div><div class="list-sub" style="font-size:13px;">${!filtInv.length?'No sales in this period':_sal>0?'₹'+_keep+(netProfit>=0?' kept from':' lost on')+' every ₹100 of sales':''}</div></div>
     <div class="card" id="pl-sum"><div class="card-title">How it adds up</div>${_ln('Sales, '+filtInv.length+' bill'+(filtInv.length===1?'':'s'),_sal)}${_gst?_ln('GST in those sales',-_gst):''}${_ln('Cost of suits'+(itcSuitsPL>0?', without GST':''),-cogs)}${_ln('Paid to couriers'+(ipCostIncl>0&&itcOnIP>0?', without GST':''),-_r(shipNetCost))}${packCost>0?_ln('Packaging',-packCost):''}${_ln('<b>'+(netProfit>=0?'Profit':'Loss')+'</b>',netProfit,1)}</div>
     ${_n?`<div class="card pp-warn" style="display:flex;align-items:center;justify-content:space-between;gap:12px;"><span>${_n===1?'1 bill has':_n+' bills have'} no cost price, so this profit is partly a guess</span><button type="button" class="ui-linkbtn" style="white-space:nowrap;" data-vc-cost="${esc(String(_estShow[0].id))}" onclick="vcOpenBulkCost(this.dataset.vcCost)">Add costs ›</button></div>`:''}
+    </div><div class="pl-b">${_plMonthsHTML(plOpts.era,netProfit)}${chEntries.length?'<div class="card" id="pl-chan"><div class="card-title">Where the sales came from</div>'+chEntries.map(([ch,amt])=>{const p=grossRevRaw>0?amt/grossRevRaw*100:0;return'<div class="pl-c"><span>'+esc(ch)+'</span><i style="width:'+p.toFixed(1)+'%"></i><b>₹'+Math.round(amt).toLocaleString('en-IN')+'</b><small>'+Math.round(p)+'%</small></div>';}).join('')+'</div>':''}</div>
     <div class="card pp-folds"><details class="pp-fold" id="pl-full"><summary>Full statement with GST<span><i>›</i></span></summary><div>
     ${splitHTML}
-    ${splitHTML}
-    <div class="card">
+    <div class="card pl-st">
       <div class="card-title">📊 P&L Statement — ${filtInv.length} invoice(s)${plOpts.era!=='all'?' · '+_eraLbl:''}${_voidCount>0?' · '+_voidCount+' cancelled/returned excluded':''}</div>
 
       ${head('💰 Revenue')}
@@ -13813,7 +13885,7 @@ function renderPLContent(filtInv,filtPur,plOpts){
         filtInv.length+' sale(s) · '+filtPur.length+' purchase(s) entered'+(_cos.estBills.length?' · '+_cos.estBills.length+' bill(s) at estimated cost':'')+' · Consult your CA before filing')}
     </div>
 
-    ${anyGST?`<div class="card">
+    ${anyGST?`<div class="card pl-gst">
       <div class="card-title">🧾 GST Position</div>
       <div style="font-size:12px;color:#888;margin-bottom:12px;">Summary for GSTR-3B filing. Share with your CA.</div>
 
@@ -13861,12 +13933,12 @@ function renderPLContent(filtInv,filtPur,plOpts){
           </div>
           <div style="background:#e2d4bc;border-radius:3px;height:6px;"><div style="background:var(--gold);border-radius:3px;height:6px;width:${p}%;"></div></div>
         </div>`;}).join(''):'<div style="color:#636366;text-align:center;padding:16px;">No sales data</div>'}
-    </div></details></div>`;
+    </div></details></div></div>`;
   _had.forEach(i=>{document.getElementById(i).open=true;});
 }
 
 function buildLabelPage(){
-  return`<div class="card"><div class="card-title">📋 Customer Details</div>
+  return`<div class="lp"><div><div class="card"><div class="card-title">📋 Customer Details</div>
     <div class="fg"><label>Name *</label><input id="lbl-to-name" placeholder="Customer name"/></div>
     <div class="row2">
       <div class="fg"><label>Shipping Phone</label><input id="lbl-to-ph" placeholder="Mobile number" type="tel"/></div>
@@ -13878,12 +13950,12 @@ function buildLabelPage(){
       <div class="fg"><label>Bill / Invoice No.</label><input id="lbl-inv-no" placeholder="INV-001"/></div>
       <div class="fg"><label>Tracking No.</label><div style="display:flex;gap:8px;align-items:stretch;"><input id="lbl-tracking2" placeholder="EE123456789IN" style="flex:1;"/><button type="button" class="btn btn-o" onclick="openTrackScanner('lbl-tracking2')" title="Scan the barcode or printed number on the receipt" style="flex:0 0 auto;min-height:48px;padding:0 14px;font-size:18px;">📷</button></div></div>
     </div></div>
-    <div class="card"><div class="card-title">🏠 From Address</div>
+    </div><div><div class="card"><div class="card-title">🏠 From Address</div>
     <div style="font-size:12px;color:#888;margin-bottom:10px;">Brand name "Vismaad Creations" is printed automatically — enter address only below.</div>
     <div class="fg"><label>Address</label><textarea id="lbl-from-addr" placeholder="Street, City, Punjab, Pincode" rows="3"></textarea></div>
     <div class="fg"><label>Phone</label><input id="lbl-from-ph" placeholder="+91 XXXXX XXXXX"/></div></div>
     <button class="btn btn-g" id="vc-trial-label-btn" style="margin-bottom:10px;" onclick="vcTrialFromLabelPage()">🏷 Print Label</button>
-    <button class="btn btn-o btn-sm" style="margin-bottom:24px;" onclick="printLabel()">📦 Address-only label (Half A4)</button>
+    <button class="btn btn-o btn-sm" style="margin-bottom:24px;" onclick="printLabel()">📦 Address-only label (Half A4)</button></div></div>
     <div style="height:env(safe-area-inset-bottom);"></div>`;
 }
 
@@ -13913,7 +13985,7 @@ function buildExportPage(){
       <span style="display:block;font-size:12px;color:#888;margin-top:4px;line-height:1.5;">Sales exports include only Tax Invoices dated ${gstEraStart()?'on or after '+fmtDate(gstEraStart()):'from your first Tax Invoice'}. Untick to export every bill, pre-GST included.</span>
     </label>
 
-    <div style="font-size:12px;font-weight:600;color:var(--brown);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;">Quick Periods</div>
+    <div class="lp"><div><div style="font-size:12px;font-weight:600;color:var(--brown);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;">Quick Periods</div>
     <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px;">
       <button class="btn btn-o" onclick="doExport('sales','thismonth')">📅 This Month — ${thisMonName}</button>
       <button class="btn btn-o" onclick="doExport('sales','lastmonth')">📅 Last Month — ${lastMonName}</button>
@@ -13922,7 +13994,7 @@ function buildExportPage(){
       <button class="btn btn-o" onclick="doExport('sales','all')">📅 All Time — Every invoice</button>
     </div>
 
-    <div style="font-size:12px;font-weight:600;color:var(--brown);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;">Custom Date Range</div>
+    </div><div><div style="font-size:12px;font-weight:600;color:var(--brown);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;">Custom Date Range</div>
     <div class="row2" style="margin-bottom:10px;">
       <div class="fg"><label>From</label><input type="date" id="exp-from"/></div>
       <div class="fg"><label>To</label><input type="date" id="exp-to" value="${today()}"/></div>
@@ -13934,7 +14006,7 @@ function buildExportPage(){
       <button class="btn btn-g gst-only" onclick="doExport('gst','thisfy')">🧾 GST Summary — ${fyLabel}</button>
       <div class="gst-only"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><input type="month" id="gp-month" aria-label="Month for the GST pack" value="${gpPrevMonth(today())}" style="flex:1 1 150px;min-width:0;padding:10px 12px;border-radius:8px;border:1.5px solid var(--border);"/><button class="btn btn-g" style="flex:1 1 180px;width:auto;" onclick="vcGpFromReports()">📤 Monthly GST pack for CA</button></div></div>
       <button class="btn btn-o" onclick="doExport('inventory','all')">📦 Inventory Register</button>
-    </div>
+    </div></div></div>
   </div>`;
 }
 
@@ -15779,7 +15851,7 @@ async function renderOutreachPage(){
   };
   const every=getPendingDeliveryReviews(_reviewDateFilter,true),deliveryReviews=every.filter(x=>!x.skipped),skipped=every.filter(x=>x.skipped),n=deliveryReviews.length+followups.length,rn=deliveryReviews.length;
   const older=getPendingDeliveryReviews('all').length-rn;
-  let html=vcHead('To send now',n+' customer'+(n===1?'':'s'))+'<div class="gb" id="out-now">'+(n?deliveryReviews.map(revRow).join('')+followups.map(fuRow).join(''):'<div class="gb-n">Nobody to write to now.</div>')
+  let html='<div class="lp"><div>'+vcHead('To send now',n+' customer'+(n===1?'':'s'))+'<div class="gb" id="out-now">'+(n?deliveryReviews.map(revRow).join('')+followups.map(fuRow).join(''):'<div class="gb-n">Nobody to write to now.</div>')
     +(rn>1?`<div class="gb-f" style="display:flex;gap:8px;"><button type="button" class="btn btn-p" onclick="bulkSendReviews()">Send all${followups.length?' delivered':''} (${rn})</button><button type="button" class="btn btn-o pp-more" style="width:auto;" aria-label="More for all" data-k="all" data-n="${rn}" onclick="vcOutMenu(this)">…</button></div>`:'')+'</div>';
   const days={'7':'last 7 days','30':'last 30 days','90':'last 90 days','all':'all time'},fold=(k,t,r,h)=>vcFold('out-'+k,t,r,h,_outOpen.has(k),"_outFold('"+k+"',this.open)");
   let fest='',folds='';
@@ -15847,7 +15919,7 @@ async function renderOutreachPage(){
   folds+=fold('skip','Skipped',skipped.length,skipped.map(revRow).join('')||'<div class="gb-n">Nobody skipped.</div>');
   folds+=fold('days','Delivered bills from the '+days[_reviewDateFilter],older>0?older+' older':'','<div style="display:flex;gap:6px;flex-wrap:wrap;">'+Object.keys(days).sort((a,b)=>a==='all'?1:b==='all'?-1:a-b).map(v=>`<button type="button" class="btn ${_reviewDateFilter===v?'btn-p':'btn-o'} btn-sm" style="width:auto;margin:0;" aria-pressed="${_reviewDateFilter===v}" onclick="setReviewDateFilter('${v}')">${v==='all'?'All time':v+' days'}</button>`).join('')+'</div>');
   folds+=`<button type="button" class="pp-line" id="out-pause" onclick="toggleFuPause()"><span style="color:inherit;">${isFuPaused()?'Resume follow-ups':'Pause follow-ups'}<small style="display:block;color:#636366;font-size:12px;">${isFuPaused()?'Paused. Customers whose 45 days pass while paused are left out.':'For customers with no order for 45 days or more'}</small></span><span><i>›</i></span></button>`;
-  html+='<div class="card pp-folds">'+folds+'</div>';
+  html+='</div><div><div class="card pp-folds">'+folds+'</div></div></div>';
 
   html+=`<div style="height:env(safe-area-inset-bottom);"></div>`;
 
@@ -18857,7 +18929,7 @@ function _dsBar(el,sups){
   if(sel._h!==h){sel.innerHTML=h;sel._h=h;}
   sel.value=_dsSupFilter;sel.hidden=sups.size<2; // one supplier: nothing to choose
 }
-// ── v15.78.0: SEND THE DROPSHIP ACCOUNT TO THE SUPPLIER (WhatsApp message with a link, or a phone-sized PDF) ──
+// ── v15.81.0: SEND THE DROPSHIP ACCOUNT TO THE SUPPLIER (WhatsApp message with a link, or a phone-sized PDF) ──
 // ── same as in s/app.js (tests/test_supplier_link checks it) ──
 function supCalc(l){
   const p=v=>Math.round((v||0)*100),sum=(x,k)=>x.reduce((a,b)=>a+p(b[k]),0)/100,due=[],paid=[],by={};
@@ -19351,7 +19423,7 @@ function renderDSReport(){
   const listHtml=`<div class="gb" id="ds-list-card"><div class="dx-t" role="group" aria-label="Which suits to show">${tabs}</div>${list.length?`<div class="dx-s">${head}</div><div id="ds-list">${tab==='unpaid'?[...new Set(list.map(r=>r.dsSupId))].map(payGroup).join(''):cap(list,r=>row(r))}</div>`:`<div class="gb-n" id="ds-clear">${none}</div>`}</div>`;
   const fold=(k,id,t,n,h)=>vcFold(id,t,n,h,_dsOpen.has(k),"_dsFold('"+k+"',this.open)");
 
-  document.getElementById('ds-sum').innerHTML=cardHtml+(supNames.size?'<button type="button" class="btn btn-p" id="ds-send" style="width:100%;margin:0 0 16px;" onclick="dsSend(this)">Send to supplier</button>':'')+_dsNoHtml(); // v15.78.0: + Send to supplier
+  document.getElementById('ds-sum').innerHTML=cardHtml+(supNames.size?'<button type="button" class="btn btn-p" id="ds-send" style="width:100%;margin:0 0 16px;" onclick="dsSend(this)">Send to supplier</button>':'')+_dsNoHtml(); // v15.81.0: + Send to supplier
   document.getElementById('ds-body').innerHTML=listHtml+`
     <div class="card pp-folds">
     ${fold('dues','dsd-f-dues','Shipping dues by courier','',_dsDuesHtml()+(courierHtml?`<div class="card" style="margin-bottom:12px;"><div class="card-title">🚚 Courier Breakdown</div>${courierHtml}</div>`:''))}
@@ -21152,11 +21224,11 @@ function vcWtbRender(){
   if(!d.count){el.innerHTML='<div class="card">'+ctl+note+'<div style="color:#636366;">No stock received in this time. Try a longer range.</div></div>';return;}
   const p=d.picks[by],list=d.groups[by];
   const pk=(title,col,arr,empty)=>'<div style="flex:1 1 240px;min-width:0;border-left:4px solid '+col+';padding:4px 0 4px 10px;"><div style="font-weight:700;margin-bottom:4px;">'+title+'</div>'+(arr.length?arr.map(g=>'<div style="margin:6px 0;">'+_wtbLine(g)+'</div>').join(''):'<div style="font-size:13px;color:#636366;">'+empty+'</div>')+'</div>';
-  el.innerHTML='<div class="card">'+ctl+note
-    +'<div style="display:flex;gap:14px;flex-wrap:wrap;">'+pk('👍 Buy more','#34C759',p.more,'Nothing stands out yet.')+pk('✋ Go slow','#FF9500',p.slow,'Nothing is stuck.')+'</div></div>'
-    +'<div class="card"><div class="card-title">'+({fabric:'By fabric',band:'By price',supplier:'By supplier'})[by]+'</div>'
+  el.innerHTML='<div class="lp n"><div><div class="card">'+ctl+note
+    +'<div style="display:flex;gap:14px;flex-wrap:wrap;">'+pk('👍 Buy more','#34C759',p.more,'Nothing stands out yet.')+pk('✋ Go slow','#FF9500',p.slow,'Nothing is stuck.')+'</div></div></div>'
+    +'<div><div class="card"><div class="card-title">'+({fabric:'By fabric',band:'By price',supplier:'By supplier'})[by]+'</div>'
     +list.map((g,i)=>'<div style="padding:9px 0;'+(i?'border-top:1px solid #E5E5EA;':'')+'">'+_wtbLine(g)+'</div>').join('')
-    +'<div style="font-size:12px;color:#636366;margin-top:10px;line-height:1.45;">Counts suits received in the chosen time. Sales are your bills (cancelled and returned left out, dropship left out). Profit is without GST on GST bills. "est." means no cost price was entered, so 20% profit is assumed. Buy more: at least 3 bought, 60% sold, sells within 45 days. Go slow: under 30% sold with pieces 45+ days old, or selling at a loss.</div></div>';
+    +'<div style="font-size:12px;color:#636366;margin-top:10px;line-height:1.45;">Counts suits received in the chosen time. Sales are your bills (cancelled and returned left out, dropship left out). Profit is without GST on GST bills. "est." means no cost price was entered, so 20% profit is assumed. Buy more: at least 3 bought, 60% sold, sells within 45 days. Go slow: under 30% sold with pieces 45+ days old, or selling at a loss.</div></div></div></div>';
 }
 // ── v15.14.0: INTEREST IN EACH SUIT (Catalogue visits). Code.gs v17 catSuits: {suits:{prodNo:[3D views, Buy Now taps]}} for 62 days. ──
 function vcCsRows(suits,stock,invs,now){
@@ -23189,7 +23261,7 @@ function _scSig(plan){
 
 // ── Page ──
 function buildStockCountPage(){
-  return `<div style="max-width:760px;margin:0 auto;">
+  return `<div class="lp lp-c"><div>
   <div class="card">
     <div class="card-title">📦 Physical stock count</div>
     <div style="font-size:13px;color:#636366;line-height:1.55;margin-bottom:12px;">Type the product number of every piece on the shelf. Repeat a number once for each piece (for example <b>12 12 45</b> means #12 ×2 and #45 ×1). Separate with spaces, commas or new lines. Your list is final: on Apply, every product you list gets exactly that count and every product you don't list is set to 0. Leave out pieces on invoices that are not shipped yet. Your list is kept on this device until you apply or clear it.</div>
@@ -23210,7 +23282,7 @@ function buildStockCountPage(){
   </div>
   <div id="sc-new-card" class="card" style="display:none;"></div>
   <div id="sc-split-card" class="card" style="display:none;"></div>
-  <div class="card">
+  </div><div><div class="card">
     <div class="card-title">🔍 Preview</div>
     <div id="sc-preview"></div>
     <div id="sc-blockers" style="display:none;background:#fdecea;border:1px solid #e6b0aa;border-radius:10px;padding:10px 12px;font-size:13px;color:#922b21;margin:10px 0;line-height:1.55;"></div>
@@ -23224,7 +23296,7 @@ function buildStockCountPage(){
     <div class="btn-row"><button class="btn btn-o" onclick="document.getElementById('sc-restore-input').click()">📂 Choose backup file</button></div>
   </div>
   <div id="sc-last" style="font-size:12px;color:#636366;text-align:center;margin:4px 0 20px;"></div>
-</div>`;
+</div></div>`;
 }
 function scInitPage(){
   const d=scDraft();
@@ -24145,7 +24217,7 @@ function vcSbRender(){
   const legal=S.legalName||'';
   const box=(bg,bd,col,t)=>'<div style="background:'+bg+';border:1px solid '+bd+';border-radius:10px;padding:10px 12px;font-size:13px;color:'+col+';margin-bottom:12px;line-height:1.5;">'+t+'</div>';
   let h='';
-  h+='<div class="card"><div class="card-title">📒 Sales Book</div>';
+  h+='<div class="lp"><div><div class="card"><div class="card-title">📒 Sales Book</div>';
   if(!gstEraStart())h+=box('#fff8e1','#f5c26b','#7a5200','The book starts from your first Tax Invoice. None has been issued yet.');
   h+='<div class="fg"><label>Legal name as on your GST certificate *</label><input id="vc-sb-legal" value="'+esc(legal)+'" placeholder="Name exactly as printed on the certificate" maxlength="120"/></div>';
   h+='<button class="btn btn-o btn-sm" onclick="vcSbSaveLegal()">Save name</button>';
@@ -24167,10 +24239,10 @@ function vcSbRender(){
   }else if(pending.length&&!iss.dups.length){
     h+='<button class="btn btn-p" id="vc-sb-prepare" onclick="vcSbPrepare()">🔄 Sync and prepare pages</button>';
   }
-  h+='</div>';
+  h+='</div></div><div>';
   h+='<div class="card"><div class="card-title">Print a page again</div><div class="row2"><div class="fg"><label>Financial year</label><input id="vc-sb-rp-fy" value="'+esc(_vcFirstFy()&&getFY(today()))+'" placeholder="2026-27"/></div><div class="fg"><label>Page no.</label><input id="vc-sb-rp-page" type="number" min="1" inputmode="numeric"/></div></div><button class="btn btn-o" id="vc-sb-reprint" onclick="vcSbReprint()">🖨️ Print page</button></div>';
   h+=_sbRelayoutCard(); // v14.77.0
-  h+='<div class="card"><div class="card-title">Month summary</div><div class="fg"><label>Month</label><input id="vc-sb-month" type="month" value="'+today().slice(0,7)+'"/></div><button class="btn btn-o" onclick="vcSbMonthPrint()">🖨️ Print summary</button><div style="font-size:12px;color:#888;margin-top:8px;">Not a numbered page. It totals every entry of that month, printed or not, for your CA to compare with the return.</div></div>';
+  h+='<div class="card"><div class="card-title">Month summary</div><div class="fg"><label>Month</label><input id="vc-sb-month" type="month" value="'+today().slice(0,7)+'"/></div><button class="btn btn-o" onclick="vcSbMonthPrint()">🖨️ Print summary</button><div style="font-size:12px;color:#888;margin-top:8px;">Not a numbered page. It totals every entry of that month, printed or not, for your CA to compare with the return.</div></div></div></div>';
   el.innerHTML=h;
 }
 // v14.77.0: WHOLE BOOK IN THE NEW LAYOUT (one date per page). The old page records are first copied to the
@@ -26612,12 +26684,12 @@ function vcCpnRenderPage(){
   const ready=g.active.filter(c=>!c.sentAt).concat(g.reserved,g.active.filter(c=>c.sentAt)),old=g.expired.concat(g.skipped),R=l=>l.map(c=>_vcCpnRow(c,t)).join(''),none=x=>'<div class="list-sub" style="padding:6px 0 10px;">'+x+'</div>';
   const some=l=>R(l.slice(0,_vcCpnMax))+(l.length>_vcCpnMax?'<button type="button" class="vc-ln" onclick="_vcCpnMax+=20;vcCpnRenderPage()"><span>Show more</span><span>'+(l.length-_vcCpnMax)+' left ›</span></button>':'');
   const hits=q?list.slice().sort(by).filter(c=>[c.code,c.name,c.invNo,c.note,c.usedInvNo].some(v=>vcFindTxt(v).includes(q))||vcPhoneFinds(raw,String(c.phones??'').split(','),3)):[];
-  box.innerHTML=(al.alert?'<div class="card pp-warn" role="alert"><strong>⚠️ Margin dropping 2 points or more.</strong> Consider turning new coupons off in Settings.</div>':'')
+  box.innerHTML='<div class="lp"><div>'+(al.alert?'<div class="card pp-warn" role="alert"><strong>⚠️ Margin dropping 2 points or more.</strong> Consider turning new coupons off in Settings.</div>':'')
     +(list.length>4?'<input id="vc-cpn-q" type="search" maxlength="60" aria-label="Search coupons" placeholder="Search code, name, bill or number" value="'+esc(raw)+'" oninput="clearTimeout(_vcCpnTimer);_vcCpnTimer=setTimeout(vcCpnRenderPage,250)"/>':'')
     +(q?'<div class="card"><div class="card-title">Found ('+hits.length+')</div>'+(hits.length?some(hits):none('No coupon found.'))+'</div>'
       :(g.offered.length?'<div class="card"><div class="card-title">Give a coupon? ('+g.offered.length+')</div>'+R(g.offered)+'</div>':'')
       +'<div class="card"><div class="card-title">Ready to use'+(ready.length?' ('+ready.length+')':'')+'</div>'+(ready.length?some(ready):none('No coupons to send.'))+'</div>')
-    +(q?'':'<div class="card pp-folds">'+_cpnFold('cpn-used','Used',g.used.length,g.used.length?some(g.used):none('None yet.'))+_cpnFold('cpn-old','Expired or skipped',old.length,old.length?some(old):none('None.'))+'</div>')
+    +'</div><div>'+(q?'':'<div class="card pp-folds">'+_cpnFold('cpn-used','Used',g.used.length,g.used.length?some(g.used):none('None yet.'))+_cpnFold('cpn-old','Expired or skipped',old.length,old.length?some(old):none('None.'))+'</div>')
     +'<div class="card pp-folds">'+_cpnFold('cpn-cust','Customers: paid, profit, special coupon','',_vcCustCard())
     +_cpnFold('cpn-rules','Coupon rules and margin',vcCpnOn()?'On':'Off','<div class="list-row"><span>New coupons</span><strong>'+(vcCpnOn()?'On since '+esc(vcCpnDmy(cfg.start)):'Off')+'</strong></div>'
       +'<div class="list-row"><span>Average margin, GST bills</span><strong>'+vcCpnPct(n.avg)+'</strong></div>'
@@ -26625,7 +26697,7 @@ function vcCpnRenderPage(){
       +'<div class="list-row"><span>Level when switched on</span><strong>'+vcCpnPct(al.base)+'</strong></div>'
       +'<div class="list-sub" style="margin-top:8px;line-height:1.5;">Every ₹1,500+ order earns ₹50. ₹100 / ₹150 / ₹200 more profit than average earns ₹50 / ₹75 / ₹100. Valid '+CPN_DAYS+' days on orders of ₹1,500 or more, one per order. Missing postage uses your average ('+esc(cpnInr(Math.round(n.ap)))+').</div>'
       +'<button class="btn btn-o btn-sm" style="margin:10px 0 14px;" onclick="toggleCpnSettingsHint()">Change in Settings</button><div class="list-main">Margin history (30 days to each week end)</div>'
-      +wk.map(w=>'<div class="list-row"><span>'+esc(vcCpnDmy(w.end))+'</span><span>'+(w.bills?vcCpnPct(w.margin)+' · '+w.bills+' bill'+(w.bills>1?'s':''):'no bills')+'</span></div>').join(''))+'</div>';
+      +wk.map(w=>'<div class="list-row"><span>'+esc(vcCpnDmy(w.end))+'</span><span>'+(w.bills?vcCpnPct(w.margin)+' · '+w.bills+' bill'+(w.bills>1?'s':''):'no bills')+'</span></div>').join(''))+'</div></div></div>';
   had.forEach(i=>{const d=document.getElementById(i);if(d)d.open=true;});
   const qi=document.getElementById('vc-cpn-q');if(qi&&raw){qi.focus();try{qi.setSelectionRange(raw.length,raw.length);}catch(e){}}
   vcCustRenderList();
@@ -27656,7 +27728,7 @@ function vcApRender(){
   const pg=x=>x+(x===1?' page':' pages'),no=i=>String(i.invNo||'').split('/').pop();
   const row=(id,t,s,b,fn)=>'<div class="pw-r"><div><b>'+t+'</b><small>'+esc(s||'Nothing waiting')+'</small></div>'+(s?'<button type="button" class="btn btn-o btn-sm" id="vc-ap-'+id+'" onclick="'+(fn||'vcApPrint(\''+id+'\')')+'">'+(b||'Print')+'</button>':'')+'</div>';
   const step=(n,t)=>'<div style="display:flex;gap:10px;margin:10px 0;"><div style="flex:0 0 24px;height:24px;border-radius:12px;background:#0071E3;color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;">'+n+'</div><div style="min-width:0;flex:1;font-size:14px;line-height:1.55;">'+t+'</div></div>';
-  el.innerHTML=_apOpen().map(r=>'<div class="card"><div class="card-title">Did it print properly?</div><div class="list-sub" style="overflow-wrap:anywhere;">'+esc(_apWhen(r.createdAt))+' · '+esc(_apSummary(r))+'</div>'
+  el.innerHTML='<div class="lp"><div>'+_apOpen().map(r=>'<div class="card"><div class="card-title">Did it print properly?</div><div class="list-sub" style="overflow-wrap:anywhere;">'+esc(_apWhen(r.createdAt))+' · '+esc(_apSummary(r))+'</div>'
       +'<div class="pw-q"><button type="button" class="btn btn-p" data-ap="'+esc(String(r.id))+'" onclick="vcApYes(this.dataset.ap)">Yes</button><button type="button" class="btn btn-o" data-ap="'+esc(String(r.id))+'" onclick="vcApNo(this.dataset.ap)">No</button></div></div>').join('')
     +'<div class="card"><div class="card-title">Waiting to print</div>'
     +(_apBusy?'<button type="button" class="btn btn-p pw-all" id="vc-ap-all" disabled>Checking the other phone…</button>'
@@ -27665,13 +27737,13 @@ function vcApRender(){
     +row('inv','Invoices, supplier copy',a.inv.length?a.inv.length+' waiting, '+(a.inv.length>1?no(a.inv[0])+' to '+no(a.inv[a.inv.length-1]):no(a.inv[0])):'')
     +(ask?row('ask','Sales Book','Did the last print come out properly?','Answer',"showSubPage('salesbook')"):row('sb','Sales Book',a.sb.length?pg(a.sb.length)+' waiting':''))
     +(a.re.length?row('sbre','Sales Book, again',pg(a.re.length)+' that did not come out'):'')
-    +row('lbl','Parcel labels',lbl.length?lbl.length+' waiting':'')+'</div>'
-    +'<div class="card pp-folds"><button type="button" class="pp-line" onclick="showSubPage(\'labels\')">Make one label<span><i>›</i></span></button><button type="button" class="pp-line" onclick="showSubPage(\'salesbook\')">Open Sales Book<span><i>›</i></span></button>'
+    +row('lbl','Parcel labels',lbl.length?lbl.length+' waiting':'')+'</div></div>'
+    +'<div><div class="card pp-folds"><button type="button" class="pp-line" onclick="showSubPage(\'labels\')">Make one label<span><i>›</i></span></button><button type="button" class="pp-line" onclick="showSubPage(\'salesbook\')">Open Sales Book<span><i>›</i></span></button>'
     +'<details class="pp-fold" id="pw-rem"'+(rem?' open':'')+'><summary>Daily reminder on iPhone<span><i>›</i></span></summary><div>'
     +step(1,'Open the <strong>Shortcuts</strong> app → Automation → <strong>+</strong> → Time of Day. Pick the time and Daily. Choose <strong>Run Immediately</strong>.')
     +step(2,'Add the action <strong>Open URLs</strong> and paste this link:<div id="vc-ap-url" style="font-family:ui-monospace,Consolas,monospace;font-size:12px;background:#F2F2F7;border-radius:8px;padding:8px 10px;word-break:break-all;margin:6px 0;">'+esc(url)+'</div><button type="button" class="btn btn-o btn-sm" onclick="vcApCopyUrl()">Copy link</button>')
     +step(3,'Save. At that time Safari opens this list. Sign in to the app in Safari once, the first time.')
-    +'</div></details></div>';
+    +'</div></details></div></div></div>';
 }
 function vcApCopyUrl(){const t=document.getElementById('vc-ap-url')?.textContent||'';if(_vcCopyNow(t))toast('✅ Copied');else toast('⚠️ Select the link and copy it');}
 // ── hooks: prints made by hand count as printed ──
