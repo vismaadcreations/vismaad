@@ -1,0 +1,22 @@
+// v15.80.0: a suit returned in a later month is taken off the profit once, not twice. Made-up data only.
+const {makeBackend,openApp,waitIdle}=require('./harness');const assert=require('assert');
+const B=(id,d,o={})=>({id,invNo:'T/'+id,invDate:d,grandTotal:2080,suitsTotal:2000,shipping:80,shippingCost:90,discount:0,invoiceStatus:'Active',costPrice:1400,channel:'WhatsApp',custName:'Buyer',itemsArr:[],...o});
+const CN=(ref,d,o={})=>({id:'c'+ref,refInvId:ref,cnDate:d,creditAmount:2000,...o});
+const N='2026-11',X='2026-12';
+let bad=0;const T=(n,f)=>{try{f();console.log('PASS '+n)}catch(e){bad++;console.log('FAIL '+n+'\n  '+String(e.message).slice(0,300))}};
+(async()=>{const be=makeBackend(),p=await openApp(be,{});await waitIdle(p);
+ const calc=async(inv,cn,dn=[],era='all',cut='')=>p.evaluate(([inv,cn,dn,era,cut])=>{invoices=inv;creditNotes=cn;debitNotes=dn;S.gstStartDate=cut;const f=(a,z)=>{const i=inv.filter(i=>i.invDate>=a&&i.invDate<=z&&(era==='all'||(era==='gst')===isGstEraInv(i)));return renderPLContent(i,[],{era,cutoff:cut,from:a,to:z,calcOnly:true}).netProfit};return{nov:f('2026-11-01','2026-11-30'),dec:f('2026-12-01','2026-12-31'),all:f('2026-11-01','2026-12-31')}},[inv,cn,dn,era,cut]);
+ const near=(a,b)=>assert.ok(Math.abs(a-b)<.02,a+' vs '+b);
+ const one=await calc([B('1',N+'-10')],[]);
+ let r=await calc([B('1',N+'-10',{invoiceStatus:'Returned'}),B('2',X+'-03')],[CN('1',X+'-05')]);
+ T('Whole bill returned next month: December keeps only its own profit',()=>near(r.dec,one.nov));
+ T('...and the two months add up to the whole',()=>near(r.nov+r.dec,r.all));
+ r=await calc([B('1',N+'-10',{invoiceStatus:'Cancelled'})],[CN('1',X+'-05')]);T('Cancelled next month: nothing is taken off December',()=>near(r.dec,0));
+ r=await calc([B('1',N+'-10',{invoiceStatus:'Returned',isGST:true})],[CN('1',X+'-05',{isGST:true,gstReversed:95.24})],[],'all',N+'-01');T('GST bill: the same, GST too',()=>near(r.dec,0));
+ r=await calc([B('1',N+'-10',{invoiceStatus:'Returned',isGST:true})],[CN('1',X+'-05',{isGST:true,gstReversed:95.24})],[],'gst',N+'-01');T('GST era only: the same',()=>near(r.dec,0));
+ r=await calc([B('1',N+'-10')],[CN('1',X+'-05',{creditAmount:500})]);T('Bill still active (a price cut or some pieces back): the credit still comes off in its month',()=>{near(r.dec,-500);near(r.nov+r.dec,r.all)});
+ r=await calc([],[CN('gone',X+'-05')]);T('Credit note whose bill is not in the app: as before',()=>near(r.dec,-2000));
+ r=await calc([B('1',N+'-10',{invoiceStatus:'Returned'})],[],[{id:'d1',refInvId:'1',dnDate:X+'-06',amount:300,gst:0}]);T('Debit note on a returned bill: left out the same way',()=>near(r.dec,0));
+ r=await calc([B('1',X+'-02',{invoiceStatus:'Returned'})],[CN('1',X+'-05')]);T('Returned in the same month: as before',()=>{near(r.dec,r.all);assert.ok(Math.abs(r.dec)<100)});
+ r=await calc([B(1,N+'-10',{id:1,invoiceStatus:'Returned'})],[CN('1',X+'-05')]);T('Number or text as the id: the same bill',()=>near(r.dec,0));
+ T('No errors',()=>assert.deepEqual(p.errors,[]));await p.close2();process.exit(bad?1:0)})();
