@@ -31,10 +31,12 @@ function stage(p){
   if(!l)return /transit/i.test(p.status)?1:0;
   if(words(p.to).some(w=>words(l[2]).includes(w)))return 2;
   return /book|accept|pending|info/i.test(l[1])&&p.scans.length<2?0:1}
-// Plain words for a courier's scan; the same rules as vcSay and vcPlace in the app. Unknown words stay as the courier wrote them.
-const place=v=>{const s=str(v).trim().replace(/^(?:Nodal )?Delivery Cent(?:re|er)\s+(?=\S)/i,'');return s.replace(/(?:\s+(?:H\.?O|S\.?O|B\.?O|G\.?P\.?O|RMS|NSH|ICH|PH|SPC|BPC|TMO)\.?)+$/i,'')||s};
-const SAY=new Map([['dispatched',['Left','On the way']],['despatched',['Left','On the way']],['received',['Reached','Reached a post office']],['arrived',['Reached','Reached a post office']],['booked',['Posted from','Posted']],['bagged',['Packed at','Packed to go']],['delivered',['Delivered in','Delivered']],['out for delivery',['Out for delivery in','Out for delivery']]]);
-const say=(e,p)=>{const t=str(e).trim(),at=place(p),w=SAY.get(t.toLowerCase().replace(/^item\s+/,''));return w?(at?w[0]+' '+at:w[1]):[t,at].filter(Boolean).join(', ')};
+// Plain words for a courier's scan; the same rules as vcSay, vcPlace and vcOffice in the app. Unknown words stay as the courier wrote them.
+const place=v=>{const s=str(v).trim().replace(/^(?:Nodal )?Delivery Cent(?:re|er)\s+(?=\S)/i,''),m=s.match(/^MA\s+(\S.*?)\s+RMS\s+SET\s+\d+$/i);if(m)return m[1].toLowerCase().replace(/(^|\s)\S/g,c=>c.toUpperCase());return s.replace(/(?:\s+(?:H\.?O|S\.?O|B\.?O|G\.?P\.?O|RMS|NSH|ICH|PH|SPC|BPC|RS TMO|TMO)\.?)+$/i,'')||s};
+// With the kind of office, so that two offices of one town do not read as the same place
+const office=v=>{const s=str(v).trim(),at=place(v),k=at&&at!==s?s.match(/\s(?:(H\.?O|S\.?O|B\.?O|G\.?P\.?O)|PH|NSH|ICH)\.?$/i):null;return!k||/(?:post office|sorting cent(?:re|er))$/i.test(at)?at:at+(k[1]?' post office':' sorting centre')};
+const SAY=new Map([['dispatched',['Left','On the way']],['despatched',['Left','On the way']],['received',['Reached','Reached a post office']],['arrived',['Reached','Reached a post office']],['booked',['Posted from','Posted']],['bagged',['Packed at','Packed to go']],['delivered',['Delivered in','Delivered']],['out for delivery',['Out for delivery in','Out for delivery']],['taken out for delivery',['Out for delivery in','Out for delivery']],['bag received',['Reached','Reached a post office']],['received at destination',['Reached','Reached a post office']],['bag dispatched',['Left','On the way']]]);
+const say=(e,p)=>{const t=str(e).trim(),w=SAY.get(t.toLowerCase().replace(/^item\s+/,'').replace(/^delivered\s*\(addressee\)$/,'delivered')),at=w&&!/ in$/.test(w[0])?office(p):place(p);return w?(at?w[0]+' '+at:w[1]):[t,at].filter(Boolean).join(', ')};
 const HEAD=['Posted','On the way','In your city','Delivered'];
 
 function clean(d){
@@ -59,7 +61,7 @@ function parcelCard(p,i,many,bill){
   const cp=el('button','copy','Copy number');cp.type='button';cp.onclick=()=>{const ok=()=>{cp.textContent='Copied';setTimeout(()=>{cp.textContent='Copy number'},2000)},bad=()=>{cp.textContent='Press and hold the number'};try{navigator.clipboard.writeText(p.no).then(ok,bad)}catch(e){bad()}};no.append(cp);box.append(no);
   const row=(a,b,t)=>{const r=el('div','scan'),x=el('div');x.append(el('b','',a));if(b)x.append(el('span','s',b));r.append(x,el('span','s',t));box.append(r)};
   p.scans.slice().reverse().forEach(x=>row(say(x[1],x[2]),'',when(x[0])));
-  if(p.booked&&!p.scans.some(x=>/book/i.test(x[1])))row('Posted with '+c.name,p.from?'From '+place(p.from):'',day(p.booked));
+  if(p.booked&&!p.scans.some(x=>/book/i.test(x[1])))row('Posted with '+c.name,p.from?'From '+office(p.from):'',day(p.booked));
   if(!p.scans.length&&!p.booked)box.append(el('p','s','The first scan will show here once '+c.name+' records it.'));
   if(p.updated&&when(p.updated))box.append(el('p','s','Last updated '+when(p.updated)));
   if(c.url&&st<3){const a=el('a','btn','Check '+c.name+' for the latest');a.href=c.url(p.no);a.target='_blank';a.rel='noopener noreferrer';box.append(a)}

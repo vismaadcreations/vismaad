@@ -3,10 +3,15 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.76.0
+APP: Vismaad Creations v15.77.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 31-Dec-2026 - v15.76.0: OPEN THE CHAT OF A USERNAME CUSTOMER. Nothing to set up. Code.gs unchanged. No amount and no saved data is changed. The owner approved it after trying the link on the iPhone.
+LAST_CHANGE: 31-Dec-2026 - v15.77.0: PARCEL STEPS SAY WHICH OFFICE OF A TOWN. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner approved the words.
+(OF1) In the opened steps (Home, Tracking, Sales) and on the customer's page: SO, HO, BO, GPO = "post office"; PH, NSH, ICH = "sorting centre" (vcOffice, vcSay with full). TMO only passes closed bags on, RMS is not certain: town alone. "Left Bathinda City post office, Reached Bathinda sorting centre" was "Left Bathinda City, Reached Bathinda" and read as if the parcel had gone back. The short line of a bill is as before.
+(OF2) Plain words also for Taken out for delivery, Bag Received, Bag Dispatched, Received at Destination, Delivered (Addressee), and for places such as "MA AMBALA RMS SET 1" and "New Delhi RS TMO".
+(OF3) The list of steps says "newest first". After an import, two offices of one town are told apart; the same office still says "again".
+TESTS: test_step_words_v877.js, test_design_small_v843.js, test_links_pages_v801.js. The words are the same in t/app.js; change both.
+PREV_CHANGE: 31-Dec-2026 - v15.76.0: OPEN THE CHAT OF A USERNAME CUSTOMER. Nothing to set up. Code.gs unchanged. No amount and no saved data is changed. The owner approved it after trying the link on the iPhone.
 (OC1) "…" on a waiting or received sale has Open chat when only a username is saved (wa.me/name, payWaChat). WhatsApp Business asks each time; Open link opens the chat.
 (OC2) Remind, Confirm, Send confirmation (Payment received window) and Send on WhatsApp go to that chat with the message in the link, not to the list of chats. With a number nothing changes; with neither, the list of chats opens as before.
 TESTS: test_username_v866.js.
@@ -9417,11 +9422,15 @@ function vcDayWord(v){
 }
 const _vcOn=v=>{const w=vcDayWord(v);return!w?'':/^[TY]/.test(w)?' '+w.toLowerCase():' on '+w;};
 // India Post office codes at the end of a place name say nothing to a reader: "Ambala RMS" is Ambala
-function vcPlace(p){const s=_shTxt(p).replace(/^(?:Nodal )?Delivery Cent(?:re|er)\s+(?=\S)/i,'');return s.replace(/(?:\s+(?:H\.?O|S\.?O|B\.?O|G\.?P\.?O|RMS|NSH|ICH|PH|SPC|BPC|TMO)\.?)+$/i,'')||s;}
-const _VC_SAY=new Map([['dispatched',['Left','On the way']],['despatched',['Left','On the way']],['received',['Reached','Reached a post office']],['arrived',['Reached','Reached a post office']],['booked',['Posted from','Posted']],['bagged',['Packed at','Packed to go']],['delivered',['Delivered in','Delivered']],['out for delivery',['Out for delivery in','Out for delivery']]]);
+function vcPlace(p){const s=_shTxt(p).replace(/^(?:Nodal )?Delivery Cent(?:re|er)\s+(?=\S)/i,''),m=s.match(/^MA\s+(\S.*?)\s+RMS\s+SET\s+\d+$/i);if(m)return m[1].toLowerCase().replace(/(^|\s)\S/g,c=>c.toUpperCase());return s.replace(/(?:\s+(?:H\.?O|S\.?O|B\.?O|G\.?P\.?O|RMS|NSH|ICH|PH|SPC|BPC|RS TMO|TMO)\.?)+$/i,'')||s;}
+// The same with the kind of office, for the list of steps: two offices of one town must not read as the same place.
+// SO, HO, BO, GPO: post office. PH, NSH, ICH: hubs that open and sort bags. TMO only passes closed bags on and RMS is not certain: town alone.
+function vcOffice(p){const s=_shTxt(p),at=vcPlace(p),k=at&&at!==s?(s.match(/\s(?:(H\.?O|S\.?O|B\.?O|G\.?P\.?O)|PH|NSH|ICH)\.?$/i)):null;return!k||/(?:post office|sorting cent(?:re|er))$/i.test(at)?at:at+(k[1]?' post office':' sorting centre');}
+const _VC_SAY=new Map([['dispatched',['Left','On the way']],['despatched',['Left','On the way']],['received',['Reached','Reached a post office']],['arrived',['Reached','Reached a post office']],['booked',['Posted from','Posted']],['bagged',['Packed at','Packed to go']],['delivered',['Delivered in','Delivered']],['out for delivery',['Out for delivery in','Out for delivery']],['taken out for delivery',['Out for delivery in','Out for delivery']],['bag received',['Reached','Reached a post office']],['received at destination',['Reached','Reached a post office']],['bag dispatched',['Left','On the way']]]);
 // A courier's scan in plain words; anything not in the list is shown as the courier wrote it. Not escaped.
-function vcSay(e,p){
-  const t=_shTxt(e),at=vcPlace(p),w=_VC_SAY.get(t.toLowerCase().replace(/^item\s+/,''));
+// full: with the kind of office, for the opened list of steps; without it, for the short line of a bill.
+function vcSay(e,p,full){
+  const t=_shTxt(e),w=_VC_SAY.get(t.toLowerCase().replace(/^item\s+/,'').replace(/^delivered\s*\(addressee\)$/,'delivered')),at=full&&w&&!/ in$/.test(w[0])?vcOffice(p):vcPlace(p);
   return w?(at?w[0]+' '+at:w[1]):[t,at].filter(Boolean).join(' · ');
 }
 // "Bill 087" for this financial year's bills, the full number for any other
@@ -9531,8 +9540,8 @@ function vcSaleTap(e,idx){
 }
 function vcShJourney(inv,idx,n){
   const nos=_shNos(inv),no=nos[n],td=tdGet(no)||{},ci=getCourierInfo(no,inv.dispatchMethod,inv.courierOverride),l=vcShLast(td),many=nos.length>1?' (whole bill)':'';
-  let s=_vcScansList(td.scans).reverse().map(x=>[vcSay(x[1],x[2]),_vcIpIst(x[0]).text]);
-  if(!s.length&&l.e)s=[[vcSay(l.e,l.p),l.full]];
+  let s=_vcScansList(td.scans).reverse().map(x=>[vcSay(x[1],x[2],1),_vcIpIst(x[0]).text]);
+  if(!s.length&&l.e)s=[[vcSay(l.e,l.p,1),l.full]];
   const f=[],add=(k,v)=>{if(v)f.push('<span>'+k+'</span><span>'+esc(v)+'</span>');},paid=parseFloat(inv.shippingCost)||0,chg=parseFloat(inv.shipping)||0,tar=_vcIpTariff(td.tariff),bk=vcBookedIso(td.bookedOn),up=_vcIpIst(td.updatedAt);
   add(esc(ci.name),no);add('Booked at',_shTxt(td.bookedAt));add('Booked on',bk?fmtDate(bk):'');add('Going to',_shTxt(td.destination));add('Took',_vcTook(td));
   if(many&&tar)add('This parcel','₹'+tar.toFixed(2));
@@ -9540,7 +9549,7 @@ function vcShJourney(inv,idx,n){
   add('You paid'+many,paid?'₹'+paid.toFixed(2):'Not entered yet');
   add('Last checked',up?up.text:'Not yet');
   const b=(t,fn)=>'<button type="button" class="btn btn-o btn-sm" onclick="vcShAct('+idx+','+n+',\''+fn+'\')">'+t+'</button>';
-  return'<div class="vjr">'+_shBar(vcShState(inv,no))+'<div>'+(s.length?s.map((x,i)=>'<div class="tl'+(i===s.length-1?' last':'')+'"><b>'+esc(x[0])+'</b><div class="t">'+esc(x[1])+'</div></div>').join(''):'<div class="t" style="padding-bottom:8px;">No scans saved yet.</div>')+'</div><div class="f">'+f.join('')+'</div><div class="bt">'
+  return'<div class="vjr">'+_shBar(vcShState(inv,no))+'<div>'+(s.length>1?'<div class="t" style="padding-bottom:6px;">Newest first</div>':'')+(s.length?s.map((x,i)=>'<div class="tl'+(i===s.length-1?' last':'')+'"><b>'+esc(x[0])+'</b><div class="t">'+esc(x[1])+'</div></div>').join(''):'<div class="t" style="padding-bottom:8px;">No scans saved yet.</div>')+'</div><div class="f">'+f.join('')+'</div><div class="bt">'
     +b('Copy no.','copy')+b(esc(ci.name),'site')+(isVoidInvoice(inv)?'':b('Send','send'))+'</div></div>';
 }
 // Redraws the shipping part of one bill only: quick, and the ticks on other bills stay.
@@ -12183,7 +12192,7 @@ function vcDashJourney(inv,no,w){
   if(!odd&&s.length&&(!l.e||lc(s[0][1])===lc(l.e))&&(!l.p||!_shTxt(s[0][2])||lc(s[0][2])===lc(l.p)))s.shift(); // the line above already says the newest scan
   const f=[],add=(k,v)=>{if(v)f.push('<span>'+esc(k)+'</span><span>'+esc(v)+'</span>');},bk=vcBookedIso(td.bookedOn),up=_vcIpIst(td.updatedAt),on=del?_salesIso(_shTxt(td.deliveredOn)):'';
   add(ci.name,no);
-  if(odd&&!s.some(x=>lc(x[1])===lc(l.e)))add('Last event',vcSay(l.e,l.p));
+  if(odd&&!s.some(x=>lc(x[1])===lc(l.e)))add('Last event',vcSay(l.e,l.p,1));
   if(!s.some(x=>/book/i.test(x[1])))add('Booked',[_shTxt(td.bookedAt),bk?fmtDate(bk):''].filter(Boolean).join(' · '));
   if(!del)add('Going to',_shTxt(td.destination));
   add('Delivered on',on?fmtDate(on):'');add('Took',_vcTook(td));
@@ -12191,7 +12200,7 @@ function vcDashJourney(inv,no,w){
   add('Last checked',up?up.text:'Not yet');
   if(w==='t'){const tr=_vcIpTariff(td.tariff);add('Postage',tr?'₹'+tr.toFixed(2):'');add('Reference',_shTxt(td.bookingRef));}
   const b=(t,fn)=>'<button type="button" class="btn btn-o btn-sm" data-no="'+esc(no)+'" onclick="vcDashAct(this,\''+fn+'\')">'+t+'</button>';
-  return'<div class="vjr">'+_shBar(vcShState(inv,no))+(s.length?'<div class="t" style="padding-bottom:6px;">'+(odd?'Scans so far':'Before this')+'</div><div>'+s.map((x,i)=>'<div class="tl'+(i===s.length-1?' last':'')+'"><b>'+esc(vcSay(x[1],x[2]))+'</b><div class="t">'+esc((_vcIpIst(x[0])||{}).text||'')+'</div></div>').join('')+'</div>'
+  return'<div class="vjr">'+_shBar(vcShState(inv,no))+(s.length?'<div class="t" style="padding-bottom:6px;">'+(odd?'Scans so far':'Before this')+(s.length>1?', newest first':'')+'</div><div>'+s.map((x,i)=>'<div class="tl'+(i===s.length-1?' last':'')+'"><b>'+esc(vcSay(x[1],x[2],1))+'</b><div class="t">'+esc((_vcIpIst(x[0])||{}).text||'')+'</div></div>').join('')+'</div>'
     :'<div class="t" style="padding-bottom:8px;">No earlier scans saved.</div>')+'<div class="f">'+f.join('')+'</div><div class="bt">'+b('Copy no.','copy')+b(esc(ci.name),'site')+b('Send','send')+'</div></div>';
 }
 function vcDashRow(inv,w){
@@ -17021,7 +17030,8 @@ function _vcIpChanges(){
   return{at,list:l.map(([t,td,c])=>{
     const inv=act.get(t)||any.get(t)||null,e=_shTxt(td.lastEvent),del=_isDeliveredStatus(td.status),none=!c.e&&!c.p&&!c.st;
     const bad=!del&&(_vcIpProblem(e)||/return|refus/i.test(_shTxt(td.status)))&&!(inv&&vcShDone(inv));
-    const say=(e,p,st)=>_isDeliveredStatus(st)?vcSay('delivered',p):vcSay(e,p)||_shTxt(st),was=none?'Not scanned yet':say(c.e,c.p,c.st)||'On the way',now=say(e,td.lastEventLocation,td.status)||'On the way';
+    const say=(e,p,st,f)=>_isDeliveredStatus(st)?vcSay('delivered',p):vcSay(e,p,f)||_shTxt(st),two=f=>[none?'Not scanned yet':say(c.e,c.p,c.st,f)||'On the way',say(e,td.lastEventLocation,td.status,f)||'On the way'];let[was,now]=two();
+    if(now===was)[was,now]=two(1); // two offices of one town: say which
     return{t,inv,g:del?'del':bad?'need':/out for delivery/i.test(e+' '+_shTxt(td.status))?'out':'mov',was,now:now===was?now+' again':now};
   }).sort((a,b)=>ord[a.g]-ord[b.g]||(String((b.inv||{}).invNo||'')<String((a.inv||{}).invNo||'')?-1:1))};
 }
