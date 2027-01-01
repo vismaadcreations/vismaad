@@ -27,6 +27,11 @@ const CNS=[
   {id:'C2',cnNo:'CN/2026-27/002',cnDate:'2026-11-03',fy:'2026-27',refInvId:'O1',refInvNo:'INV/2026-27/010',custName:'Cust O1',custState:'Punjab',reason:'Price',creditAmount:525,isGST:true,gstReversed:25,taxableReversed:500,updatedAt:T0}
 ];
 const tests=[];const T=(n,f)=>tests.push({n,f});
+T('v15.83.0: a bill number with 17 or more digits does not freeze the pack; other numbers are still checked',async()=>{
+  const {page}=await start(null,{});
+  try{const r=await Promise.race([page.evaluate(()=>{const b=invoices.find(i=>i.id==='N2'),l=[...invoices,...['1797140074492000531','9007199254740991'].map((n,i)=>({...b,id:'X'+i,invNo:'VC/'+n}))];const p=gpBuild({invoices:l,creditNotes:[],debitNotes:[]},'2026-11');return{n:p.bills.length,t:p.checks.map(c=>c.text).join(' | ')};}),new Promise((_,no)=>setTimeout(()=>no(new Error('frozen')),8000))]);
+    assert.equal(r.n,8);assert.match(r.t,/Missing bill number: INV\/2026-27\/013/);assert.doesNotMatch(r.t,/Missing[^|]*VC\//);}finally{await page.close2();}
+});
 async function start(vp,opt){
   opt=opt||{};
   const invs=opt.invs||INVS;

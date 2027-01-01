@@ -36,8 +36,8 @@ T('A real India Post tariff that arrives later replaces the Rs 50',async p=>{
 });
 T('Security: hostile bills do not run or break the sync',async(p,be)=>{assert.equal(await p.evaluate(()=>window.__x),undefined);assert.equal((await costs(p))["');x"],50);assert.equal((await costs(p)).Q,0);},
   {l:()=>[inv("');x",[ds({qty:'junk'})],{invNo:'"><img src=x onerror="window.__x=1">'}),inv('Q',[],{itemsArr:'broken'}),inv('R',[null,5,ds()])]});
-(async()=>{let p=0,f=0;const only=process.env.ONLY,run=async t=>{let x;try{x=await start(t.o);if(t.o.late){await x.p.addInitScript(()=>{const R=Date,off=R.parse('2027-01-02T06:00:00Z')-R.now();window.Date=class extends R{constructor(...a){if(a.length)super(...a);else super(R.now()+off);}static now(){return R.now()+off;}};});
-    x.be.sheets.Invoices=JSON.parse(JSON.stringify(INVS()));await x.p.evaluate(()=>{sessionStorage.removeItem('_seeded');});await x.p.reload();}
+(async()=>{let p=0,f=0;const only=process.env.ONLY,run=async t=>{let x;try{x=await start(t.o);{await x.p.addInitScript(day=>{const R=Date,off=R.parse(day)-R.now();window.Date=class extends R{constructor(...a){if(a.length)super(...a);else super(R.now()+off);}static now(){return R.now()+off;}};},t.o.late?'2027-01-02T06:00:00Z':'2026-12-30T06:00:00Z'); // the fill ran only until 31-Dec-2026, so the day is set here
+    x.be.sheets.Invoices=JSON.parse(JSON.stringify((t.o.l||INVS)()));await x.p.evaluate(()=>{sessionStorage.removeItem('_seeded');});await x.p.reload();}
   await ready(x.p);await t.f(x.p,x.be);assert.deepEqual(x.p.errors,[]);p++;console.log('PASS '+t.n);}catch(e){f++;console.log('FAIL '+t.n+'\n   '+String(e.message).slice(0,500));}finally{if(x)await x.p.close2();}};
   const q=tests.filter(t=>!only||t.n.includes(only));await Promise.all([0,1,2].map(async()=>{while(q.length)await run(q.shift());}));
   console.log(p+' passed, '+f+' failed');process.exit(f?1:0);})();
