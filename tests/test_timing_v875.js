@@ -13,6 +13,15 @@ const see=p=>p.evaluate(()=>{const i=invoices[0],a=expandItems(i.itemsArr)[0];re
 T('unit: when a time here and a time in the sheet are the same change',async()=>{const p=await open(makeBackend(),bill());try{
   const s='2026-12-30T10:00:0';assert.deepEqual(await p.evaluate(s=>[[s+'1.300Z',s+'1.300Z'],[s+'1.300Z',s+'1.000Z'],[s+'1.000Z',s+'1.300Z'],[s+'1.700Z',s+'2.000Z'],[s+'2.000Z',s+'1.700Z'],['',''],['x',s+'1.000Z']].map(([a,b])=>_ivSame(a,b)),s),[true,true,false,false,false,true,false]);
 }finally{await p.close2();}});
+// v15.87.0: two saves in the same millisecond that also draw the same random number
+T('saves at the same moment: each gets its own answer, a refused one is never taken for saved',async()=>{const be=makeBackend();be.opts.failIds=new Set(['901']);const p=await open(be,bill());try{
+  const r=await p.evaluate(async()=>{const D=Date.now,R=Math.random,t=D();Date.now=()=>t;Math.random=()=>.5659;const l=[900,901,902,901].map(n=>_gsWriteOne('Inventory',{prodNo:n,name:'x'}));Date.now=D;Math.random=R;return Promise.all(l.map(x=>Promise.race([x,new Promise(r=>setTimeout(()=>r('no answer'),4000))])));});
+  assert.deepEqual(r,[true,false,true,false]);assert.deepEqual(p.errors,[]);assert.deepEqual(await p.evaluate(()=>Object.keys(window).filter(k=>/^_w\d/.test(k))),[],'none left behind');
+}finally{await p.close2();}});
+T('the names of all requests that save or sign in differ at the same moment',async()=>{const p=await open(makeBackend(),bill());try{
+  assert.equal(await p.evaluate(()=>{const D=Date.now,R=Math.random;Date.now=()=>5;Math.random=()=>.5;const n=new Set(Array.from({length:1000},()=>_cbName('_w')));Date.now=D;Math.random=R;return n.size;}),1000);
+  const src=require('fs').readFileSync(process.env.APP||require('path').join(__dirname,'..','index.html'),'utf8');assert.deepEqual(src.match(/const cb ?= ?'\w+' ?\+ ?Date\.now\(\) ?\+ ?Math\.floor\(Math\.random\(\) ?\* ?9999\)/g),null);
+}finally{await p.close2();}});
 T('two reads of one sheet in the same millisecond are both answered, no error',async()=>{const be=makeBackend();be.sheets.PayRecs=[{id:'U1'}];const p=await open(be,bill());try{
   const r=await p.evaluate(async()=>{const D=Date.now,t=D();Date.now=()=>t;const had=new Set(Object.keys(window)),l=[gsRead('PayRecs'),gsRead('PayRecs'),gsRead('Coupons'),gsRead('PayRecs')];window.__mine=Object.keys(window).filter(k=>/^_gs_/.test(k)&&!had.has(k));Date.now=D;return Promise.all(l.map(x=>Promise.race([x.then(r=>r.length),new Promise(r=>setTimeout(()=>r('no answer'),4000))])));});
   assert.deepEqual(r,[1,1,0,1]);assert.deepEqual(p.errors,[]);// only these four: the app may have reads of its own under way

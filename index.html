@@ -3,10 +3,13 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.86.0
+APP: Vismaad Creations v15.87.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 01-Jan-2027 - v15.86.0: UNSOLD PHOTOS ARE SHUFFLED. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner approved the plan; filling reel or story dates from this page is on hold.
+LAST_CHANGE: 01-Jan-2027 - v15.87.0: TWO SAVES AT THE SAME MOMENT NEVER SWAP ANSWERS. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner approved the diagnosis and the fix.
+(SN1) BUG FIX: two saves in one millisecond could, about 1 time in 10,000, get the same callback name: one was sent again after 30 seconds, and a save the sheet had refused could count as done. Saves, saves in groups, the catalogue and sign-in now count their names (_cbName).
+TESTS: test_timing_v875.js.
+PREV_CHANGE: 01-Jan-2027 - v15.86.0: UNSOLD PHOTOS ARE SHUFFLED. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner approved the plan; filling reel or story dates from this page is on hold.
 (SF1) Inventory, Unsold photos: the chosen photos are mixed before they are shared or downloaded, so two colours of one suit (or of linked suits) do not come one after the other (_phoMix). Mixed over all that is chosen, also when it goes 30 at a time. Only when one suit has more photos than all the others together do some of its photos come together.
 TESTS: test_unsold_photos_v883.js.
 PREV_CHANGE: 01-Jan-2027 - v15.85.0: SUIT FABRICS WRITTEN ONCE, AND THE GEMINI PHOTO PROMPT ON EACH SUIT. Nothing to set up. Code.gs unchanged (two new columns, fabBottom and fabDup, appear in the Inventory tab by themselves). No HSN, GST, price or stock is changed. The owner approved it from pictures.
@@ -5088,7 +5091,7 @@ function vcAuthShow(){
 // One public request to the sheet. Rejects on no internet or no reply.
 function _vcAuthCall(params){
   return new Promise((resolve,reject)=>{
-    const cb='_auth'+Date.now()+Math.floor(Math.random()*9999);
+    const cb=_cbName('_auth');
     const s=document.createElement('script');
     const done=()=>{clearTimeout(timer);delete window[cb];try{document.head.removeChild(s);}catch(e){}};
     const timer=setTimeout(()=>{done();reject(new Error('timeout'));},30000);
@@ -6253,11 +6256,12 @@ function _gsWriteOne(sheet,data,opt,_retry){
   }
   return _gsWriteConfirmedGet(sheet,data,_retry,opt);
 }
+var _cbN;function _cbName(p){return p+Date.now()+'_'+(_cbN=(_cbN||0)+1);} // v15.87.0: counted, so two requests never have the same name
 function _gsWriteConfirmedGet(sheet,data,_retry,opt){
   return new Promise(function(resolve){
     const flat=flattenForSheet(data);
     const payload=makePayload(flat);
-    const cb='_w'+Date.now()+Math.floor(Math.random()*9999);
+    const cb=_cbName('_w');
     const url=SCRIPT_URL+'?action=write&sheet='+encodeURIComponent(sheet)+'&data='+encodeURIComponent(payload)+(opt&&opt.base?'&base='+encodeURIComponent(opt.base):'')+'&callback='+cb+_gsT();
     const s=document.createElement('script');
     const timer=setTimeout(function(){
@@ -6457,7 +6461,7 @@ function _gsWriteChunk(sheet,chunk){
   }
   const send=function(attempt){
     return new Promise(function(resolve){
-      const cb='_wb'+Date.now()+Math.floor(Math.random()*9999);
+      const cb=_cbName('_wb');
       const url=SCRIPT_URL+'?action=writeBatch&sheet='+encodeURIComponent(sheet)+'&data='+encodeURIComponent('['+chunk.map(c=>c.js).join(',')+']')+(sheet===SHEETS.invoices?'&bases='+encodeURIComponent(JSON.stringify(chunk.map(c=>(c.p&&c.p.base)||''))):'')+'&callback='+cb+_gsT();
       const sc=document.createElement('script');
       const done=function(v){clearTimeout(timer);delete window[cb];try{document.head.removeChild(sc);}catch{};resolve(v);};
@@ -21375,7 +21379,7 @@ function gsWriteToCatalogueSheet(sheetId, data, tab) {
   return new Promise(resolve => {
     const flat = {...data};
     const payload = JSON.stringify(flat);
-    const cb = '_cat' + Date.now() + Math.floor(Math.random() * 9999);
+    const cb=_cbName('_cat');
     const url = SCRIPT_URL + '?action=write&sheet=' + (tab || 'Catalogue') + '&sheetId=' + encodeURIComponent(sheetId) + '&data=' + encodeURIComponent(payload) + '&callback=' + cb + _gsT();
     const s = document.createElement('script');
     const timer = setTimeout(() => { delete window[cb]; try{document.head.removeChild(s);}catch{} resolve(false); }, 15000);
