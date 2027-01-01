@@ -94,6 +94,24 @@ P('Confirm opens the customer\'s chat and then leaves the row; Make bill opens t
   await row(p,'2,449.93').locator('button:has-text("Make bill")').click();await p.waitForTimeout(400);
   assert.equal(await p.evaluate(()=>_vcPayLink&&_vcPayLink.claimId),'C2');
 });
+// v15.88.0: a payment already confirmed to the customer says so, with the time (on the page the app draws ✅ as its own line icon)
+P('Confirmed to customer shows with its time, under the name, only on confirmed payments',async p=>{
+  const t=await row(p,'3,199.96').innerText();assert.match(t,/98765 00003\s*\S? Confirmed to customer · (Today|Yesterday) \d+:\d\d [ap]m\s*\S? Address confirmed/);
+  assert.equal(await p.locator('#vc-pay .pp-s:has-text("Confirmed to customer")').count(),1);
+  assert.equal(await row(p,'3,199.96').locator('button:has-text("Confirm")').count(),0);
+  assert.equal(await row(p,'2,449.93').locator('button:has-text("Confirm")').count(),1);
+  await p.fill('#pp-q','3199');await p.waitForTimeout(250);assert.match(await p.innerText('#pp-found'),/Confirmed to customer/);
+});
+P('Tapping Confirm shows the line at once; so does confirming a payment with no order, and Confirm again renews the time',async p=>{
+  await row(p,'2,449.93').locator('button:has-text("Confirm")').click();assert.match(await row(p,'2,449.93').innerText(),/Confirmed to customer · Just now/);
+  await menu(p,'1,650');await pick(p,'Confirm on WhatsApp');const t=await row(p,'1,650').innerText();assert.match(t,/Confirmed to customer · Just now/);assert.match(t,/Which order is this for/);
+  await menu(p,'3,199.96');await pick(p,'Confirm again');assert.match(await row(p,'3,199.96').innerText(),/Confirmed to customer · Just now/);
+});
+P('Confirmed time that is missing its clock, is junk or carries code: line stays plain and safe; empty = not confirmed',async p=>{
+  const r=await p.evaluate(()=>{const f=(c,l)=>{const d=document.createElement('div');d.innerHTML=_payRowHtml({key:'C:C1',claim:{id:'C1',confirmedAt:c},pays:(l||[]).map(x=>({utr:'633912340001',amount:5,txnAt:'2026-12-05',verified:true,confirmedAt:x})),utrs:['633912340001'],paid:5,check:'bank',confirmed:!!(c||(l||[]).some(Boolean))});return[...d.querySelectorAll('.pp-s')].map(x=>x.textContent).filter(x=>/Confirmed to/.test(x)).join('|')+(d.querySelector('img')?'BAD':'');};
+    return[f('2026-12-05'),f('junk'),f('<img src=x onerror=window.__x=1>'),f(''),f('',['2026-12-05','2026-12-07']),f('2026-12-09',['2026-12-07'])];});
+  const L='✅ Confirmed to customer';assert.deepEqual(r,[L+' · 05-12-2026',L,L,'',L+' · 07-12-2026',L+' · 09-12-2026']);
+});
 P('Marked paid but not seen in the bank: warning and "Seen in bank app" on the row',async p=>{
   assert.match(await row(p,'2,249.94').innerText(),/Not checked with bank/);
   await row(p,'2,249.94').locator('button:has-text("Seen in bank app")').click();await p.waitForTimeout(200);
@@ -147,5 +165,5 @@ for(const vp of [SM,PH,LP])P('Layout '+vp.width+'px: no sideways scroll, buttons
   if(vp===LP)assert.ok(Math.abs(a.y-w.y)<2&&w.x>a.x+a.width-1);else assert.ok(w.y>=a.y+a.height);
 },null,vp);
 (async()=>{let pass=0,fail=0;
-  for(const t of tests.filter((t,i)=>!process.env.PART||i%+process.env.PART.split('/')[1]===process.env.PART.split('/')[0]-1)){try{await t.f();pass++;console.log('PASS',t.n);}catch(e){fail++;console.log('FAIL',t.n,'\n   ',e.message.split('\n').slice(0,4).join(' '));}}
+  for(const t of tests.filter((t,i)=>(!process.env.ONLY||t.n.includes(process.env.ONLY))&&(!process.env.PART||i%+process.env.PART.split('/')[1]===process.env.PART.split('/')[0]-1))){try{await t.f();pass++;console.log('PASS',t.n);}catch(e){fail++;console.log('FAIL',t.n,'\n   ',e.message.split('\n').slice(0,4).join(' '));}}
   console.log(`\n${pass} passed, ${fail} failed`);process.exit(fail?1:0);})();
