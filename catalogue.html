@@ -1,8 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
 <!--
-PAGE: Vismaad Creations customer catalogue v2.1.1 (the link shared with customers)
-LAST_CHANGE: 23-Dec-2026 - v2.1.1: if the sheet answers with an error, customers are asked to refresh; it used to say "Collection
+PAGE: Vismaad Creations customer catalogue v2.2.0 (the link shared with customers)
+LAST_CHANGE: 01-Jan-2027 - v2.2.0: shirt, bottom and dupatta fabric are shown when they are written on the suit (fabTxt, same as vcFabTxt in
+index.html). Only a shirt fabric: shown as before.
+PREV_CHANGE: 23-Dec-2026 - v2.1.1: if the sheet answers with an error, customers are asked to refresh; it used to say "Collection
 coming soon".
 PREV_CHANGE: 23-Dec-2026 - v2.1.0: a 3D view or a Buy Now tap also sends the suit number (p=), so the app can show interest in
 each suit. Still nothing about the visitor is sent.
@@ -289,6 +291,10 @@ function wanted() { try { return localStorage.getItem('vc_cat_view') || 'rail'; 
 function remember(v) { try { localStorage.setItem('vc_cat_view', v); } catch {} }
 function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement('script'), t = setTimeout(() => no(new Error('slow')), 25000); s.onload = () => { clearTimeout(t); ok(); }; s.onerror = () => { clearTimeout(t); no(new Error(src)); }; s.src = src; document.head.appendChild(s); }); }
 
+function fabTxt(p) {
+  const l = [['Shirt', p.fabric], ['Bottom', p.fabBottom], ['Dupatta', p.fabDup]].map(([k, v]) => [k, v === null || v === undefined || typeof v === 'object' ? '' : String(v).trim()]).filter(x => x[1]);
+  return l.length === 1 && l[0][0] === 'Shirt' ? l[0][1] : l.map(x => x.join(' ')).join(' · ');
+}
 function prepareRail(products) {
   railItems = [];
   products.forEach(p => parseVariants(p.variants).forEach((v, vi) => {
@@ -330,7 +336,7 @@ function showItem(i, open) {
   const cloth = !!it.areaPhoto;
   document.getElementById('dock').innerHTML = `<div class="d-row">
       <button type="button" class="d-pic" id="d-pic" aria-label="See photos"><img src="${esc(it.photos[0].thumb)}" alt=""/></button>
-      <div class="d-txt"><div class="d-name">${esc(p.name || 'Suit')}</div><div class="d-sub">#${esc(p.prodNo)}${it.label ? ' · ' + esc(it.label) : ''}${p.fabric ? ' · ' + esc(p.fabric) : ''}</div>${it.price ? `<div class="d-price">${it.price}</div>` : ''}</div>
+      <div class="d-txt"><div class="d-name">${esc(p.name || 'Suit')}</div><div class="d-sub">#${esc(p.prodNo)}${it.label ? ' · ' + esc(it.label) : ''}${fabTxt(p) ? ' · ' + esc(fabTxt(p)) : ''}</div>${it.price ? `<div class="d-price">${it.price}</div>` : ''}</div>
       <button type="button" class="d-ar" id="d-prev" aria-label="Previous suit" ${i ? '' : 'disabled'}>‹</button><button type="button" class="d-ar" id="d-next" aria-label="Next suit" ${i < railItems.length - 1 ? '' : 'disabled'}>›</button>
     </div>
     <div class="d-act">${buy ? `<a class="d-buy" href="${esc(buy)}" target="_blank" rel="noopener" data-buy="r${i}" data-pno="${esc(it.p.prodNo)}">Buy Now</a>` : ''}<button type="button" class="d-alt" id="d-photos">Photos</button>${it.reel ? `<a class="d-alt" href="${esc(it.reel)}" target="_blank" rel="noopener">Reel</a>` : ''}</div>
@@ -424,7 +430,7 @@ function buildCard(p, n) {
         ${stockBadge}
       </div>
       <div class="prod-name">${esc(prodName)}</div>
-      ${p.fabric?`<div class="prod-fabric">${esc(p.fabric)}</div>`:''}
+      ${fabTxt(p)?`<div class="prod-fabric">${esc(fabTxt(p))}</div>`:''}
     </div>
     ${variantsHtml}
     ${actionsHtml}

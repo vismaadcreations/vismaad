@@ -3,10 +3,16 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.84.0
+APP: Vismaad Creations v15.85.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 01-Jan-2027 - v15.84.0: "SOLD TO" ON A SUIT NO LONGER SAYS PENDING. Nothing to set up. Code.gs unchanged. Only words on the screen; no saved data is changed. The owner approved it.
+LAST_CHANGE: 01-Jan-2027 - v15.85.0: SUIT FABRICS WRITTEN ONCE, AND THE GEMINI PHOTO PROMPT ON EACH SUIT. Nothing to set up. Code.gs unchanged (two new columns, fabBottom and fabDup, appear in the Inventory tab by themselves). No HSN, GST, price or stock is changed. The owner approved it from pictures.
+(PP1) Inventory, tap a suit: "Photo prompt" (ppOpen, #pp-modal). Shirt, bottom and dupatta fabric are chosen from a list or typed once and saved on the suit as soon as a box is left (ppKeep); name and price are filled from the suit and a change there is only for the photo. Copy prompt, Open Gemini, and the order in which to add the photos.
+(PP2) Two or three pieces are found by themselves: no dupatta fabric = 2-piece, with a dupatta = 3-piece, one box = that single piece (ppPieces).
+(PP3) ppText gives word for word the prompt of the separate page "Suit Prompts" v1.10.0 in Simple mode. If that page's wording changes, change PP_FABRICS, PP_IDEAS and ppText too, and make tests/photo_prompt_same.json again. New idea changes style and setting; each can also be changed alone, without a repeat until all were shown (ppIdea). The page itself opens from the bottom of the screen and from More, Tools, Suit prompts (PP_PAGE).
+(PP4) p.fabric is the shirt (as before, it also picks the HSN in Edit); p.fabBottom and p.fabDup never pick an HSN. All three show in the suit's details, Edit, Add product, search, price list and the customer catalogue (vcFabTxt). A suit without an HSN gets the code its bills had before a fabric is written here.
+TESTS: test_photo_prompt_v885.js.
+PREV_CHANGE: 01-Jan-2027 - v15.84.0: "SOLD TO" ON A SUIT NO LONGER SAYS PENDING. Nothing to set up. Code.gs unchanged. Only words on the screen; no saved data is changed. The owner approved it.
 (ST1) Inventory, edit a suit, "Sold To": every bill not marked shipped said "Pending", even a walk-in one, and it read like money owed. Now an offline, hand delivered, collected or cancelled bill shows no such word, and an online bill that is not sent says "Not shipped yet". A bill with a tracking number, or marked delivered, says "Shipped" (soldToShipWord).
 TESTS: test_sold_to_v884.js.
 PREV_CHANGE: 01-Jan-2027 - v15.83.0: UNSOLD PHOTOS: ONE PLACE TO SHARE THEM FROM, AND SHARPER NEW PHOTOS. Nothing to set up. Code.gs unchanged. No amount, stock or posting date is changed. The owner approved it from pictures, and the fix.
@@ -1232,6 +1238,18 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--ink);f
 .pho-t small.got{color:#1A6E37;font-weight:600;}.pho-t:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:12px;}
 #pho-none{font-size:13px;color:#636366;margin:16px 0 4px;}#pho-none summary{cursor:pointer;min-height:40px;display:flex;align-items:center;}
 #pho-pick{min-height:40px!important;}#pho-foot{padding-top:12px;}#pho-foot .btn{flex:1;width:auto;}
+/* v15.85.0 fabrics and photo prompt */
+.fab3{display:grid;gap:8px;}.pp-r{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;}.pp-r>label,.fab3 .pp-r>label{width:66px;margin:0;font-size:14px;font-weight:500;color:#636366;text-transform:none;letter-spacing:0;}.pp-r>input{flex:1;min-width:0;width:auto;}.pp-r>.ns-list{position:absolute;z-index:6;top:100%;left:74px;right:0;margin-top:4px;} /* over the page: closing it moves nothing under the finger */
+#pp-modal .modal{max-width:920px;}#pp-modal .modal-title{margin-bottom:0;}#pp-suit{font-size:14px;color:#636366;margin-bottom:12px;overflow-wrap:anywhere;}
+.pp-bx{background:#fff;border-radius:14px;padding:10px 12px;margin-bottom:10px;display:grid;gap:8px;}.pp-bx input:not([type=checkbox]){font-size:16px;min-height:44px;padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:#fff;box-sizing:border-box;}
+.pp-n{font-size:13px;line-height:1.4;color:#636366;margin:0 2px 12px;}.pp-n b{color:#1c1c1e;font-weight:600;}.pp-n .ok{color:#1A6E37;font-weight:600;}.pp-n .wn{color:#8F5E00;}
+.pp-l{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:15px;line-height:1.35;}.pp-l>span{min-width:0;}.pp-l small{display:block;color:#636366;font-size:13px;}.pp-l .btn{width:auto;flex-shrink:0;}#pp-modal .btn-sm{min-height:40px!important;}#pp-modal .modal-close{width:40px;height:40px;min-height:40px;}
+#pp-modal .pp-k{display:flex;align-items:center;gap:10px;min-height:40px;font-size:15px;cursor:pointer;margin:0;color:#1c1c1e;font-weight:400;text-transform:none;letter-spacing:0;}#pp-modal .pp-k input{width:22px;height:22px;flex:none;margin:0;accent-color:var(--accent);}
+#pp-modal details{padding:2px 12px;}#pp-see{margin:10px 0 0;}#pp-see[open]{padding-bottom:10px;}#pp-modal summary{min-height:40px;display:flex;align-items:center;font-size:15px;cursor:pointer;}#pp-modal summary::after{content:'▾';margin-left:auto;color:#8e8e93;}
+#pp-out{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.5;color:#3C3C43;max-height:36vh;overflow-y:auto;}
+#pp-order{display:flex;flex-wrap:wrap;gap:2px 12px;}#pp-full{display:flex;align-items:center;justify-content:center;min-height:44px;font-size:15px;font-weight:600;color:var(--accent-text);text-decoration:none;margin-top:6px;}
+#pp-modal .btn-row .btn{flex:1;width:auto;text-decoration:none;}
+@media(min-width:900px){.pp-g{display:grid;grid-template-columns:1fr 1fr;gap:0 20px;align-items:start;}#pp-out{max-height:20vh;}}
 .inv-tabs{display:flex;gap:2px;background:#e1e6ef;border-radius:12px;padding:3px;margin-bottom:12px;}
 .inv-tabs button{flex:1;border:0;background:none;border-radius:10px;min-height:40px;font:600 15px var(--font);color:#4b5468;cursor:pointer;}
 .inv-tabs button[aria-selected=true]{background:#fff;color:var(--accent-text);box-shadow:0 1px 3px rgba(20,40,80,.18);}
@@ -2614,9 +2632,7 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
         <div id="ip-linked-list" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
       </div>
     </div>
-    <div class="fg"><label>Fabric Type</label>
-      <input id="ip-fabric" placeholder="e.g. Georgette (optional)" oninput="onProductNameInput('ip')"/>
-    </div>
+    <div class="fg"><label>Fabric</label><div class="fab3"><div class="ns-wrap vc-supw pp-r"><label for="ip-fabric">Shirt</label><input id="ip-fabric" placeholder="e.g. Georgette" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="80" onfocus="vcFabList(this,true)" onkeydown="vcFabKey(event,this)" oninput="onProductNameInput('ip');vcFabList(this)"/><div class="ns-list" style="display:none;"></div></div><div class="ns-wrap vc-supw pp-r"><label for="ip-fabBottom">Bottom</label><input id="ip-fabBottom" placeholder="e.g. Santoon" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="80" onfocus="vcFabList(this,true)" onkeydown="vcFabKey(event,this)" oninput="vcFabList(this)"/><div class="ns-list" style="display:none;"></div></div><div class="ns-wrap vc-supw pp-r"><label for="ip-fabDup">Dupatta</label><input id="ip-fabDup" placeholder="Blank if none" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="80" onfocus="vcFabList(this,true)" onkeydown="vcFabKey(event,this)" oninput="vcFabList(this)"/><div class="ns-list" style="display:none;"></div></div></div></div>
     <div class="fg"><label>HSN Code <span style="font-weight:400;color:#aaa;">(auto-picked from name/fabric — editable)</span></label>
       <select id="ip-hsn" onchange="onHsnSelect('ip')" style="width:100%;padding:11px 12px;border-radius:8px;border:1.5px solid var(--border);background:var(--cream);font-size:13px;"></select>
       <div id="ip-hsn-note" style="font-size:11px;color:#888;margin-top:3px;"></div>
@@ -2817,6 +2833,7 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
   </div></div>
   <div><div class="ui-group-h">Tools</div>
   <div class="ui-group">
+      <a id="vc-sp-row" class="ui-row" style="text-decoration:none;box-sizing:border-box;" href="https://claude.ai/artifact/GMrbk4y7x5ZHiM1fcHTpiS" target="_blank" rel="noopener noreferrer"><span class="ui-ico" style="background:#AF52DE;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5h3.5L9 5h6l1.5 2.5H20V19H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span><span class="ui-lbl">Suit prompts</span><span class="ui-chev" aria-hidden="true">↗</span></a>
       <button type="button" class="ui-row" onclick="showSubPage('bulkedit')"><span class="ui-ico" style="background:#5856D6;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></span><span class="ui-lbl">Bulk Invoice Editor</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" class="ui-row" onclick="showSubPage('printwait')"><span class="ui-ico" style="background:#0A84FF;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V3.5h10V9M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v6.5H7z"/></svg></span><span class="ui-lbl">Print</span><span class="ui-chev" aria-hidden="true">›</span></button>
       <button type="button" id="vc-wg-row" class="ui-row" onclick="showSubPage('widget')"><span class="ui-ico" style="background:#5856D6;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><rect x="9" y="6" width="6" height="5" rx="1"/><path d="M9 14.5h6M11 18.5h2"/></svg></span><span class="ui-lbl">iPhone widget</span><span class="ui-chev" aria-hidden="true">›</span></button>
@@ -3219,6 +3236,26 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
     <div class="btn-row" id="pho-foot"></div>
   </div>
 </div>
+<!-- v15.85.0: fabrics of a suit and its Gemini prompt -->
+<div class="modal-bg" id="pp-modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="pp-title">
+    <button class="modal-close" aria-label="Close" onclick="ppClose()">✕</button>
+    <div class="modal-title" id="pp-title">Photo prompt</div><div id="pp-suit"></div>
+    <div class="pp-g"><div>
+      <div class="pp-bx"><div class="ns-wrap vc-supw pp-r"><label for="pp-shirt">Shirt</label><input id="pp-shirt" placeholder="Choose or type" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="80" onfocus="vcFabList(this,true)" onkeydown="vcFabKey(event,this)" oninput="vcFabList(this);ppDraw()" onchange="ppKeep('shirt')"/><div class="ns-list" style="display:none;"></div></div><div class="ns-wrap vc-supw pp-r"><label for="pp-bottom">Bottom</label><input id="pp-bottom" placeholder="Choose or type" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="80" onfocus="vcFabList(this,true)" onkeydown="vcFabKey(event,this)" oninput="vcFabList(this);ppDraw()" onchange="ppKeep('bottom')"/><div class="ns-list" style="display:none;"></div></div><div class="ns-wrap vc-supw pp-r"><label for="pp-dupatta">Dupatta</label><input id="pp-dupatta" placeholder="Blank if none" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="80" onfocus="vcFabList(this,true)" onkeydown="vcFabKey(event,this)" oninput="vcFabList(this);ppDraw()" onchange="ppKeep('dupatta')"/><div class="ns-list" style="display:none;"></div></div><button type="button" class="btn btn-o btn-sm" id="pp-same" onclick="ppSame()">Bottom and dupatta are the same fabric</button></div>
+      <div class="pp-n" id="pp-set" aria-live="polite"></div>
+      <div class="pp-bx"><div class="pp-r"><label for="pp-name">Name</label><input id="pp-name" maxlength="60" autocomplete="off" oninput="ppDraw()"/></div><div class="pp-r"><label for="pp-price">Price</label><input id="pp-price" maxlength="12" inputmode="numeric" autocomplete="off" oninput="ppDraw()"/></div><label class="pp-k"><input type="checkbox" id="pp-brand" onchange="ppBrand()"/><span>VISMAAD CREATIONS at the top</span></label></div>
+      <div class="pp-n">Filled from the suit. A change here is only for the photo.</div>
+    </div><div>
+      <div class="pp-bx"><div class="pp-l" id="pp-style"><span></span><button type="button" class="btn btn-o btn-sm" aria-label="Change style only" onclick="ppIdea('style')">Change</button></div><div class="pp-l" id="pp-setting"><span></span><button type="button" class="btn btn-o btn-sm" aria-label="Change setting only" onclick="ppIdea('set')">Change</button></div><button type="button" class="btn btn-o btn-sm" id="pp-new" onclick="ppIdea()">New idea: change both</button></div>
+      <details class="pp-bx" id="pp-more"><summary>Close-up or sleeve photos</summary><label class="pp-k"><input type="checkbox" id="pp-c-sleeve" onchange="ppDraw()"/><span>Photo of the sleeve fabric</span></label><label class="pp-k"><input type="checkbox" id="pp-c-shirt" onchange="ppDraw()"/><span>Close-up of the shirt</span></label><label class="pp-k"><input type="checkbox" id="pp-c-bottom" onchange="ppDraw()"/><span>Close-up of the bottom</span></label><label class="pp-k"><input type="checkbox" id="pp-c-dupatta" onchange="ppDraw()"/><span>Close-up of the dupatta</span></label></details>
+      <div class="pp-n">In Gemini, add the photos in this order:<div id="pp-order"></div></div>
+      <div class="btn-row"><button type="button" class="btn btn-p" id="pp-copy" onclick="ppCopy()">Copy prompt</button><a class="btn btn-o" id="pp-gem" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">Open Gemini</a></div>
+      <details class="pp-bx" id="pp-see"><summary>See the prompt</summary><div id="pp-out"></div></details>
+      <a id="pp-full" href="https://claude.ai/artifact/GMrbk4y7x5ZHiM1fcHTpiS" target="_blank" rel="noopener noreferrer">Open full prompt page ↗</a>
+    </div></div>
+  </div>
+</div>
 <div class="modal-bg" id="mark-posted-modal">
   <div class="modal">
     <button class="modal-close" onclick="closeMarkPostedModal()">✕</button>
@@ -3245,7 +3282,7 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
       <div class="fg"><label>Date Received</label><input id="iem-date" type="date"/></div>
     </div>
     <div class="fg"><label>Product Name *</label><input id="iem-name" placeholder="Product name" oninput="onProductNameInput('iem')"/></div>
-    <div class="fg"><label>Fabric Type</label><input id="iem-fabric" placeholder="e.g. Georgette, Silk" oninput="onProductNameInput('iem')"/></div>
+    <div class="fg"><label>Fabric</label><div class="fab3"><div class="ns-wrap vc-supw pp-r"><label for="iem-fabric">Shirt</label><input id="iem-fabric" placeholder="e.g. Georgette" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="80" onfocus="vcFabList(this,true)" onkeydown="vcFabKey(event,this)" oninput="onProductNameInput('iem');vcFabList(this)"/><div class="ns-list" style="display:none;"></div></div><div class="ns-wrap vc-supw pp-r"><label for="iem-fabBottom">Bottom</label><input id="iem-fabBottom" placeholder="e.g. Santoon" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="80" onfocus="vcFabList(this,true)" onkeydown="vcFabKey(event,this)" oninput="vcFabList(this)"/><div class="ns-list" style="display:none;"></div></div><div class="ns-wrap vc-supw pp-r"><label for="iem-fabDup">Dupatta</label><input id="iem-fabDup" placeholder="Blank if none" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="80" onfocus="vcFabList(this,true)" onkeydown="vcFabKey(event,this)" oninput="vcFabList(this)"/><div class="ns-list" style="display:none;"></div></div></div></div>
     <div class="fg"><label>HSN Code <span style="font-weight:400;color:#aaa;">(auto-picked — editable)</span></label>
       <select id="iem-hsn" onchange="onHsnSelect('iem')" style="width:100%;padding:11px 12px;border-radius:8px;border:1.5px solid var(--border);background:var(--cream);font-size:13px;"></select>
       <div id="iem-hsn-note" style="font-size:11px;color:#888;margin-top:3px;"></div>
@@ -7488,7 +7525,7 @@ const NV_CLOSE={'confirm-modal':()=>closeConfirmModal(),'review-popup':()=>close
 function _nvCloseWin(w){
   if(w.classList.contains('ui-sheet-bg'))return uiCloseSheet();
   if(w.id==='religion-override-overlay')return w.remove();
-  if(_nvTyped===w&&Date.now()-_nvWarnAt>6000){_nvWarnAt=Date.now();toast('Not saved yet. Go back once more to close without saving.',5000);return;}
+  if(w.id!=='pp-modal'&&_nvTyped===w&&Date.now()-_nvWarnAt>6000){_nvWarnAt=Date.now();toast('Not saved yet. Go back once more to close without saving.',5000);return;}
   if(NV_CLOSE[w.id])return NV_CLOSE[w.id]();
   const b=w.querySelector('.modal-close,#vc-fab-cancel,#vc-pay-cancel-back,#vc-cel-test-close');if(b)b.click(); // the window's own way to close, so it tidies up as usual
 }
@@ -12537,7 +12574,7 @@ function saveProduct(){
   const dateAdded=document.getElementById('ip-date')?.value||today();
   const prod={
     prodNo,name,qty,qtyOriginal:qty,qtySold:0,
-    fabric:document.getElementById('ip-fabric')?.value||'',
+    fabric:document.getElementById('ip-fabric')?.value||'',fabBottom:vcFabClean(document.getElementById('ip-fabBottom')?.value),fabDup:vcFabClean(document.getElementById('ip-fabDup')?.value),
     hsn:(document.getElementById('ip-hsn')?.value||DEFAULT_HSN).trim(),
     cost:parseFloat(document.getElementById('ip-cost')?.value)||0,
     sellPrice:parseFloat(document.getElementById('ip-sell')?.value)||0,
@@ -12563,7 +12600,7 @@ function saveProduct(){
   inventory.push(prod);inventory.sort((a,b)=>parseInt(a.prodNo)-parseInt(b.prodNo));
   saveStk();gsWriteConfirmed(SHEETS.inventory,flattenProduct(prod)).then(ok=>{if(!ok)toast('⚠️ Product saved locally but sheet sync failed — tap sync to retry');});
   renderInventory();renderAgingGrid();updateInventoryStats();renderPostingQueue();
-  ['ip-num','ip-name','ip-fabric','ip-cost','ip-sell','ip-notes','ip-margin'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
+  ['ip-num','ip-name','ip-fabric','ip-fabBottom','ip-fabDup','ip-cost','ip-sell','ip-notes','ip-margin'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
   ['ip-margin-note','ip-hsn-note'].forEach(id=>{const e=document.getElementById(id);if(e)e.textContent='';});
   _hsnManual.ip=false; initHsnSelect('ip',DEFAULT_HSN);
   const iq=document.getElementById('ip-qty');if(iq)iq.value='1';
@@ -12665,7 +12702,7 @@ function renderInventory(){
     if(sf==='sold'&&s>0)return false;
     if(sf==='pending'&&!isPendingReview(p))return false; // v14.38.0
     if(q){
-      const hay=vcFindTxt([p.prodNo,p.name,p.hsn||DEFAULT_HSN,p.fabric,p.notes,p.billNo,p.billSupplier].join(' '));
+      const hay=vcFindTxt([p.prodNo,p.name,p.hsn||DEFAULT_HSN,p.fabric,_fabS(p.fabBottom),_fabS(p.fabDup),p.notes,p.billNo,p.billSupplier].join(' '));
       if(hay.indexOf(q)===-1)return false;
     }
     return true;
@@ -12719,6 +12756,7 @@ function renderInventory(){
       const mp=marginPct(p.cost,p.sellPrice),mc=mp===null?'':(mp<0?'#e74c3c':'#27ae60');
       const stage=s>0?getStageLabel(getPostingStage(p)):'';
       det='<div class="vc-inv-det" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);font-size:13px;line-height:1.7;color:#3C3C43;">'
+        +(vcFabTxt(p)?'<div>'+esc(vcFabTxt(p))+'</div>':'') // v15.85.0
         +(p.billNo?'<div>🧾 '+esc(sbBillRef(p))+'</div>':'')
         +'<div>'+(p.cost?'Cost ₹'+esc(String(p.cost)):'<span style="color:#c47b00;">No cost price</span>')+(mp!==null?' · <span style="color:'+mc+';font-weight:600;">'+(mp>=0?'+':'')+mp+'% margin</span>':'')+'</div>'
         +'<div>HSN '+esc(String(p.hsn||DEFAULT_HSN))+(p.dateAdded?' · Received '+esc(fmtDate(p.dateAdded)):'')+'</div>'
@@ -12728,6 +12766,7 @@ function renderInventory(){
         +(p.notes?'<div>📝 '+esc(p.notes)+'</div>':'')
         +_rtsListHtml(_ret) // v15.23.0
         +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">'
+          +'<button class="btn btn-o btn-sm pp-open" style="width:auto;min-height:40px;" onclick="event.stopPropagation();ppOpen('+n+')">Photo prompt</button>'
           +'<button class="btn btn-o btn-sm" style="width:auto;min-height:40px;" onclick="event.stopPropagation();adjustStock('+n+')">± Stock</button>'
           +'<button class="btn btn-o btn-sm" style="width:auto;min-height:40px;" onclick="event.stopPropagation();openInvEdit('+n+')">✏️ Edit</button>'
           +(s>0?'<button class="btn btn-o btn-sm" style="width:auto;min-height:40px;" onclick="event.stopPropagation();rtsOpen('+n+')">↩️ Return to supplier</button>':'') // v15.23.0
@@ -17468,6 +17507,7 @@ function openInvEdit(prodNo) {
   document.getElementById('iem-date').value = toISODate(p.dateAdded); // v14.41.0
   document.getElementById('iem-name').value = p.name || '';
   document.getElementById('iem-fabric').value = p.fabric || '';
+  document.getElementById('iem-fabBottom').value = _fabS(p.fabBottom);document.getElementById('iem-fabDup').value = _fabS(p.fabDup); // v15.85.0
   document.getElementById('iem-qty').value = p.qty !== undefined ? p.qty : '';
   // If product has variants, qty is auto-computed — make it readonly
   const qtyEl = document.getElementById('iem-qty');
@@ -17640,6 +17680,7 @@ function saveInvEdit(confirmReview) {
   }
   p.name = newName;
   p.fabric = document.getElementById('iem-fabric').value || '';
+  p.fabBottom = vcFabClean(document.getElementById('iem-fabBottom').value);p.fabDup = vcFabClean(document.getElementById('iem-fabDup').value); // v15.85.0
   p.hsn = (document.getElementById('iem-hsn').value || DEFAULT_HSN).trim();
   p.cost = parseFloat(document.getElementById('iem-cost').value) || 0;
   p.sellPrice = parseFloat(document.getElementById('iem-sell').value) || 0;
@@ -18048,7 +18089,7 @@ function printInvPriceList() {
 
     let html = '<tr style="' + rowBg + '">'
       + '<td style="padding:8px 10px;font-weight:700;color:#5c3d1e;">#' + p.prodNo + '</td>'
-      + '<td style="padding:8px 10px;">' + esc(p.name || '') + (p.fabric ? '<br/><span style="font-size:10pt;color:#888;">'+esc(p.fabric)+'</span>' : '') + '</td>'
+      + '<td style="padding:8px 10px;">' + esc(p.name || '') + (vcFabTxt(p) ? '<br/><span style="font-size:10pt;color:#888;">'+esc(vcFabTxt(p))+'</span>' : '') + '</td>'
       + '<td style="padding:8px 10px;text-align:center;">'
         + (inStock
           ? '<span style="background:#e8f5e9;color:#27ae60;padding:2px 8px;border-radius:8px;font-size:10pt;font-weight:700;">In Stock</span>'
@@ -20112,6 +20153,139 @@ async function phoDownload(){
   s.busy='';_phoFoot();if(bad)_phoBad(bad);else toast('✅ '+(l.length===1?'1 photo':l.length+' photos')+' in your Downloads folder',4000);
 }
 
+// ── v15.85.0: FABRICS OF A SUIT (shirt, bottom, dupatta) AND ITS GEMINI PROMPT ──
+// The words are those of the separate page "Suit Prompts" v1.10.0, Simple mode; tests/photo_prompt_same.json checks it.
+const PP_FABRICS="Acrowool|warm and soft with a matte surface and medium-weight folds\nAmerican crepe|finely pebbled surface with a soft sheen, medium weight, with a smooth fluid fall\nArt silk|smooth with a bright sheen and a medium-weight fall\nBanarasi|richly woven with metallic motifs, with a heavy, structured fall\nBanarasi silk|richly woven silk with metallic motifs, with a heavy, structured fall\nBhagalpuri silk|lightly textured with a soft sheen and a light, easy fall\nBrocade|heavy with raised woven motifs, structured and stiff\nCambric cotton|fine, smooth and lightly crisp, holding neat clean folds\nChanderi|light and semi-sheer with a subtle shine and a gentle crispness\nChanderi silk|light and semi-sheer with a subtle shine and a gentle crispness\nChiffon|very light and sheer, floating with soft delicate folds\nCotton|crisp and breathable, with soft structure and natural matte folds\nCotton linen|lightly textured and matte, with soft relaxed creases\nCotton satin|smooth with a soft glow, medium weight with rounded folds\nCotton silk|light with a gentle sheen and a slightly crisp fall\nCrepe|finely pebbled surface with a soft, subtle sheen and a fluid, clinging fall\nDola silk|light and soft with a gentle sheen and a fluid fall\nDupion silk|crisp with visible slubs and a lustrous, two-tone sheen\nFaux georgette|light and slightly sheer, with a fine grainy texture and soft flowing folds\nGeorgette|light and slightly sheer, with a fine grainy texture and soft flowing folds\nJacquard|woven-in pattern with subtle relief, medium weight and structured\nJamawar|intricately woven pattern, soft yet substantial, with a rich drape\nKhadi|handspun with an uneven texture, matte and softly structured\nKnit|soft and stretchy with a smooth, body-skimming fall\nKota doria|very light and airy with a fine checked weave and crisp folds\nLawn cotton|very fine and light, slightly sheer, with soft airy folds\nLinen|visibly textured weave, matte, with natural crisp creases\nLycra|stretchy and smooth, skimming the body with a soft sheen\nMaheshwari|light and fine with a subtle sheen and a gentle crispness\nMaslin|soft and smooth with a light sheen and a fluid fall\nMicro velvet|fine soft pile with a gentle glow and smooth, fluid folds\nModal|very soft and smooth, with a fluid fall and a gentle sheen\nMuga silk|naturally textured with a warm golden sheen and a crisp fall\nMulmul cotton|feather-soft and airy, slightly sheer, with gentle crumpled folds\nMuslin|soft and lightweight with a smooth surface and a gentle fall\nNet|open mesh, sheer and lightly structured\nNylon|light and smooth with a faint sheen and a springy fall\nOrganza|sheer, crisp and stiff with a light glow, holding airy volume\nPashmina|very soft and fine, warm with a smooth, gentle fall\nPolyester|smooth and light with a faint sheen and resilient folds\nPoplin|smooth and tightly woven, crisp with a faint sheen\nPure cotton|crisp and breathable, with soft structure and natural matte folds\nPure georgette|airy and semi-sheer, with a fine grainy texture and fluid flowing folds\nPure silk|smooth with a rich natural sheen and an elegant, fluid fall\nRaw silk|slubbed texture with a muted sheen, crisp and structured\nRayon|soft and smooth, with a fluid fall and a faint sheen\nRoman silk|smooth and light with a soft sheen and a fluid fall\nRubia|light and fine, lightly stiff, commonly a smooth lining-weight fall\nSantoon|smooth with a soft satin sheen and a heavy, fluid fall\nSatin|smooth and glossy with a liquid sheen and soft rounded folds\nShimmer fabric|light with a fine glittering surface and a fluid fall\nSilk|smooth with a rich natural sheen and an elegant, fluid fall\nSlub cotton|textured with fine irregular slubs, matte with relaxed folds\nSoft net|fine open mesh, sheer with a soft fall\nTabby silk|smooth with a soft sheen and a light, fluid fall\nTissue|sheer and metallic-threaded with a shimmering glow and a crisp hand\nTussar silk|naturally textured with a muted golden sheen and a crisp fall\nTwill|fine diagonal weave, sturdy with clean structured folds\nTwill organza|sheer and light with a fine diagonal twill weave, a soft glow and a slightly softer crispness than plain organza\nUpada silk|lightly crisp with a soft natural sheen and fine texture\nVelvet|dense soft pile that absorbs light, with deep rich folds and soft highlights\nVichitra silk|smooth and lightly textured with a soft sheen and a fluid fall\nViscose|silky and smooth, with a fluid fall and a soft sheen\nVoile|light and semi-sheer, with a soft, airy fall\nWool|warm with a soft matte surface and substantial folds\nWool blend|warm with a soft matte surface and medium-weight folds\nWoollen twill|warm with a fine diagonal weave and substantial folds".split('\n').map(x=>x.split('|'));
+const PP_IDEAS={"styles":[["a floor-length Anarkali with a fitted bodice and a full flared skirt","a slim churidar"],["a short A-line kurti with a curved hem","cigarette pants with a lace-trimmed hem"],["a long straight kameez with high slits at the sides","wide palazzo pants"],["a short peplum kurti","a flared sharara"],["a short straight kurti","a gharara with a gathered knee band"],["a long front-open jacket-style kurta over a slim inner","tapered trousers"],["an angrakha with a wrap-over front and tie-up dori","ankle-length trousers"],["a kaftan-style kurta with relaxed wide sleeves","slim narrow pants"],["a calf-length A-line kurta with princess seams","flared bell-bottom pants"],["a hip-length short kurti with a mandarin collar","a semi-Patiala salwar"],["a high-low hem kurta, shorter in front","cigarette pants"],["an empire-waist kurta with a gathered skirt","a churidar"],["a long kameez with a scalloped hem","parallel pants with a scalloped hem"],["an asymmetric-hem kurta","tapered pants"],["a kalidar kurta with many flared panels","slim narrow pants"],["a floor-length gown-style kurta with a front slit","slim cigarette pants"],["a shirt-style kurta with a collar and button placket","wide-leg trousers"],["a naira-cut kurta, flared from the bust","ankle-length trousers"],["a short boxy kurti","wide culottes"],["a side-cut kurta with a curved front","flared pants"],["an umbrella-cut knee-length kurta","a dhoti salwar"],["a knee-length kurta with a pleated yoke","an Afghani salwar"]],"sets":["a soft, romantic editorial in warm morning light","a clean, minimal modern studio editorial","a heritage editorial set in old Indian architecture","a breezy garden editorial with flowers in bloom","a festive evening editorial with warm glowing lights","a bold editorial with strong colour blocking in the set","a dreamy editorial in soft pastel tones","a candid street-style editorial in a quiet city lane","a winter editorial with soft mist and layered styling","a fresh monsoon editorial just after the rain","a golden hour editorial outdoors","an elegant palace courtyard editorial","a contemporary art gallery editorial","a relaxed cafe editorial with natural window light","a daytime wedding-guest editorial at a floral celebration","a cinematic editorial with dramatic window light","a sunlit rooftop editorial","a serene lakeside editorial","a vintage editorial with a classic film look","a high-fashion studio editorial with a sculptural pose"],"focus":["Let a beautiful, flattering silhouette lead the design.","Make the neckline the highlight of the design.","Make the sleeves the highlight of the design.","Make the hem and its finishing the highlight of the design.","Let delicate trims and finishing details lead the design.","Keep the design minimal and modern, letting the fabric speak.","Give the back of the suit a special detail, and choose a pose that shows it.","Make the bottom style a statement piece of the look.","Let the dupatta styling be the highlight of the look."]};
+const _fabS=v=>v===null||v===undefined||typeof v==='object'?'':String(v);
+function _ppClean(v,max){return _fabS(v).replace(/\s+[—–]\s+/g,', ').replace(/[—–]/g,'-').replace(/[\r\n\t]+/g,' ').replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g,'').replace(/ {2,}/g,' ').trim().slice(0,max).trim();}
+function vcFabClean(v){return _ppClean(v,80);}
+function vcFabTxt(p){ // one line for the details, the price list and the catalogue (catalogue.html has the same)
+  const l=[['Shirt',p.fabric],['Bottom',p.fabBottom],['Dupatta',p.fabDup]].map(([k,v])=>[k,_fabS(v).trim()]).filter(x=>x[1]);
+  return l.length===1&&l[0][0]==='Shirt'?l[0][1]:l.map(x=>x.join(' ')).join(' · ');
+}
+// The list under a fabric box: the known fabrics and those already written on suits. Any other name can be typed.
+function vcFabList(inp,all){
+  const box=inp.parentElement.querySelector('.ns-list'),m=new Map(PP_FABRICS.map(x=>[x[0].toLowerCase(),x[0]]));
+  inventory.forEach(p=>p&&[p.fabric,p.fabBottom,p.fabDup].forEach(v=>{v=vcFabClean(v);if(v&&v.length<=40&&!m.has(v.toLowerCase()))m.set(v.toLowerCase(),v);}));
+  const t=all?[]:vcFindTxt(inp.value).split(/\s+/).filter(Boolean),l=[...m.values()].filter(n=>{const h=n.toLowerCase();return t.every(w=>h.includes(w));}).sort((a,b)=>a.localeCompare(b,'en',{sensitivity:'base'}));
+  if(!l.length||(!all&&l.length===1&&l[0].toLowerCase()===inp.value.trim().toLowerCase())){vcSupHide(box);return;}
+  const was=box.style.display==='none';
+  box.innerHTML=l.map(n=>'<button type="button" class="ns-item" data-sup="'+esc(n)+'" onmousedown="event.preventDefault()" onclick="vcFabPick(this)">'+esc(n)+'</button>').join('');
+  box.style.display='block';box.scrollTop=0;vcListFit(inp,box,was);
+}
+function vcFabPick(b){const i=b.closest('.ns-list').parentElement.querySelector('input');vcSupPick(b);vcSupHide(i.parentElement.querySelector('.ns-list'));i.dispatchEvent(new Event('change',{bubbles:true}));}
+function vcFabKey(e,inp){if(e.key!=='Escape'&&e.key!=='Enter')return;const b=inp.parentElement.querySelector('.ns-list');if(e.key==='Escape'&&b.style.display==='none')return;e.preventDefault();e.stopPropagation();vcSupHide(b);if(e.key==='Enter')inp.blur();}
+// ── the prompt ──
+const PP_KEYS=['shirt','bottom','dupatta'],PP_COL={shirt:'fabric',bottom:'fabBottom',dupatta:'fabDup'};
+function ppPieces(fab){ // no dupatta = 2-piece; one box = that piece alone
+  const has=PP_KEYS.filter(k=>fab[k]);return has.length<2?has:fab.dupatta?PP_KEYS:['shirt','bottom'];
+}
+function ppPrice(v){ // whole rupees, Indian commas
+  const m=_fabS(v).replace(/[\s,]/g,'').match(/\d+/),d=m?m[0].replace(/^0+/,'').slice(0,7):'';
+  return d?'₹'+Number(d).toLocaleString('en-IN'):'';
+}
+function ppPhotos(act,close){ // the photos in the order Gemini must get them: [piece, kind]
+  return[...act.map(k=>[k,'']),...(act.includes('shirt')&&close.sleeve?[['shirt','sleeve']]:[]),...act.filter(k=>close[k]).map(k=>[k,'close'])];
+}
+function ppText(o){
+  const fab={};PP_KEYS.forEach(k=>fab[k]=vcFabClean((o.fab||{})[k]));
+  const act=ppPieces(fab),n=act.length,dup=act.includes('dupatta'),I=PP_IDEAS,st=I.styles[o.idea.style],out=[];if(!n)return'';
+  const name=_ppClean(_fabS(o.name).replace(/["<>`]/g,''),60),price=ppPrice(o.price);
+  out.push('Create a stunning, fashion-editorial-grade photograph for a high-end Indian ethnic wear lookbook. The model is one adult Indian woman in her early 20s with fair skin. She is an invented model, not a real or famous person. '
+    +(n===1?'She wears an outfit in which only the '+act[0]+' is made from the exact fabric in the uploaded photo. Keep every other garment plain and solid, in a colour that flatters this piece, so that the attention stays on it.'
+    :'She wears a fully stitched Indian suit made from the exact fabrics in the uploaded photos.'+(dup?'':' The outfit is a shirt and bottom only, with no dupatta.')));
+  out.push(ppPhotos(act,o.close||{}).map(([k,t],i)=>'Image '+(i+1)+' is '+(t==='sleeve'?'the sleeve fabric. Use it for both sleeves exactly as shown, including any border or embroidery.'
+    :t?'a close-up of the '+k+' fabric. Use it for the exact print and work detail.':'the '+k+(k==='dupatta'?'':' fabric')+(fab[k]?': '+fab[k].replace(/[.\s]+$/,''):'')+'.')).join('\n'));
+  out.push('Use the fabrics exactly as they are. Keep every colour, print, motif, embroidery and border exactly as shown in the photos, and never recolour them or invent new prints or motifs on the fabric itself.');
+  const shirt=act.includes('shirt'),bottom=act.includes('bottom');
+  out.push('Design the suit the way a top Indian couture designer would, to show buyers the most beautiful way this fabric can be tailored. '
+    +(shirt||bottom?'For this look, tailor the '+(shirt?'shirt as '+st[0]+(bottom?', worn with '+st[1]:''):'bottom as '+st[1])+'. Within that style, choose '
+      +(shirt?'a chic, fresh and unique neckline'+(dup?', sleeves and dupatta drape':' and sleeves'):'chic, fresh and unique finishing details')+',':'Choose a chic, fresh and unique dupatta drape,')
+    +' and finish it with tasteful trims such as lace, tassels, piping, buttons or latkans where they suit the fabric. Place the fabric\'s own borders and motifs where they look most beautiful. It must look expertly tailored, with neat seams, finished hems and a flattering fit.');
+  const fall=act.filter(k=>fab[k]).map(k=>{const f=PP_FABRICS.find(x=>x[0].toLowerCase()===fab[k].toLowerCase());return'The '+k+' is '+fab[k]+': '+(f?f[1]:'show its weight, sheen and fall as seen in the photo')+'.';});
+  out.push(fall.join('\n'));
+  out.push('Style everything else creatively, as a fashion art director would: her hair, make-up, jewellery and footwear, the pose, the camera angle, the setting and the light. Make the whole look super professional, chic and elegant, with a cohesive colour story that flatters the fabric.');
+  out.push('Creative direction for this shoot: '+I.sets[o.idea.set]+'. '+I.focus[!dup&&o.idea.focus===I.focus.length-1?0:o.idea.focus]+' Treat this as inspiration, and make every other choice your own.'); // the last focus is the dupatta
+  const text=name||price;
+  out.push('Shoot it like a high-end fashion magazine editorial on a professional full-frame camera. Hyper-realistic, with sharp fabric texture and true colours, natural skin texture, realistic eyes and natural hands with five fingers on each hand. Keep the whole outfit clearly visible so the tailoring can be seen. Aspect ratio 4:5.'+(text?'':' No text, logos or labels on the image.'));
+  if(text)out.push(['Add elegant text to the finished photo, in the style of a high-end fashion magazine page:',
+    name&&'- Article name: "'+name+'" in a refined, thin, high-contrast serif font like Didot or Bodoni, with generous letter spacing.',
+    price&&'- Price: "'+price+'"'+(name?' directly below the name, much smaller,':', small,')+' in a clean, thin sans-serif font like Futura Light, with wide letter spacing.',
+    o.brand&&'- Brand line: "VISMAAD CREATIONS" very small, in capitals, widely spaced, at the top centre like a magazine masthead.',
+    'Compose the photo with calm empty space (wall, sky or floor) on the left or right third for the text, with ample margins. Keep the text there, never over the face or the suit. Use soft ivory or the deepest tone in the photo, whichever reads clearly.',
+    'The text must be crisp and spelled exactly as written here. Add no other words, magazine names, logos, labels, boxes, banners, stickers, shadows, glows or bold fonts.'].filter(Boolean).join('\n'));
+  return out.join('\n\n');
+}
+// ── the screen ──
+let PP=null,_ppT=0; // while open: {no, idea, left, saved}
+const _ppEl=k=>document.getElementById('pp-'+k),_ppSuit=()=>PP&&inventory.find(x=>parseInt(x.prodNo)===PP.no);
+function ppOpen(no){
+  const p=inventory.find(x=>parseInt(x.prodNo)===no);if(!p)return;
+  PP={no,idea:{style:-1,set:-1,focus:0},left:{style:[],set:[]},saved:false};
+  PP_KEYS.forEach(k=>{_ppEl(k).value=_fabS(p[PP_COL[k]]);});
+  const v=(Array.isArray(p.variants)?p.variants:[]).find(v=>v&&(parseInt(v.qty)||0)>0&&parseFloat(v.price)>0);
+  _ppEl('name').value=_fabS(p.name);_ppEl('price').value=parseFloat(p.sellPrice)||(v?parseFloat(v.price):'');
+  _ppEl('suit').textContent='#'+no+' '+_fabS(p.name);_ppEl('brand').checked=lsGet('vc_pp_brand',1)!==0;
+  ['sleeve',...PP_KEYS].forEach(k=>{_ppEl('c-'+k).checked=false;});_ppEl('more').open=false;_ppEl('see').open=window.innerWidth>=900;
+  ppIdea();document.getElementById('pp-modal').classList.add('open');document.querySelector('#pp-modal .modal').scrollTop=0;
+}
+function ppIdea(only){ // no repeat until every one was shown
+  if(!PP)return;const r=n=>Math.floor(Math.random()*n);
+  [['style',PP_IDEAS.styles.length],['set',PP_IDEAS.sets.length]].forEach(([k,n])=>{
+    if(only&&only!==k)return;
+    if(!PP.left[k].length)PP.left[k]=[...Array(n).keys()].filter(i=>i!==PP.idea[k]);
+    PP.idea[k]=PP.left[k].splice(r(PP.left[k].length),1)[0];
+  });
+  if(only!=='set')PP.idea.focus=r(PP_IDEAS.focus.length);
+  ppDraw();
+}
+function _ppNow(){const fab={},close={sleeve:_ppEl('c-sleeve').checked};PP_KEYS.forEach(k=>{fab[k]=vcFabClean(_ppEl(k).value);close[k]=_ppEl('c-'+k).checked;});
+  return{fab,close,idea:PP.idea,name:_ppEl('name').value,price:_ppEl('price').value,brand:_ppEl('brand').checked};}
+function ppDraw(){
+  if(!PP)return;const o=_ppNow(),act=ppPieces(o.fab),n=act.length,I=PP_IDEAS,cut=t=>t.replace(/^an? /,'').replace(' editorial',' photo');
+  _ppEl('set').innerHTML=(!n?'Write the fabrics once. They are kept on this suit.'
+    :'<b>'+(n===1?'Only the '+act[0]:n===2?'2-piece: shirt and bottom, no dupatta':'3-piece: shirt, bottom and dupatta')+'</b>'+(PP.saved?' <span class="ok">✓ Saved on suit #'+PP.no+'</span>':''))
+    +(n===3?PP_KEYS.filter(k=>!o.fab[k]).map(k=>'<div class="wn">'+k[0].toUpperCase()+k.slice(1)+' is blank. Write it for a better photo.</div>').join(''):'');
+  _ppEl('same').style.display=o.fab.shirt&&!o.fab.bottom&&!o.fab.dupatta?'':'none';
+  const st=I.styles[PP.idea.style],sh=act.includes('shirt')||!n,bo=act.includes('bottom')||!n;
+  const t=sh?cut(st[0])+(bo?', with '+st[1].replace(/^an? /,''):''):bo?cut(st[1]):'';
+  _ppEl('style').style.display=t?'':'none';_ppEl('style').firstElementChild.innerHTML='<small>Style</small>'+esc(t);
+  _ppEl('setting').firstElementChild.innerHTML='<small>Setting</small>'+esc(cut(I.sets[PP.idea.set]));
+  ['sleeve',...PP_KEYS].forEach(k=>{_ppEl('c-'+k).parentElement.style.display=act.includes(k==='sleeve'?'shirt':k)?'':'none';});
+  const T={shirt:'Shirt',bottom:'Bottom',dupatta:'Dupatta'};
+  _ppEl('order').innerHTML=ppPhotos(act,o.close).map(([k,t],i)=>'<span>'+(i+1)+'. '+(t==='sleeve'?'Sleeve fabric':T[k]+(t?' close-up':''))+'</span>').join('');_ppEl('order').parentElement.style.display=n?'':'none';
+  _ppEl('out').textContent=ppText(o)||'Write at least one fabric.';_ppEl('copy').disabled=!n;
+}
+// A box was left: only that fabric is written on the suit. The sheet gets it a moment later, several boxes in one go.
+function ppKeep(k){
+  const p=_ppSuit();if(!PP)return;if(!p){toast('⚠️ This suit is no longer in Inventory. The fabric was not saved.');return;}
+  const c=PP_COL[k],v=vcFabClean(_ppEl(k).value);_ppEl(k).value=v;
+  if(v!==vcFabClean(p[c])){
+    if(k==='shirt'&&!String(p.hsn||'').trim())p.hsn=vcLineHsn(String(p.name||'')+' '+_fabS(p.fabric)); // its bills keep the code they had
+    p[c]=v;p.updatedAt=new Date().toISOString();saveStk();PP.saved=true;renderInventory();
+    clearTimeout(_ppT);_ppT=setTimeout(_ppSend,1200,PP.no);_ppWait=PP.no;
+  }
+  ppDraw();
+}
+let _ppWait=0;
+function _ppSend(no){ // the customer catalogue follows at the next sync (vcCatKeep)
+  clearTimeout(_ppT);if(!_ppWait)return;_ppWait=0;const p=inventory.find(x=>parseInt(x.prodNo)===no);if(!p)return;
+  gsWriteConfirmed(SHEETS.inventory,flattenProduct(p)).then(ok=>{if(!ok)toast('⚠️ Fabrics saved on this device. The sheet gets them at the next sync.');});
+}
+function ppSame(){const v=_ppEl('shirt').value;['bottom','dupatta'].forEach(k=>{_ppEl(k).value=v;ppKeep(k);});}
+function ppBrand(){lsSet('vc_pp_brand',_ppEl('brand').checked?1:0);ppDraw();}
+function ppCopy(){
+  if(!PP)return;const t=ppText(_ppNow());if(!t)return;
+  toast(_vcCopyNow(t)?'📋 Prompt copied. Paste it in Gemini with your photos.':'⚠️ Could not copy. Open "See the prompt", press and hold, and copy it.',4000);
+}
+function ppClose(){
+  const p=_ppSuit();
+  if(p)PP_KEYS.forEach(k=>{if(document.activeElement===_ppEl(k))ppKeep(k);}); // going back while still in a box
+  if(_ppWait)_ppSend(_ppWait);
+  document.querySelectorAll('#pp-modal .ns-list').forEach(vcSupHide);document.getElementById('pp-modal').classList.remove('open');PP=null;
+}
+
 // ═══════════════════════════════════════════
 // VARIANT UI — rendered inside inventory edit modal
 // ═══════════════════════════════════════════
@@ -20913,7 +21087,7 @@ function generateCataloguePDF() {
       <div style="display:flex;justify-content:space-between;align-items:flex-start;">
         <div>
           <div style="font-size:11pt;font-weight:700;color:#5c3d1e;">#${esc(p.prodNo)} — ${esc(p.name)}</div>
-          ${p.fabric ? `<div style="font-size:9pt;color:#888;">${esc(p.fabric)}</div>` : ''}
+          ${vcFabTxt(p) ? `<div style="font-size:9pt;color:#888;">${esc(vcFabTxt(p))}</div>` : ''}
         </div>
         ${stockBadge}
       </div>
@@ -21032,7 +21206,7 @@ function generateCatalogueHTML() {
           ${stockBadge}
         </div>
         <div class="prod-name">${esc(prodName)}</div>
-        ${p.fabric?`<div class="prod-fabric">${esc(p.fabric)}</div>`:''}
+        ${vcFabTxt(p)?`<div class="prod-fabric">${esc(vcFabTxt(p))}</div>`:''}
       </div>
       ${variantsHtml}
       ${actionsHtml}
@@ -21176,7 +21350,7 @@ function buildCatalogueRow(p) {
     id: String(p.prodNo),
     prodNo: p.prodNo,
     name: p.name || '',
-    fabric: p.fabric || '',
+    fabric: p.fabric || '', fabBottom: _fabS(p.fabBottom), fabDup: _fabS(p.fabDup),
     sellPrice: p.sellPrice || 0,
     inStock: inStock ? '1' : '0',
     reelUrl: p.reelUrl || '',
@@ -21314,7 +21488,7 @@ function vcCatRowNow(p,old){
   row.variants=JSON.stringify(now);return row;
 }
 function vcNormRowVariants(v){if(typeof v==='string'){try{v=JSON.parse(v);}catch(e){return[];}}return Array.isArray(v)?v.filter(x=>x&&typeof x==='object'&&!Array.isArray(x)):[];}
-function vcCatDiffers(row,old){return['name','fabric','sellPrice','inStock','reelUrl'].some(k=>String(row[k]==null?'':row[k])!==String(old[k]==null?'':old[k]))||row.variants!==JSON.stringify(vcNormRowVariants(old.variants));}
+function vcCatDiffers(row,old){return['name','fabric','fabBottom','fabDup','sellPrice','inStock','reelUrl'].some(k=>String(row[k]==null?'':row[k])!==String(old[k]==null?'':old[k]))||row.variants!==JSON.stringify(vcNormRowVariants(old.variants));}
 async function vcCatKeep(force){
   if(!S.catSheetId||!vcAuthToken())return 0;
   if(!force&&Date.now()-_vcCatAt<60000)return 0;_vcCatAt=Date.now();
