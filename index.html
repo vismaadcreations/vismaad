@@ -3,10 +3,13 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.85.0
+APP: Vismaad Creations v15.86.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 01-Jan-2027 - v15.85.0: SUIT FABRICS WRITTEN ONCE, AND THE GEMINI PHOTO PROMPT ON EACH SUIT. Nothing to set up. Code.gs unchanged (two new columns, fabBottom and fabDup, appear in the Inventory tab by themselves). No HSN, GST, price or stock is changed. The owner approved it from pictures.
+LAST_CHANGE: 01-Jan-2027 - v15.86.0: UNSOLD PHOTOS ARE SHUFFLED. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner approved the plan; filling reel or story dates from this page is on hold.
+(SF1) Inventory, Unsold photos: the chosen photos are mixed before they are shared or downloaded, so two colours of one suit (or of linked suits) do not come one after the other (_phoMix). Mixed over all that is chosen, also when it goes 30 at a time. Only when one suit has more photos than all the others together do some of its photos come together.
+TESTS: test_unsold_photos_v883.js.
+PREV_CHANGE: 01-Jan-2027 - v15.85.0: SUIT FABRICS WRITTEN ONCE, AND THE GEMINI PHOTO PROMPT ON EACH SUIT. Nothing to set up. Code.gs unchanged (two new columns, fabBottom and fabDup, appear in the Inventory tab by themselves). No HSN, GST, price or stock is changed. The owner approved it from pictures.
 (PP1) Inventory, tap a suit: "Photo prompt" (ppOpen, #pp-modal). Shirt, bottom and dupatta fabric are chosen from a list or typed once and saved on the suit as soon as a box is left (ppKeep); name and price are filled from the suit and a change there is only for the photo. Copy prompt, Open Gemini, and the order in which to add the photos.
 (PP2) Two or three pieces are found by themselves: no dupatta fabric = 2-piece, with a dupatta = 3-piece, one box = that single piece (ppPieces).
 (PP3) ppText gives word for word the prompt of the separate page "Suit Prompts" v1.10.0 in Simple mode. If that page's wording changes, change PP_FABRICS, PP_IDEAS and ppText too, and make tests/photo_prompt_same.json again. New idea changes style and setting; each can also be changed alone, without a repeat until all were shown (ppIdea). The page itself opens from the bottom of the screen and from More, Tools, Suit prompts (PP_PAGE).
@@ -20057,14 +20060,14 @@ let _pho=null; // while open: {all, list, none, sel, files, busy, ready}
 function _phoTaken(){const t=lsGet('vc_pho_taken',{});return t&&typeof t==='object'&&!Array.isArray(t)?t:{};}
 const _phoDay=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)?v:'';
 function phoItems(all){ // colours in stock that have a photo: not yet shared first, then the oldest stock
-  const got=_phoTaken(),list=[],none=[];
+  const got=_phoTaken(),list=[],none=[],suit=p=>Math.min(...getStockPool(p).map(x=>parseInt(x.prodNo)||0)); // linked suits count as one
   inventory.forEach(p=>{
     if(!p||!((parseInt(p.qty)||0)>0))return;
     const n=list.length,name=String(p.name||'').trim();
     vcNormVariants(p.variants).forEach(v=>{
       if(v.qty!==undefined&&v.qty!==''&&!((parseInt(v.qty)||0)>0))return; // this colour is sold
       (all?v.photos:v.photos.slice(0,1)).forEach((ph,i)=>{const k=String(ph.id||ph.fullUrl||ph.thumbUrl);
-        list.push({k,no:parseInt(p.prodNo)||0,name,label:String(v.label||'').trim(),i,ph,at:_phoDay(got[k]),d:String(p.dateAdded||'9999')});});
+        list.push({k,no:parseInt(p.prodNo)||0,g:suit(p),r:Math.random(),name,label:String(v.label||'').trim(),i,ph,at:_phoDay(got[k]),d:String(p.dateAdded||'9999')});});
     });
     if(list.length===n)none.push('#'+(parseInt(p.prodNo)||0)+(name?' '+name:''));
   });
@@ -20087,7 +20090,16 @@ function phoTap(el){const s=_pho,x=s&&s.list[+el.dataset.i];if(!x||s.busy)return
 function _phoNew(){const s=_pho,n=s.list.filter(x=>!x.at);return n.length?n:s.list;} // Select all leaves out what was shared before, until everything was
 function phoPickAll(){const s=_pho;if(!s||s.busy)return;if(s.sel.size)s.sel.clear();else _phoNew().forEach(x=>s.sel.add(x.k));s.ready=false;
   document.querySelectorAll('#pho-list .pho-t').forEach(el=>el.setAttribute('aria-pressed',String(s.sel.has(s.list[+el.dataset.i].k))));_phoFoot();_phoAhead();}
-const _phoChosen=()=>_pho.list.filter(x=>_pho.sel.has(x.k));
+const _phoChosen=()=>_phoMix(_pho.list.filter(x=>_pho.sel.has(x.k)),_pho.last);
+function _phoMix(l,last){ // v15.86.0: shuffled (x.r, drawn when the page opens, so photos fetched ahead stay the right ones); one suit never twice in a row while others are left
+  const a=[...l].sort((x,y)=>x.r-y.r),n=new Map(),out=[];a.forEach(x=>n.set(x.g,(n.get(x.g)||0)+1));
+  while(a.length){
+    const must=[...n].find(([g,c])=>g!==last&&c>a.length/2); // has to go now, or it is left over at the end
+    let i=a.findIndex(x=>must?x.g===must[0]:x.g!==last);if(i<0)i=0;
+    const x=a.splice(i,1)[0];last=x.g;n.set(last,n.get(last)-1);out.push(x);
+  }
+  return out;
+}
 function _phoHow(){const ua=navigator.userAgent||'',ios=_vcUsePdf();return{share:(ios||/Android/i.test(ua))&&!!navigator.share&&!!navigator.canShare,save:!ios||!navigator.share};}
 function _phoFoot(){
   const s=_pho;if(!s)return;
@@ -20096,7 +20108,7 @@ function _phoFoot(){
   const btn=(id,cls,t,fn)=>'<button type="button" class="btn '+cls+'" id="'+id+'" onclick="'+fn+'"'+(n&&!s.busy?'':' disabled')+'>'+t+'</button>';
   document.getElementById('pho-foot').innerHTML=!s.list.length?'':s.busy?'<button type="button" class="btn btn-p" disabled role="status">'+esc(s.busy)+'</button>'
     :!n?btn('pho-go','btn-p','Tap the photos you want','')
-    :(h.share?btn('pho-go','btn-p',s.ready?'Ready. Tap to share':'Share '+(n>b?'first '+b+' of '+n:ph(n)),'phoShare()'):'')+(h.save?btn('pho-dl',h.share?'btn-o':'btn-p','Download '+(h.share?n:ph(n)),'phoDownload()'):'');
+    :(h.share?btn('pho-go','btn-p',s.ready?'Ready. Tap to share':'Share '+(n>b?b+' of '+n:ph(n)),'phoShare()'):'')+(h.save?btn('pho-dl',h.share?'btn-o':'btn-p','Download '+(h.share?n:ph(n)),'phoDownload()'):'');
 }
 function _phoName(x){const c=t=>String(t||'').normalize('NFKD').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40);return['Vismaad',x.no,c(x.name),c(x.label),x.i+1].filter(Boolean).join('-')+'.jpg';}
 async function _phoGet(x){ // the picture as a file: story size if there is one, else the size the photo has
@@ -20133,11 +20145,11 @@ async function phoShare(){
     s.ready=bad<l.length;_phoFoot();if(!s.ready)return;
     if(bad||!(navigator.userActivation&&navigator.userActivation.isActive))return; // the phone wants a fresh tap
   }
-  const now=l.filter(file),files=now.map(file);s.ready=false;
+  let now=l.filter(file);if(now.length<l.length)now=_phoMix(now,s.last);const files=now.map(file);s.ready=false;
   if(!files.length||!navigator.canShare({files})){_phoFoot();if(files.length)toast('⚠️ This phone cannot share these photos.',5000);return;}
   s.busy='Choose where to send them';_phoFoot();let ok=false,again=false;
   try{await navigator.share({files});ok=true;}catch(e){again=!!e&&e.name==='NotAllowedError';if(!again&&!(e&&e.name==='AbortError'))toast('⚠️ The photos could not be shared. Try fewer at a time.',5000);}
-  s.busy='';s.ready=again;if(ok)_phoDone(s,now);if(_pho!==s)return;
+  s.busy='';s.ready=again;if(ok){s.last=now[now.length-1].g;_phoDone(s,now);}if(_pho!==s)return;
   _phoFoot();if(ok){toast('✅ '+(now.length===1?'1 photo':now.length+' photos')+' shared'+(s.sel.size?'. '+s.sel.size+' left':''));_phoAhead();}
 }
 async function phoDownload(){
