@@ -3,10 +3,13 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.87.0
+APP: Vismaad Creations v15.88.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 01-Jan-2027 - v15.87.0: TWO SAVES AT THE SAME MOMENT NEVER SWAP ANSWERS. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner approved the diagnosis and the fix.
+LAST_CHANGE: 01-Jan-2027 - v15.88.0: PAYMENTS SHOW WHICH ONES ARE CONFIRMED TO THE CUSTOMER. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner approved the plan.
+(CF1) Payments, Received, to bill (and in search): a green line "Confirmed to customer" with the time, under the customer's name (_payConfTxt). It reads the time already saved when Confirm is tapped or the payment message is marked done; the app cannot see whether Send was pressed in WhatsApp. Payments not confirmed keep the Confirm button.
+TESTS: test_payments_page_v840.js.
+PREV_CHANGE: 01-Jan-2027 - v15.87.0: TWO SAVES AT THE SAME MOMENT NEVER SWAP ANSWERS. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner approved the diagnosis and the fix.
 (SN1) BUG FIX: two saves in one millisecond could, about 1 time in 10,000, get the same callback name: one was sent again after 30 seconds, and a save the sheet had refused could count as done. Saves, saves in groups, the catalogue and sign-in now count their names (_cbName).
 TESTS: test_timing_v875.js.
 PREV_CHANGE: 01-Jan-2027 - v15.86.0: UNSOLD PHOTOS ARE SHUFFLED. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner approved the plan; filling reel or story dates from this page is on hold.
@@ -26111,6 +26114,12 @@ function _payAddrState(c,quiet){
   return quiet?'':_ppS('o',has?'📍 Address not checked yet':'📍 No address yet');
 }
 function _payWhoTxt(c){return c?[payUser(c.user),payWaPhone(c.phone)?vcFormatPhone(c.phone,false):''].filter(Boolean).join(' · '):'';} // v15.66.0: username, phone or both (plain text)
+// v15.88.0: when the customer was last told the money is in ('' = not told; no time when the saved one cannot be read)
+function _payConfTxt(r){
+  if(!r.confirmed)return'';
+  const w=_payWhen([r.claim&&r.claim.confirmedAt].concat(r.pays.map(p=>p.confirmedAt)).filter(x=>isFinite(_payMs(x))).sort((a,b)=>_payMs(b)-_payMs(a))[0]);
+  return'✅ Confirmed to customer'+(w?' · '+w:'');
+}
 function _payRowHtml(r,tag){
   const k=payKeyArg(r.key),c=r.claim,u=payCleanUtr(r.utrs[0]||''),at=_payRowAt(r),age=Date.now()-_payMs(at); // v14.50.1 fix 7: only letters, digits, - and : can reach a button
   const fresh=String(at).length>10&&age>=-300000&&age<1800000,cu=_payWhoTxt(c),unchecked=r.check==='none';
@@ -26122,6 +26131,7 @@ function _payRowHtml(r,tag){
   else if(!r.confirmed)btns.push(_ppBtn('btn-o',"vcPayConfirm('"+k+"')",'💬 Confirm'));
   return'<div data-mk="'+esc(r.key)+'" class="pp-row'+(fresh?' pp-fresh':'')+'"><div class="pp-a">'+esc(_payShort(_payInr(r.paid)))+(fresh?' <span class="pp-new">JUST IN</span>':'')+(tag||'')+'</div><div class="pp-t">'+esc(_payWhen(at))+'</div>'
     +(who||cu?'<div class="pp-w">'+esc(who)+(who&&cu?' · ':'')+cu.split(' · ').filter(Boolean).map(x=>'<span>'+esc(x)+'</span>').join(' · ')+'</div>':'')
+    +(r.confirmed?_ppS('g',esc(_payConfTxt(r))):'')
     +(gap?_ppS('o','⚠️ Price was '+esc(_payShort(_payInr(c.price)))):'')
     +(unchecked?_ppS('o','⚠️ Not checked with bank'):'')
     +(c?_payAddrState(c):_ppS('o','⚠️ Which order is this for?'))
