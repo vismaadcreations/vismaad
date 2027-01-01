@@ -6,11 +6,13 @@
 APP: Vismaad Creations v15.83.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 01-Jan-2027 - v15.83.0: UNSOLD PHOTOS: ONE PLACE TO SHARE THEM FROM, AND SHARPER NEW PHOTOS. Nothing to set up. Code.gs unchanged. No amount, stock or posting date is changed.
+LAST_CHANGE: 01-Jan-2027 - v15.83.0: UNSOLD PHOTOS: ONE PLACE TO SHARE THEM FROM, AND SHARPER NEW PHOTOS. Nothing to set up. Code.gs unchanged. No amount, stock or posting date is changed. The owner approved it from pictures, and the fix.
 (GP1) Inventory, My stock: "Unsold photos" ("Photos" on a phone) beside "+ Add product" (phoOpen, #pho-modal). It shows the photos of every colour in stock: one of each, or every photo; a sold colour drops out by itself. Tap the ones needed or Select all. On a phone they go straight to the share sheet (Instagram, WhatsApp), 30 at a time, without being saved on the phone; on a computer they go to Downloads. Android has both.
 (GP2) A photo shared this way shows "Shared" (computer: "Downloaded") with the day, can be shared again, and goes to the end of the list the next time, so old stock can be cleared in parts. Kept on this device only (vc_pho_taken, by photo id). It is not a posting date: the reel and story schedule is not touched.
 (GP3) New photos are also saved at 1920 px (…-xl_story.jpg, vcPhotoBig) for stories. The 1200 and 400 px copies stay as they were, so the customer catalogue is as fast as before. Photos added earlier exist only at 1200 px and are given at that size.
-TESTS: test_unsold_photos_v883.js.
+(GP4) BUG FIX: a photo added to a suit waited for Save. Closed with ✕, it stayed on that device and was lost when another device changed the suit. Now it goes to the sheet and the catalogue as soon as it is uploaded (triggerPhotoUpload). The message counts only the photos that went through.
+(GP5) BUG FIX: a bill number ending in about 17 digits (a long number pasted by mistake) froze the app while last month's GST pack was made: the check for missing numbers never ended (gpBuild). Such a number is now left out of that check only.
+TESTS: test_unsold_photos_v883.js, test_gst_pack_v789.js.
 PREV_CHANGE: 31-Dec-2026 - v15.82.0: THE DUPLICATE NUMBER MESSAGE WAITS ITS TURN. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner approved it.
 (DW1) BUG FIX: "Duplicate Invoice Number" opens by itself after a sync. If another question was open it took its place, and OK renumbered a bill instead. Now it waits until that question is answered (checkDupInvNos, _dupWait), and is not opened twice.
 TESTS: test_dup_waits_v882.js.
@@ -20718,6 +20720,12 @@ function triggerPhotoUpload(variantId) {
     if (progWrap) progWrap.style.display = 'block';
     if (progMsg) progMsg.style.display = 'block';
 
+    // v15.83.0 BUG FIX: a photo waited for Save. Closed with ✕ it stayed on this device only, and another device's change to the suit wiped it.
+    // Now the suit counts as changed from the first photo on, and goes to the sheet and the catalogue when the photos are in.
+    const no = parseInt(p.prodNo), stamp = x => { x.updatedAt = new Date().toISOString(); saveStk(); };
+    const shown = x => { if (_editingProdNo === no) renderVariantsList(x); else renderInventory(); }; // another suit may be open by now
+    let done = 0;
+    stamp(p);
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
       const photoId = 'p' + uid();
@@ -20727,17 +20735,25 @@ function triggerPhotoUpload(variantId) {
           if (progBar) progBar.style.width = Math.round((i / files.length) * 100 + pct / files.length) + '%';
           if (progMsg) progMsg.textContent = `Photo ${i+1}/${files.length}: ${msg}`;
         });
-        if (!v.photos) v.photos = [];
-        v.photos.push({ id: result.photoId, githubPath: result.fullPath, thumbPath: result.thumbPath, fullUrl: result.fullUrl, thumbUrl: result.thumbUrl });
-        saveStk();
-        renderVariantsList(p);
+        const p2 = _prodByNo(no), v2 = p2 && (p2.variants || []).find(x => x.id === variantId); // read again: a sync may have replaced the record
+        if (!v2) { await deletePhotoFromGithub(result.fullPath, result.thumbPath); toast('⚠️ This colour was removed, so the photo was not added', 5000); break; }
+        if (!v2.photos) v2.photos = [];
+        v2.photos.push({ id: result.photoId, githubPath: result.fullPath, thumbPath: result.thumbPath, fullUrl: result.fullUrl, thumbUrl: result.thumbUrl });
+        done++;
+        stamp(p2);
+        shown(p2);
       } catch (e) {
         toast('⚠️ Upload failed: ' + e.message, 5000);
       }
     }
     if (progWrap) progWrap.style.display = 'none';
     if (progMsg) progMsg.style.display = 'none';
-    toast('✅ ' + files.length + ' photo' + (files.length > 1 ? 's' : '') + ' uploaded');
+    const now = _prodByNo(no);
+    if (!now) return;
+    gsWriteConfirmed(SHEETS.inventory, flattenProduct(now)).then(ok => { if (!ok) toast('⚠️ Photos saved on this device. The next sync will send them to the sheet.', 5000); });
+    if (!done) return;
+    pushProductToCatalogueSheet(now);
+    toast('✅ ' + done + ' photo' + (done > 1 ? 's' : '') + ' uploaded');
   };
   inp.click();
 }
@@ -24189,6 +24205,7 @@ function gpBuild(d,ym){
   Object.keys(ser).forEach(pre=>{
     const all=new Set(),f=ser[pre];invs.filter(isTaxInv).forEach(i=>{const s=_gpSeries(i.invNo);if(s&&s.s===pre)all.add(s.n);});
     const lo=Math.min(...f.n),hi=Math.max(...f.n);const before=[...all].filter(x=>x<lo);const start=before.length?Math.max(...before)+1:lo; // no earlier bill on this device: check within the month only (Sales Book checks the whole year)
+    if(!Number.isSafeInteger(hi+1))return; // v15.83.0: a number too long to count up from (17 digits) made this loop run for ever
     const gaps=[];for(let x=start;x<=hi&&gaps.length<50;x++)if(!all.has(x))gaps.push(pre+String(x).padStart(f.w,'0'));
     if(gaps.length)checks.unshift({level:'warn',text:'Missing bill number'+(gaps.length>1?'s':'')+': '+gaps.join(', ')+'. Every number must be used once; if a bill was never made, tell your CA.'});
   });
