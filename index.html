@@ -3,10 +3,13 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.83.0
+APP: Vismaad Creations v15.84.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 01-Jan-2027 - v15.83.0: UNSOLD PHOTOS: ONE PLACE TO SHARE THEM FROM, AND SHARPER NEW PHOTOS. Nothing to set up. Code.gs unchanged. No amount, stock or posting date is changed. The owner approved it from pictures, and the fix.
+LAST_CHANGE: 01-Jan-2027 - v15.84.0: "SOLD TO" ON A SUIT NO LONGER SAYS PENDING. Nothing to set up. Code.gs unchanged. Only words on the screen; no saved data is changed. The owner approved it.
+(ST1) Inventory, edit a suit, "Sold To": every bill not marked shipped said "Pending", even a walk-in one, and it read like money owed. Now an offline, hand delivered, collected or cancelled bill shows no such word, and an online bill that is not sent says "Not shipped yet". A bill with a tracking number, or marked delivered, says "Shipped" (soldToShipWord).
+TESTS: test_sold_to_v884.js.
+PREV_CHANGE: 01-Jan-2027 - v15.83.0: UNSOLD PHOTOS: ONE PLACE TO SHARE THEM FROM, AND SHARPER NEW PHOTOS. Nothing to set up. Code.gs unchanged. No amount, stock or posting date is changed. The owner approved it from pictures, and the fix.
 (GP1) Inventory, My stock: "Unsold photos" ("Photos" on a phone) beside "+ Add product" (phoOpen, #pho-modal). It shows the photos of every colour in stock: one of each, or every photo; a sold colour drops out by itself. Tap the ones needed or Select all. On a phone they go straight to the share sheet (Instagram, WhatsApp), 30 at a time, without being saved on the phone; on a computer they go to Downloads. Android has both.
 (GP2) A photo shared this way shows "Shared" (computer: "Downloaded") with the day, can be shared again, and goes to the end of the list the next time, so old stock can be cleared in parts. Kept on this device only (vc_pho_taken, by photo id). It is not a posting date: the reel and story schedule is not touched.
 (GP3) New photos are also saved at 1920 px (…-xl_story.jpg, vcPhotoBig) for stories. The 1200 and 400 px copies stay as they were, so the customer catalogue is as fast as before. Photos added earlier exist only at 1200 px and are given at that size.
@@ -17548,6 +17551,13 @@ function backfillAllLinkedInvoices() {
   if (changed > 0) { saveStk(); console.log('backfillAllLinkedInvoices: fixed', changed, 'products'); }
 }
 
+// v15.84.0: the shipping word of a bill in "Sold To"; empty when nothing is to be shipped.
+function soldToShipWord(inv) {
+  if (_pBool(inv.isShipped) || inv.status === 'Shipped' || _pBool(inv.deliveredManual) || _shNos(inv).length) return 'Shipped';
+  const dm = inv.dispatchMethod || '';
+  return (inv.channel || inv.saleChannel) === 'Offline' || dm === 'walkin' || dm === 'hand' || isVoidInvoice(inv) ? '' : 'Not shipped yet';
+}
+
 function renderSoldToSection(p) {
   const sec = document.getElementById('iem-sold-to-section');
   const list = document.getElementById('iem-sold-to-list');
@@ -17589,11 +17599,11 @@ function renderSoldToSection(p) {
     if (!unitsOnInv) unitsOnInv = 1;
     const amt = inv.grandTotal || inv.total || 0;
     const channel = inv.channel || inv.saleChannel || '';
-    const shipped = inv.isShipped === true || inv.isShipped === 'true';
+    const word = soldToShipWord(inv);
     html += `<div onclick="viewInvoiceFromInventory('${esc(String(inv.id))}')" style="cursor:pointer;padding:8px 6px;border-bottom:1px solid #c8e6c0;display:flex;justify-content:space-between;align-items:center;gap:8px;">
       <div style="flex:1;min-width:0;">
         <div style="font-size:13px;font-weight:600;color:var(--brown);">${esc(inv.invNo||String(inv.id))}${unitsOnInv>1?' <span style="font-size:11px;font-weight:400;color:#888;">×'+unitsOnInv+'</span>':''} &nbsp;<span style="font-size:11px;font-weight:400;color:#555;">${esc(inv.custName||'')}</span></div>
-        <div style="font-size:11px;color:#888;margin-top:2px;">${fmtDate(inv.invDate)}${channel?' · '+esc(channel):''}${shipped?' · <span style="color:#27ae60;">Shipped</span>':' · <span style="color:#e67e22;">Pending</span>'}</div>
+        <div style="font-size:11px;color:#888;margin-top:2px;">${fmtDate(inv.invDate)}${channel?' · '+esc(channel):''}${word?' · <span style="color:'+(word==='Shipped'?'#27ae60':'#e67e22')+';">'+word+'</span>':''}</div>
       </div>
       <div style="text-align:right;flex-shrink:0;">
         <div style="font-size:13px;font-weight:600;">₹${fmtNum(amt)}</div>
