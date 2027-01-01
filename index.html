@@ -3,10 +3,15 @@
 <head>
 <meta charset="UTF-8"/>
 <!--
-APP: Vismaad Creations v15.82.0
+APP: Vismaad Creations v15.83.0
 PURPOSE: Single-file PWA business manager for Indian unstitched suits — invoices, inventory, shipping, tracking, P&L, catalogue
 STACK: HTML/CSS/JS, no frameworks; Google Sheets via Apps Script (JSONP) as backend; GitHub API for photo hosting
-LAST_CHANGE: 31-Dec-2026 - v15.82.0: THE DUPLICATE NUMBER MESSAGE WAITS ITS TURN. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner approved it.
+LAST_CHANGE: 01-Jan-2027 - v15.83.0: UNSOLD PHOTOS: ONE PLACE TO SHARE THEM FROM, AND SHARPER NEW PHOTOS. Nothing to set up. Code.gs unchanged. No amount, stock or posting date is changed.
+(GP1) Inventory, My stock: "Unsold photos" beside "+ Add product" (phoOpen, #pho-modal). It shows the photos of every colour in stock: one of each, or every photo; a sold colour drops out by itself. Tap the ones needed or Select all. On a phone they go straight to the share sheet (Instagram, WhatsApp), 30 at a time, without being saved on the phone; on a computer they go to Downloads. Android has both.
+(GP2) A photo shared this way shows "Shared" (computer: "Downloaded") with the day, can be shared again, and goes to the end of the list the next time, so old stock can be cleared in parts. Kept on this device only (vc_pho_taken, by photo id). It is not a posting date: the reel and story schedule is not touched.
+(GP3) New photos are also saved at 1920 px (…-xl_story.jpg, vcPhotoBig) for stories. The 1200 and 400 px copies stay as they were, so the customer catalogue is as fast as before. Photos added earlier exist only at 1200 px and are given at that size.
+TESTS: test_unsold_photos_v883.js.
+PREV_CHANGE: 31-Dec-2026 - v15.82.0: THE DUPLICATE NUMBER MESSAGE WAITS ITS TURN. Nothing to set up. Code.gs unchanged. No saved data is changed. The owner approved it.
 (DW1) BUG FIX: "Duplicate Invoice Number" opens by itself after a sync. If another question was open it took its place, and OK renumbered a bill instead. Now it waits until that question is answered (checkDupInvNos, _dupWait), and is not opened twice.
 TESTS: test_dup_waits_v882.js.
 PREV_CHANGE: 31-Dec-2026 - v15.81.0: SEND THE DROPSHIP REPORT TO THE SUPPLIER. Nothing to set up. Needs Code.gs v22 (deploys by itself). No amount and no saved data is changed. The owner approved it from samples.
@@ -1202,6 +1207,25 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--ink);f
 @media(min-width:768px){#page-invoice.vc-onl:not(.vc-all) #vc-who{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:dense;gap:0 12px;}#vc-addr-box{grid-column:1/-1;}}
 /* v15.46.0 Inventory tabs */
 .inv-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;}#inv-add-btn{width:auto;white-space:nowrap;}
+.inv-btns{display:flex;gap:8px;}#inv-pho-btn{width:auto;white-space:nowrap;}#page-inventory.ds #inv-pho-btn{display:none;}
+/* v15.83.0: photos of unsold suits */
+#pho-modal .modal{display:flex;flex-direction:column;overflow:hidden;height:92vh;height:92dvh;max-width:1060px;}
+#pho-modal .modal-title{margin-bottom:10px;}#pho-modal .modal-close{position:absolute;right:16px;top:16px;width:40px;height:40px;z-index:1;}
+.pho-bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-bottom:10px;}
+.pho-sw{display:flex;gap:2px;background:#e1e6ef;border-radius:10px;padding:3px;}
+.pho-sw button{border:0;background:none;border-radius:8px;min-height:38px;padding:0 12px;font:600 14px var(--font);color:#4b5468;cursor:pointer;}
+.pho-sw button[aria-pressed=true]{background:#fff;color:var(--accent-text);box-shadow:0 1px 3px rgba(20,40,80,.18);}
+#pho-list{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:3px;margin:0 -3px;}
+.pho-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px 8px;}
+@media(min-width:768px){.pho-grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px 12px;}}
+.pho-t{position:relative;display:block;border:0;background:none;padding:0;text-align:left;font-family:var(--font);color:var(--label);cursor:pointer;min-width:0;}
+.pho-t img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;object-position:50% 22%;border-radius:12px;background:#F2F2F7;box-shadow:0 0 0 .5px rgba(0,0,0,.12);}
+.pho-t i{position:absolute;right:6px;top:6px;width:26px;height:26px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.28);color:transparent;font:700 15px/22px var(--font);text-align:center;box-sizing:border-box;}
+.pho-t[aria-pressed=true] img{box-shadow:0 0 0 3px var(--accent);}.pho-t[aria-pressed=true] i{background:var(--accent);color:#fff;}
+.pho-t b,.pho-t small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.pho-t b{font-size:13px;font-weight:600;margin-top:5px;}.pho-t small{font-size:12px;color:#636366;}
+.pho-t small.got{color:#1A6E37;font-weight:600;}.pho-t:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:12px;}
+#pho-none{font-size:13px;color:#636366;margin:16px 0 4px;}#pho-none summary{cursor:pointer;min-height:40px;display:flex;align-items:center;}
+#pho-pick{min-height:40px!important;}#pho-foot{padding-top:12px;}#pho-foot .btn{flex:1;width:auto;}
 .inv-tabs{display:flex;gap:2px;background:#e1e6ef;border-radius:12px;padding:3px;margin-bottom:12px;}
 .inv-tabs button{flex:1;border:0;background:none;border-radius:10px;min-height:40px;font:600 15px var(--font);color:#4b5468;cursor:pointer;}
 .inv-tabs button[aria-selected=true]{background:#fff;color:var(--accent-text);box-shadow:0 1px 3px rgba(20,40,80,.18);}
@@ -2499,7 +2523,8 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
 <div class="page" id="page-inventory">
   <div class="inv-top">
     <div class="sec-title" style="margin-bottom:0;">Inventory</div>
-    <button type="button" class="btn btn-p btn-sm" id="inv-add-btn" onclick="vcInvAdd()">+ Add product</button>
+    <div class="inv-btns"><button type="button" class="btn btn-o btn-sm" id="inv-pho-btn" onclick="phoOpen()">📷 Unsold photos</button>
+    <button type="button" class="btn btn-p btn-sm" id="inv-add-btn" onclick="vcInvAdd()">+ Add product</button></div>
   </div>
   <!-- v15.46.0: two lists, each with its own Add button -->
   <div class="inv-tabs" role="tablist" aria-label="Inventory">
@@ -3175,6 +3200,17 @@ button.rw-k{background:none;border:0;font-family:var(--font);cursor:pointer;padd
       <button class="btn btn-p" onclick="saveCreditNote()">📝 Issue Credit Note</button>
       <button class="btn btn-o" onclick="closeCNModal()" style="width:auto;padding:13px 16px;">Cancel</button>
     </div>
+  </div>
+</div>
+<!-- v15.83.0: photos of unsold suits -->
+<div class="modal-bg" id="pho-modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="pho-title">
+    <button class="modal-close" aria-label="Close" onclick="phoClose()">✕</button>
+    <div class="modal-title" id="pho-title">Unsold photos</div>
+    <div class="pho-bar"><div class="pho-sw"><button type="button" id="pho-one" onclick="phoMode(false)">One of each</button><button type="button" id="pho-all" onclick="phoMode(true)">Every photo</button></div>
+    <button type="button" class="btn btn-o btn-sm" id="pho-pick" onclick="phoPickAll()"></button></div>
+    <div id="pho-list"></div>
+    <div class="btn-row" id="pho-foot"></div>
   </div>
 </div>
 <div class="modal-bg" id="mark-posted-modal">
@@ -19891,6 +19927,7 @@ function compressImage(file, maxPx, quality) {
       const canvas = document.createElement('canvas');
       canvas.width = w; canvas.height = h;
       const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingQuality = 'high'; // v15.83.0
       ctx.drawImage(img, 0, 0, w, h);
       canvas.toBlob(blob => {
         if (!blob) { reject(new Error('Compression failed')); return; }
@@ -19906,32 +19943,40 @@ function compressImage(file, maxPx, quality) {
 }
 
 async function uploadPhotoToGithub(file, prodNo, variantId, photoId, progressCb) {
-  // Compress full (1200px, 85%) and thumb (400px, 80%)
+  // v15.83.0: story copy (1920px, 90%) for Unsold photos; the catalogue keeps full (1200px, 85%) and thumb (400px, 80%).
+  // One after the other: a phone photo opened three times at once takes too much memory.
   if (progressCb) progressCb(10, 'Compressing…');
-  const [fullB64, thumbB64] = await Promise.all([
-    compressImage(file, 1200, 0.85),
-    compressImage(file, 400, 0.80),
-  ]);
-  if (progressCb) progressCb(40, 'Uploading full…');
+  const storyB64 = await compressImage(file, 1920, 0.90);
+  const fullB64 = await compressImage(file, 1200, 0.85);
+  const thumbB64 = await compressImage(file, 400, 0.80);
+  photoId += '-xl'; // says that a story copy exists (vcPhotoBig)
+  if (progressCb) progressCb(25, 'Uploading…');
   const ts = Date.now();
   const fullPath = `assets/products/${prodNo}/${variantId}/${photoId}_full.jpg`;
   const thumbPath = `assets/products/${prodNo}/${variantId}/${photoId}_thumb.jpg`;
   const fullUrl = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${GITHUB_BRANCH}/${fullPath}`;
   const thumbUrl = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${GITHUB_BRANCH}/${thumbPath}`;
 
+  const storyPath = _phoStory(fullPath);
+  await githubRequest('PUT', storyPath, {
+    message: `Add product ${prodNo} variant ${variantId} photo ${photoId} story size`,
+    content: storyB64,
+    branch: GITHUB_BRANCH,
+  });
+  if (progressCb) progressCb(60, 'Uploading…');
   await githubRequest('PUT', fullPath, {
     message: `Add product ${prodNo} variant ${variantId} photo ${photoId} full`,
     content: fullB64,
     branch: GITHUB_BRANCH,
   });
-  if (progressCb) progressCb(75, 'Uploading thumbnail…');
+  if (progressCb) progressCb(85, 'Uploading…');
   await githubRequest('PUT', thumbPath, {
     message: `Add product ${prodNo} variant ${variantId} photo ${photoId} thumb`,
     content: thumbB64,
     branch: GITHUB_BRANCH,
   });
   if (progressCb) progressCb(100, 'Done');
-  return { fullPath, thumbPath, fullUrl, thumbUrl };
+  return { photoId, fullPath, thumbPath, fullUrl, thumbUrl };
 }
 
 async function deletePhotoFromGithub(fullPath, thumbPath) {
@@ -19944,7 +19989,114 @@ async function deletePhotoFromGithub(fullPath, thumbPath) {
     if (fullSha) reqs.push(githubRequest('DELETE', fullPath, { message: `Delete ${fullPath}`, sha: fullSha, branch: GITHUB_BRANCH }));
     if (thumbSha) reqs.push(githubRequest('DELETE', thumbPath, { message: `Delete ${thumbPath}`, sha: thumbSha, branch: GITHUB_BRANCH }));
     await Promise.all(reqs);
+    const big = _phoStory(fullPath), bigSha = big ? await getGithubFileSha(big) : null; // v15.83.0
+    if (bigSha) await githubRequest('DELETE', big, { message: `Delete ${big}`, sha: bigSha, branch: GITHUB_BRANCH });
   } catch (e) { console.warn('GitHub delete failed:', e.message); }
+}
+
+// ── v15.83.0: PHOTOS OF UNSOLD SUITS (Inventory, Unsold photos) ──
+// A photo whose id ends in -xl has a 1920 px copy beside the 1200 px one; older photos do not.
+function _phoStory(x){x=String(x||'');return /-xl_full\.jpg$/.test(x)?x.replace(/_full\.jpg$/,'_story.jpg'):'';}
+function vcPhotoBig(ph){const u=String(ph.fullUrl||ph.thumbUrl||'');return _phoStory(u)||u;}
+const PHO_BATCH=30; // one share holds at most this many
+let _pho=null; // while open: {all, list, none, sel, files, busy, ready}
+function _phoTaken(){const t=lsGet('vc_pho_taken',{});return t&&typeof t==='object'&&!Array.isArray(t)?t:{};}
+const _phoDay=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)?v:'';
+function phoItems(all){ // colours in stock that have a photo: not yet shared first, then the oldest stock
+  const got=_phoTaken(),list=[],none=[];
+  inventory.forEach(p=>{
+    if(!p||!((parseInt(p.qty)||0)>0))return;
+    const n=list.length,name=String(p.name||'').trim();
+    vcNormVariants(p.variants).forEach(v=>{
+      if(v.qty!==undefined&&v.qty!==''&&!((parseInt(v.qty)||0)>0))return; // this colour is sold
+      (all?v.photos:v.photos.slice(0,1)).forEach((ph,i)=>{const k=String(ph.id||ph.fullUrl||ph.thumbUrl);
+        list.push({k,no:parseInt(p.prodNo)||0,name,label:String(v.label||'').trim(),i,ph,at:_phoDay(got[k]),d:String(p.dateAdded||'9999')});});
+    });
+    if(list.length===n)none.push('#'+(parseInt(p.prodNo)||0)+(name?' '+name:''));
+  });
+  list.sort((a,b)=>(a.at?1:0)-(b.at?1:0)||(a.at<b.at?-1:a.at>b.at?1:0)||(a.d<b.d?-1:a.d>b.d?1:0)||a.no-b.no);
+  return{list,none};
+}
+function phoOpen(){_pho={all:false,sel:new Set(),files:new Map(),busy:'',ready:false};Object.assign(_pho,phoItems(false));_phoDraw();document.getElementById('pho-list').scrollTop=0;document.getElementById('pho-modal').classList.add('open');}
+function phoClose(){document.getElementById('pho-modal').classList.remove('open');document.getElementById('pho-list').innerHTML='';_pho=null;}
+function phoMode(all){const s=_pho;if(!s||s.busy||s.all===all)return;s.all=all;Object.assign(s,phoItems(all));const have=new Set(s.list.map(x=>x.k));[...s.sel].forEach(k=>{if(!have.has(k))s.sel.delete(k);});_phoDraw();document.getElementById('pho-list').scrollTop=0;}
+function _phoDraw(){
+  const s=_pho;if(!s)return;
+  document.getElementById('pho-one').setAttribute('aria-pressed',String(!s.all));document.getElementById('pho-all').setAttribute('aria-pressed',String(s.all));
+  document.getElementById('pho-list').innerHTML=(s.list.length?'<div class="pho-grid">'+s.list.map((x,i)=>'<button type="button" class="pho-t" data-i="'+i+'" aria-pressed="'+s.sel.has(x.k)+'" onclick="phoTap(this)"><img src="'+(_vcSafeUrl(x.ph.thumbUrl)||_vcSafeUrl(x.ph.fullUrl))+'" alt="" loading="lazy" decoding="async"/><i aria-hidden="true">✓</i><b>#'+x.no+' '+esc(x.name)+'</b><small class="'+(x.at?'got':'')+'">'+_phoSub(x)+'</small></button>').join('')+'</div>'
+    :'<div style="color:#636366;font-size:15px;padding:24px 0;text-align:center;">No unsold suit has a photo yet. Open a suit in Inventory, tap Edit, and add its photos.</div>')
+    +(s.none.length?'<details id="pho-none"><summary>'+(s.none.length===1?'1 unsold suit has':s.none.length+' unsold suits have')+' no photo yet ▾</summary>'+s.none.map(esc).join(', ')+'</details>':'');
+  _phoFoot();
+}
+function _phoSub(x){return x.at?(_phoHow().share?'Shared ':'Downloaded ')+esc(fmtDate(x.at)):esc(x.label)||'&nbsp;';}
+function phoTap(el){const s=_pho,x=s&&s.list[+el.dataset.i];if(!x||s.busy)return;if(s.sel.has(x.k))s.sel.delete(x.k);else s.sel.add(x.k);el.setAttribute('aria-pressed',String(s.sel.has(x.k)));s.ready=false;_phoFoot();_phoAhead();}
+function _phoNew(){const s=_pho,n=s.list.filter(x=>!x.at);return n.length?n:s.list;} // Select all leaves out what was shared before, until everything was
+function phoPickAll(){const s=_pho;if(!s||s.busy)return;if(s.sel.size)s.sel.clear();else _phoNew().forEach(x=>s.sel.add(x.k));s.ready=false;
+  document.querySelectorAll('#pho-list .pho-t').forEach(el=>el.setAttribute('aria-pressed',String(s.sel.has(s.list[+el.dataset.i].k))));_phoFoot();_phoAhead();}
+const _phoChosen=()=>_pho.list.filter(x=>_pho.sel.has(x.k));
+function _phoHow(){const ua=navigator.userAgent||'',ios=_vcUsePdf();return{share:(ios||/Android/i.test(ua))&&!!navigator.share&&!!navigator.canShare,save:!ios||!navigator.share};}
+function _phoFoot(){
+  const s=_pho;if(!s)return;
+  const n=s.sel.size,pick=document.getElementById('pho-pick'),nw=_phoNew(),h=_phoHow(),b=Math.min(n,PHO_BATCH),ph=k=>k+(k===1?' photo':' photos');
+  pick.textContent=n?'Clear':nw.length<s.list.length?'Select '+nw.length+' not '+(h.share?'shared':'downloaded')+' yet':'Select all '+nw.length;pick.style.display=s.list.length?'':'none';pick.disabled=!!s.busy;
+  const btn=(id,cls,t,fn)=>'<button type="button" class="btn '+cls+'" id="'+id+'" onclick="'+fn+'"'+(n&&!s.busy?'':' disabled')+'>'+t+'</button>';
+  document.getElementById('pho-foot').innerHTML=!s.list.length?'':s.busy?'<button type="button" class="btn btn-p" disabled role="status">'+esc(s.busy)+'</button>'
+    :!n?btn('pho-go','btn-p','Tap the photos you want','')
+    :(h.share?btn('pho-go','btn-p',s.ready?'Ready. Tap to share':'Share '+(n>b?'first '+b+' of '+n:ph(n)),'phoShare()'):'')+(h.save?btn('pho-dl',h.share?'btn-o':'btn-p','Download '+(h.share?n:ph(n)),'phoDownload()'):'');
+}
+function _phoName(x){const c=t=>String(t||'').normalize('NFKD').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40);return['Vismaad',x.no,c(x.name),c(x.label),x.i+1].filter(Boolean).join('-')+'.jpg';}
+async function _phoGet(x){ // the picture as a file: story size if there is one, else the size the photo has
+  for(const u of [...new Set([vcPhotoBig(x.ph),String(x.ph.fullUrl||x.ph.thumbUrl)])]){
+    const c=new AbortController(),t=setTimeout(()=>c.abort(),30000);
+    try{const r=await fetch(u,{signal:c.signal,credentials:'omit'});if(!r.ok)continue;const b=await r.blob();if(b.size&&!/^text|html|json/.test(b.type))return new File([b],_phoName(x),{type:/^image\//.test(b.type)?b.type:'image/jpeg'});}catch(e){}finally{clearTimeout(t);}
+  }
+  return null;
+}
+function _phoFile(s,x){ // fetched once; a failed one is tried again next time
+  if(!s.files.has(x.k)){const j=_phoGet(x).then(f=>{if(f)j.file=f;else s.files.delete(x.k);return f;});s.files.set(x.k,j);}
+  return s.files.get(x.k);
+}
+async function _phoEach(s,l,fn){let i=0;await Promise.all([0,1,2,3].map(async()=>{while(i<l.length&&_pho===s){const x=l[i++];await fn(x);}}));}
+let _phoT=0;
+function _phoAhead(){ // on a phone the chosen photos are fetched at once, so that one tap opens the share sheet
+  clearTimeout(_phoT);const s=_pho;if(!s||!_phoHow().share)return;
+  _phoT=setTimeout(()=>{if(_pho===s&&!s.busy)_phoEach(s,_phoChosen().slice(0,PHO_BATCH),x=>s.sel.has(x.k)?_phoFile(s,x):null);},250);
+}
+function _phoDone(s,l){ // l was saved or shared
+  const got=_phoTaken(),d=today();l.forEach(x=>{got[x.k]=d;x.at=d;s.sel.delete(x.k);s.files.delete(x.k);});
+  lsSet('vc_pho_taken',got);if(_pho!==s)return;
+  document.querySelectorAll('#pho-list .pho-t').forEach(el=>{const x=s.list[+el.dataset.i],m=el.querySelector('small');el.setAttribute('aria-pressed',String(s.sel.has(x.k)));m.className=x.at?'got':'';m.innerHTML=_phoSub(x);});
+}
+const _phoBad=n=>toast('⚠️ '+(n===1?'1 photo':n+' photos')+' could not be loaded. Check the internet and try again.',5000);
+async function phoShare(){
+  const s=_pho;if(!s||s.busy)return;const l=_phoChosen().slice(0,PHO_BATCH);if(!l.length)return;
+  const file=x=>{const j=s.files.get(x.k);return j&&j.file;};
+  if(!l.every(file)&&!s.ready){
+    let n=0;s.busy='Getting photos…';_phoFoot();
+    await _phoEach(s,l,async x=>{await _phoFile(s,x);n++;if(_pho===s){s.busy='Getting photos, '+n+' of '+l.length+'…';_phoFoot();}});
+    if(_pho!==s)return;
+    s.busy='';const bad=l.filter(x=>!file(x)).length;if(bad)_phoBad(bad);
+    s.ready=bad<l.length;_phoFoot();if(!s.ready)return;
+    if(bad||!(navigator.userActivation&&navigator.userActivation.isActive))return; // the phone wants a fresh tap
+  }
+  const now=l.filter(file),files=now.map(file);s.ready=false;
+  if(!files.length||!navigator.canShare({files})){_phoFoot();if(files.length)toast('⚠️ This phone cannot share these photos.',5000);return;}
+  s.busy='Choose where to send them';_phoFoot();let ok=false,again=false;
+  try{await navigator.share({files});ok=true;}catch(e){again=!!e&&e.name==='NotAllowedError';if(!again&&!(e&&e.name==='AbortError'))toast('⚠️ The photos could not be shared. Try fewer at a time.',5000);}
+  s.busy='';s.ready=again;if(ok)_phoDone(s,now);if(_pho!==s)return;
+  _phoFoot();if(ok){toast('✅ '+(now.length===1?'1 photo':now.length+' photos')+' shared'+(s.sel.size?'. '+s.sel.size+' left':''));_phoAhead();}
+}
+async function phoDownload(){
+  const s=_pho;if(!s||s.busy)return;const l=_phoChosen();if(!l.length)return;let bad=0,n=0;
+  for(const x of l){
+    s.busy='Downloading '+(++n)+' of '+l.length+'…';_phoFoot();
+    const f=await _phoFile(s,x);if(_pho!==s)return;
+    if(!f){bad++;continue;}
+    const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    _phoDone(s,[x]);await new Promise(r=>setTimeout(r,250)); // browsers drop downloads that come too close together
+    if(_pho!==s)return;
+  }
+  s.busy='';_phoFoot();if(bad)_phoBad(bad);else toast('✅ '+(l.length===1?'1 photo':l.length+' photos')+' in your Downloads folder',4000);
 }
 
 // ═══════════════════════════════════════════
@@ -20575,7 +20727,7 @@ function triggerPhotoUpload(variantId) {
           if (progMsg) progMsg.textContent = `Photo ${i+1}/${files.length}: ${msg}`;
         });
         if (!v.photos) v.photos = [];
-        v.photos.push({ id: photoId, githubPath: result.fullPath, thumbPath: result.thumbPath, fullUrl: result.fullUrl, thumbUrl: result.thumbUrl });
+        v.photos.push({ id: result.photoId, githubPath: result.fullPath, thumbPath: result.thumbPath, fullUrl: result.fullUrl, thumbUrl: result.thumbUrl });
         saveStk();
         renderVariantsList(p);
       } catch (e) {
