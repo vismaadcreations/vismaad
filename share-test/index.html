@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="robots" content="noindex"/>
+<title>Photo sharing test</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:17px/1.45 -apple-system,system-ui,sans-serif;background:#f2f2f7;color:#1c1c1e}
+main{max-width:520px;margin:0 auto;padding:20px 16px 48px}h1{font-size:24px;margin:4px 0 8px}h2{font-size:19px;margin:0 0 6px}p{margin:0 0 12px}
+section{background:#fff;border-radius:16px;padding:16px;margin:14px 0}.pics{display:flex;gap:8px;margin:10px 0}.pics img{width:84px;border-radius:10px;display:block}
+button{font:600 17px -apple-system,system-ui,sans-serif;border:0;border-radius:12px;min-height:48px;padding:10px 14px;width:100%;background:#0a5fd6;color:#fff}
+.ans{display:grid;gap:8px;margin-top:12px}.ans button{background:#e9eef8;color:#0b4fae;font-weight:500;text-align:left}.ans button[aria-pressed=true]{background:#1a6e37;color:#fff}
+small{display:block;color:#636366;font-size:15px;min-height:22px;margin-top:6px}.warn{background:#fff4e5;color:#7a4a00;border-radius:12px;padding:12px}
+</style></head><body><main>
+<h1>Photo sharing test</h1>
+<p>Three made-up pictures. They are not saved to your Photos, and your Vismaad app is not touched.</p>
+<p class="warn">Don't post them. When you see the pictures ready to post, go back and tap Discard.</p>
+<div id="tests"></div>
+<section><h2>Finished?</h2><p>Copy your answers and paste them in the chat with Claude.</p><button type="button" id="copy">Copy my answers</button><small id="copied" role="status"></small></section>
+</main><script>
+const T=[
+ {h:'1. One photo to Instagram story',n:1,p:'Tap Share, choose Instagram, then Story.',a:['Yes, my story opened with the photo','Instagram opened, but no Story choice','It gave an error','Instagram is not in the list']},
+ {h:'2. Three photos to Instagram story',n:3,p:'Tap Share, choose Instagram, then Story.',a:['Yes, all 3 photos came','Only 1 photo came','No Story choice with 3 photos','It gave an error','Instagram is not in the list']},
+ {h:'3. Three photos to WhatsApp status',n:3,p:'Tap Share, choose WhatsApp (or WhatsApp Business), then My status.',a:['Yes, all 3 photos came','Only 1 photo came','No My status choice','It gave an error','WhatsApp is not in the list']}];
+const ans=[],tech=[],files=[];
+const pic=i=>new Promise(r=>{const c=document.createElement('canvas');c.width=1080;c.height=1920;const g=c.getContext('2d'),col=['#8c2f4b','#1f6f6b','#b8862b'][i];
+ g.fillStyle=col;g.fillRect(0,0,1080,1920);g.fillStyle='rgba(255,255,255,.14)';for(let y=0;y<1920;y+=120)for(let x=(y/120%2)*60;x<1080;x+=120){g.beginPath();g.arc(x+30,y+60,20,0,7);g.fill()}
+ g.fillStyle='#fff';g.textAlign='center';g.font='bold 120px sans-serif';g.fillText('TEST',540,860);g.font='bold 300px sans-serif';g.fillText(i+1,540,1180);
+ c.toBlob(b=>r(new File([b],'test-photo-'+(i+1)+'.jpg',{type:'image/jpeg'})),'image/jpeg',.9)});
+const box=document.getElementById('tests');
+T.forEach((t,i)=>{const s=document.createElement('section');s.innerHTML='<h2>'+t.h+'</h2><p>'+t.p+'</p><div class="pics"></div><button type="button" class="go" disabled>Getting ready…</button><small role="status"></small><p style="margin:10px 0 0">Then tap what happened:</p><div class="ans">'+t.a.map(x=>'<button type="button" aria-pressed="false">'+x+'</button>').join('')+'</div>';box.append(s);
+ const note=s.querySelector('small');
+ s.querySelector('.go').onclick=()=>{const f=files.slice(0,t.n);if(!navigator.canShare||!navigator.canShare({files:f})){tech[i]='cannot share';note.textContent='This browser cannot share photos. Please open this page in Safari.';return}
+  navigator.share({files:f}).then(()=>{tech[i]='sent';note.textContent='The phone says: sent.'}).catch(e=>{tech[i]=e.name;note.textContent=e.name==='AbortError'?'The list was closed. Tap Share to try again.':'The phone says: '+e.name})};
+ s.querySelectorAll('.ans button').forEach(b=>b.onclick=()=>{s.querySelectorAll('.ans button').forEach(x=>x.setAttribute('aria-pressed',x===b));ans[i]=b.textContent})});
+(async()=>{for(let i=0;i<3;i++)files.push(await pic(i));const u=files.map(f=>URL.createObjectURL(f));document.querySelectorAll('section').forEach((s,i)=>{if(!T[i])return;for(let k=0;k<T[i].n;k++){const m=new Image();m.src=u[k];m.alt='Test photo '+(k+1);s.querySelector('.pics').append(m)}const b=s.querySelector('.go');b.disabled=false;b.textContent=T[i].n===1?'Share 1 photo':'Share '+T[i].n+' photos'})})();
+document.getElementById('copy').onclick=async()=>{const t='Photo sharing test\n'+T.map((x,i)=>x.h+': '+(ans[i]||'not answered')+(tech[i]?' ('+tech[i]+')':'')).join('\n')+'\nPhone: '+((navigator.userAgent.match(/OS [\d_]+/)||['?'])[0]);
+ try{await navigator.clipboard.writeText(t);document.getElementById('copied').textContent='Copied. Now paste it in the chat.'}catch(e){document.getElementById('copied').textContent=t}};
+</script></body></html>
